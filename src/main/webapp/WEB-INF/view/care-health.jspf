@@ -1,0 +1,17 @@
+<section class="workflow-card workflow-action">
+    <h2>Ch&#7881; s&#7889; s&#7913;c kh&#7887;e g&#7847;n &#273;&#226;y</h2>
+    <c:choose>
+        <c:when test="${empty health}"><p>Ch&#432;a c&#243; ch&#7881; s&#7889; &#273;&#432;&#7907;c nh&#7853;p.</p></c:when>
+        <c:otherwise>
+            <div class="workflow-table-wrap"><table class="workflow-table">
+                <thead><tr><th scope="col">Th&#7901;i &#273;i&#7875;m</th><th scope="col">Nh&#7883;p tim</th><th scope="col">Huy&#7871;t &#225;p</th><th scope="col">SpO2</th><th scope="col">Nhi&#7879;t &#273;&#7897;</th></tr></thead>
+                <tbody><c:forEach items="${health}" var="reading"><tr>
+                    <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM/yyyy HH:mm"/></th>
+                    <td><c:out value="${reading.heart}" default="-"/></td>
+                    <td><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/></td>
+                    <td><c:out value="${reading.spo}" default="-"/></td><td><c:out value="${reading.temperature}" default="-"/></td>
+                </tr></c:forEach></tbody>
+            </table></div>
+        </c:otherwise>
+    </c:choose>
+</section>

@@ -1,0 +1,23 @@
+<%@ page pageEncoding="UTF-8" %>
+    <header class="site-header">
+        <div class="shell header-inner">
+            <%@ include file="brand.jspf" %>
+            <nav aria-label="Điều hướng chính">
+                <a href="${pageContext.request.contextPath}/facilities" ${publicPage == 'facilities' ? 'aria-current="page"' : ''}>Cơ sở vật chất</a>
+                <a href="${pageContext.request.contextPath}/prices" ${publicPage == 'prices' ? 'aria-current="page"' : ''}>Phòng và giá</a>
+                <a href="${pageContext.request.contextPath}/#care">Dịch vụ</a>
+                <a href="${pageContext.request.contextPath}/#team">Đội ngũ</a>
+            </nav>
+            <div class="header-actions">
+                <c:choose>
+                    <c:when test="${signedIn}">
+                        <a class="button" href="${pageContext.request.contextPath}/portal">Khu vực của tôi <span aria-hidden="true">↗</span></a>
+                    </c:when>
+                    <c:otherwise>
+                        <a class="quiet-link" href="${pageContext.request.contextPath}/login">Đăng nhập</a>
+                        <a class="button" href="${pageContext.request.contextPath}/register">Đăng ký <span aria-hidden="true">↗</span></a>
+                    </c:otherwise>
+                </c:choose>
+            </div>
+        </div>
+    </header>

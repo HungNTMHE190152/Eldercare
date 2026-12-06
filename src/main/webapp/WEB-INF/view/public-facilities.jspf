@@ -1,0 +1,26 @@
+<%@ page pageEncoding="UTF-8" %>
+        <section id="facilities" class="shell section-space public-section">
+            <div class="section-heading">
+                <p class="eyebrow">Cơ sở vật chất</p>
+                <h1>Khu vực lưu trú</h1>
+                <p>Không gian lưu trú được bố trí theo tòa nhà, tầng và loại phòng. Nhân viên sẽ trao đổi với gia đình về phòng và giường phù hợp khi hồ sơ được duyệt.</p>
+            </div>
+            <c:choose>
+                <c:when test="${catalogUnavailable}"><p class="notice">Danh mục cơ sở vật chất tạm thời chưa tải được.</p></c:when>
+                <c:when test="${empty catalog.buildings}"><p class="notice">Chưa có thông tin tòa nhà trong danh mục.</p></c:when>
+                <c:otherwise>
+                    <div class="care-grid">
+                        <c:forEach items="${catalog.buildings}" var="building">
+                            <article class="care-card public-card">
+                                <h3>Tòa <c:out value="${building.name}"/></h3>
+                                <p>${building.floors} tầng · ${building.rooms} phòng · ${building.beds} giường được bố trí</p>
+                            </article>
+                        </c:forEach>
+                    </div>
+                </c:otherwise>
+            </c:choose>
+            <c:if test="${not empty catalog.equipment}">
+                <h3 class="public-subheading">Nhóm thiết bị tại trung tâm</h3>
+                <ul class="public-pills"><c:forEach items="${catalog.equipment}" var="category"><li><c:out value="${category.name}"/></li></c:forEach></ul>
+            </c:if>
+        </section>

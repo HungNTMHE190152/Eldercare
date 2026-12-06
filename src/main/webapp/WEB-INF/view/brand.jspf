@@ -1,0 +1,4 @@
+<a class="brand" href="${pageContext.request.contextPath}/" aria-label="ElderCare, trang ch&#7911;">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span>ElderCare <small>Center</small></span>
+</a>

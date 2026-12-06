@@ -1,0 +1,25 @@
+<%@ page pageEncoding="UTF-8" %>
+        <section id="prices" class="care-band">
+            <div class="shell section-space">
+                <div class="section-heading"><p class="eyebrow">Loại phòng và chất lượng</p><h1>Bảng giá lưu trú</h1>
+                    <p>Giá phòng tính theo tháng. Dịch vụ chăm sóc đi kèm có bảng giá riêng bên dưới.</p>
+                </div>
+                <c:choose>
+                    <c:when test="${catalogUnavailable}"><p class="notice">Bảng giá tạm thời chưa tải được.</p></c:when>
+                    <c:when test="${empty catalog.rooms}"><p class="notice">Chưa có loại phòng trong danh mục.</p></c:when>
+                    <c:otherwise>
+                        <div class="workflow-table-wrap public-table">
+                            <table class="workflow-table">
+                                <thead><tr><th scope="col">Loại phòng</th><th scope="col">Chất lượng</th><th scope="col">Sức chứa</th><th scope="col">Giá phòng/tháng</th></tr></thead>
+                                <tbody><c:forEach items="${catalog.rooms}" var="room"><tr>
+                                    <th scope="row"><c:out value="${roomNames[room.type]}" default="${room.type}"/></th>
+                                    <td><c:out value="${qualities[room.quality]}" default="${room.quality}"/></td>
+                                    <td>${room.capacity} người</td>
+                                    <td><strong><fmt:formatNumber value="${room.price}"/> ₫</strong></td>
+                                </tr></c:forEach></tbody>
+                            </table>
+                        </div>
+                    </c:otherwise>
+                </c:choose>
+            </div>
+        </section>

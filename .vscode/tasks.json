@@ -1,0 +1,39 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Maven package",
+            "type": "shell",
+            "command": "mvn",
+            "args": ["package"],
+            "group": { "kind": "build", "isDefault": true },
+            "problemMatcher": []
+        },
+        {
+            "label": "ElderCare: Start Tomcat",
+            "type": "process",
+            "command": "powershell.exe",
+            "args": [
+                "-NoProfile", "-ExecutionPolicy", "RemoteSigned", "-File",
+                "${workspaceFolder}/scripts/run-local.ps1"
+            ],
+            "options": { "cwd": "${workspaceFolder}" },
+            "isBackground": true,
+            "problemMatcher": {
+                "owner": "eldercare-tomcat",
+                "pattern": {
+                    "regexp": "^\\[ERROR\\] (.+):\\[(\\d+),(\\d+)\\] (.+)$",
+                    "file": 1,
+                    "line": 2,
+                    "column": 3,
+                    "message": 4
+                },
+                "background": {
+                    "activeOnStart": true,
+                    "beginsPattern": "^ElderCare: http://",
+                    "endsPattern": "Server startup in \\[\\d+\\] milliseconds"
+                }
+            }
+        }
+    ]
+}
