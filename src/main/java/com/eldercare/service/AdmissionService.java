@@ -9,6 +9,7 @@ import com.eldercare.model.Account;
 import com.eldercare.model.Role;
 import com.eldercare.repository.AdmissionRepository;
 import com.eldercare.utils.Database;
+import com.eldercare.utils.SepayConfig;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -89,7 +90,9 @@ public final class AdmissionService {
                 details.put("examination", admissions.initialExamination(connection, request.get("elderlyId")));
             }
             if (Set.of("CONFIRMED", "ADMITTED").contains(status)) {
-                details.put("initialPayment", payments.initialInvoice(connection, id, false));
+                var initialPayment = payments.initialInvoice(connection, id, false);
+                AdmissionPaymentService.enrichSepay(initialPayment, SepayConfig.fromEnvironment());
+                details.put("initialPayment", initialPayment);
             }
             return details;
         }

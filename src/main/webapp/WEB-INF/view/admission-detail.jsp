@@ -90,11 +90,19 @@
                         <c:otherwise>
                             <dl class="workflow-facts">
                                 <dt>Hóa đơn</dt><dd><c:out value="${entry.initialPayment.code}"/></dd>
+                                <c:if test="${not empty entry.initialPayment.paymentCode}">
+                                    <dt>Mã SePay</dt><dd><code class="sepay-code-pill"><c:out value="${entry.initialPayment.paymentCode}"/></code></dd>
+                                </c:if>
                                 <dt>Phải thanh toán</dt><dd><fmt:formatNumber value="${entry.initialPayment.total}"/> ₫</dd>
                                 <dt>Đã xác minh</dt><dd><fmt:formatNumber value="${entry.initialPayment.verified}"/> ₫</dd>
                                 <dt>Còn thiếu</dt><dd><fmt:formatNumber value="${entry.initialPayment.balance > 0 ? entry.initialPayment.balance : 0}"/> ₫</dd>
                             </dl>
                             <p class="${entry.initialPayment.paid ? 'notice' : 'error'}">${entry.initialPayment.paid ? 'Đã xác minh thanh toán đủ.' : 'Chưa đủ điều kiện thanh toán để check-in.'}</p>
+                            <c:if test="${role == 'FAMILY' and entry.initialPayment.collectible and not entry.initialPayment.paid}">
+                                <div class="actions">
+                                    <a class="button" href="${pageContext.request.contextPath}/admissions/${entry.id}/sepay">Thanh toán online qua SePay (VietQR)</a>
+                                </div>
+                            </c:if>
                         </c:otherwise>
                     </c:choose>
                 </section>

@@ -1,3 +1,4 @@
 /target/
 /data/admission/
 /data/local-smtp.xml
+.env
