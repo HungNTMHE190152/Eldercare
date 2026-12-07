@@ -1,7 +1,11 @@
 package com.eldercare.controller;
 
-import com.eldercare.repository.Accounts;
+import com.eldercare.constants.Constants;
+import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
+import com.eldercare.service.AccountService;
+import com.eldercare.utils.Validation;
+import com.eldercare.view.View;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -12,13 +16,13 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.regex.Pattern;
 
+/**
+ * "My profile" for every role: edit name, email and phone, or change the password.
+ */
 @WebServlet("/profile")
 public final class ProfileServlet extends HttpServlet {
-    private static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
-    private final Accounts accounts = new Accounts();
+    private final AccountService accounts = new AccountService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -36,37 +40,37 @@ public final class ProfileServlet extends HttpServlet {
         response.setHeader("Cache-Control", "no-store");
         var session = request.getSession(false);
         if (session == null || !(session.getAttribute(SessionKeys.USER_ID) instanceof Integer id)) {
-            response.sendRedirect(request.getContextPath() + "/login");
+            View.redirect(request, response, "/login");
             return;
         }
         try {
             var account = accounts.findActive(id);
             if (account.isEmpty()) {
                 session.invalidate();
-                response.sendRedirect(request.getContextPath() + "/login");
+                View.redirect(request, response, "/login");
                 return;
             }
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post) {
                 if (csrf == null || !csrf.equals(request.getParameter("csrf"))) {
-                    response.sendError(403);
+                    View.displayError(response, 403);
                     return;
                 }
-                String action = parameter(request, "action");
+                String action = Validation.raw(request.getParameter("action"));
                 try {
                     String notice = switch (action) {
                         case "profile" -> save(request, id);
                         case "password" -> changePassword(request, id);
-                        default -> throw new IllegalArgumentException("Thao tác không hợp lệ.");
+                        default -> throw new IllegalArgumentException(Message.INVALID_ACTION);
                     };
                     if ("password".equals(action)) {
                         session.invalidate();
                         request.getSession().setAttribute("passwordResetDone", true);
-                        response.sendRedirect(request.getContextPath() + "/login");
+                        View.redirect(request, response, "/login");
                         return;
                     }
                     session.setAttribute("profileNotice", notice);
-                    response.sendRedirect(request.getContextPath() + "/profile");
+                    View.redirect(request, response, "/profile");
                     return;
                 } catch (IllegalArgumentException exception) {
                     response.setStatus(400);
@@ -77,7 +81,7 @@ public final class ProfileServlet extends HttpServlet {
             var profile = accounts.profile(id);
             if (profile.isEmpty()) {
                 session.invalidate();
-                response.sendRedirect(request.getContextPath() + "/login");
+                View.redirect(request, response, "/login");
                 return;
             }
             request.setAttribute("profile", profile);
@@ -85,47 +89,43 @@ public final class ProfileServlet extends HttpServlet {
             request.setAttribute("csrf", csrf);
             request.setAttribute("notice", session.getAttribute("profileNotice"));
             session.removeAttribute("profileNotice");
-            request.getRequestDispatcher("/WEB-INF/view/profile.jsp").forward(request, response);
+            View.display(request, response, "profile");
         } catch (SQLException exception) {
             log("Profile operation failed", exception);
-            response.sendError(503, "Hồ sơ tạm thời không khả dụng.");
+            View.displayError(response, 503, Message.PROFILE_UNAVAILABLE);
         }
     }
 
     private String save(HttpServletRequest request, int id) throws SQLException {
-        String name = parameter(request, "name").strip();
-        String email = parameter(request, "email").strip().toLowerCase(Locale.ROOT);
-        String phone = parameter(request, "phone").strip();
-        String current = parameter(request, "emailPassword");
-        if (name.isEmpty() || name.length() > 150 || email.length() > 254 || !EMAIL.matcher(email).matches()
-                || phone.length() > 20 || current.length() > 128) {
-            throw new IllegalArgumentException("Kiểm tra họ tên, email và số điện thoại.");
+        String name = Validation.trimmed(request.getParameter("name"));
+        String email = Validation.trimmed(request.getParameter("email")).toLowerCase(Locale.ROOT);
+        String phone = Validation.trimmed(request.getParameter("phone"));
+        String current = Validation.raw(request.getParameter("emailPassword"));
+        if (name.isEmpty() || name.length() > Constants.MAX_NAME || !Validation.isEmail(email)
+                || phone.length() > Constants.MAX_PHONE || current.length() > Constants.MAX_PASSWORD) {
+            throw new IllegalArgumentException(Message.PROFILE_INVALID);
         }
         if (!accounts.updateProfile(id, name, email, phone, current)) {
-            throw new IllegalArgumentException("Tài khoản vừa thay đổi. Vui lòng tải lại hồ sơ.");
+            throw new IllegalArgumentException(Message.PROFILE_CHANGED);
         }
-        return "Đã cập nhật hồ sơ.";
+        return Message.PROFILE_UPDATED;
     }
 
     private String changePassword(HttpServletRequest request, int id) throws SQLException {
-        String current = parameter(request, "currentPassword");
-        String next = parameter(request, "newPassword");
-        if (current.isEmpty() || current.length() > 128 || next.length() < 15 || next.length() > 128) {
-            throw new IllegalArgumentException("Nhập mật khẩu hiện tại và dùng từ 15 đến 128 ký tự cho mật khẩu mới.");
+        String current = Validation.raw(request.getParameter("currentPassword"));
+        String next = Validation.raw(request.getParameter("newPassword"));
+        if (current.isEmpty() || current.length() > Constants.MAX_PASSWORD || !Validation.isPasswordLength(next)) {
+            throw new IllegalArgumentException(Message.NEW_PASSWORD_INVALID);
         }
-        if (!next.equals(parameter(request, "confirmPassword"))) {
-            throw new IllegalArgumentException("Xác nhận mật khẩu mới chưa khớp.");
+        if (!next.equals(Validation.raw(request.getParameter("confirmPassword")))) {
+            throw new IllegalArgumentException(Message.NEW_PASSWORD_MISMATCH);
         }
         if (current.equals(next)) {
-            throw new IllegalArgumentException("Mật khẩu mới phải khác mật khẩu hiện tại.");
+            throw new IllegalArgumentException(Message.NEW_PASSWORD_SAME);
         }
         if (!accounts.changePassword(id, current, next)) {
-            throw new IllegalArgumentException("Mật khẩu hiện tại không đúng hoặc tài khoản vừa thay đổi.");
+            throw new IllegalArgumentException(Message.CURRENT_PASSWORD_WRONG);
         }
-        return "Đã đổi mật khẩu. Dùng mật khẩu mới cho lần đăng nhập tiếp theo.";
-    }
-
-    private static String parameter(HttpServletRequest request, String name) {
-        return Objects.toString(request.getParameter(name), "");
+        return Message.PASSWORD_CHANGED;
     }
 }

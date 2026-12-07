@@ -3,9 +3,12 @@ package com.eldercare.utils;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import java.security.GeneralSecurityException;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.HexFormat;
 
 public final class Passwords {
     private static final int ITERATIONS = 600_000;
@@ -33,6 +36,16 @@ public final class Passwords {
                     && MessageDigest.isEqual(expected, derive(password, salt));
         } catch (IllegalArgumentException invalidHash) {
             return false;
+        }
+    }
+
+    /** SHA-256 of the text as lowercase hex. Used for OTP tokens and session credential stamps. */
+    public static String digest(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException(exception);
         }
     }
 

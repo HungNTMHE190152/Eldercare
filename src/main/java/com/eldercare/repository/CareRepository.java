@@ -1,0 +1,305 @@
+package com.eldercare.repository;
+
+import com.eldercare.dto.CarePlanDraft;
+import com.eldercare.dto.CareTaskAssignment;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Map;
+
+import static com.eldercare.utils.Jdbc.insert;
+import static com.eldercare.utils.Jdbc.one;
+import static com.eldercare.utils.Jdbc.rows;
+import static com.eldercare.utils.Jdbc.update;
+
+/**
+ * SQL for care plans, examinations, health records, shifts and care tasks.
+ */
+public final class CareRepository {
+    private static final String PLAN = """
+            SELECT p.CarePlanID AS id, p.ElderlyID AS resident, p.PlanName AS title, p.Description AS description,
+                   p.StartDate AS starts, p.EndDate AS ends, p.Status AS status, p.FamilyFeedback AS feedback,
+                   p.PreviousPlanID AS previousId, p.ConfirmedAt AS confirmedAt, e.FullName AS elderly
+            FROM dbo.CarePlans p JOIN dbo.ElderlyProfiles e ON e.ElderlyID = p.ElderlyID
+            """;
+    /** Restricts plans to residents the family member is verified for. Takes the family user ID. */
+    private static final String VERIFIED_FAMILY = """
+            EXISTS (SELECT 1 FROM dbo.FamilyRelationships f WHERE f.ElderlyID = p.ElderlyID
+                    AND f.FamilyUserID = ? AND f.VerificationStatus = 'VERIFIED')
+            """;
+    private static final String TASKS = """
+            SELECT t.TaskName AS title, t.TaskType AS type, t.Description AS description, t.ScheduledTime AS scheduled,
+                   t.Status AS status, e.FullName AS elderly, u.FullName AS staff, s.ShiftName AS shift,
+                   CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber) AS location
+            FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID = t.CarePlanID
+            JOIN dbo.ElderlyProfiles e ON e.ElderlyID = p.ElderlyID
+            JOIN dbo.ShiftAssignments s ON s.AssignmentID = t.AssignmentID
+            JOIN dbo.Users u ON u.UserID = t.AssignedEmployeeID
+            LEFT JOIN dbo.FacilityLocations l ON l.FloorID = s.FloorID
+            """;
+
+    // ---- Lists ----
+
+    public List<Map<String, Object>> allPlans(Connection connection) throws SQLException {
+        return rows(connection, PLAN + " ORDER BY p.CarePlanID DESC");
+    }
+
+    public List<Map<String, Object>> activeResidents(Connection connection) throws SQLException {
+        return rows(connection, """
+                SELECT DISTINCT e.ElderlyID AS id, e.FullName AS name
+                FROM dbo.ElderlyProfiles e JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID
+                WHERE e.Status = 'ACTIVE' AND r.Status = 'ACTIVE' ORDER BY e.FullName
+                """);
+    }
+
+    /** Plans sent to a family member (not drafts). */
+    public List<Map<String, Object>> familyPlans(Connection connection, int family) throws SQLException {
+        return rows(connection, PLAN + " WHERE p.Status <> 'DRAFT' AND " + VERIFIED_FAMILY
+                + " ORDER BY p.CarePlanID DESC", family);
+    }
+
+    /** Examinations of this doctor plus unassigned scheduled ones. */
+    public List<Map<String, Object>> doctorExams(Connection connection, int doctor) throws SQLException {
+        return rows(connection, """
+                SELECT m.MedicalRecordID AS id, m.ScheduledAt AS scheduled, m.Status AS status, e.FullName AS elderly
+                FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
+                WHERE e.Status = 'ACTIVE' AND (m.DoctorID = ? OR (m.DoctorID IS NULL AND m.Status = 'SCHEDULED'))
+                AND m.Status IN ('SCHEDULED','COMPLETED') ORDER BY m.ScheduledAt DESC
+                """, doctor);
+    }
+
+    public List<Map<String, Object>> staffTasks(Connection connection, int staff) throws SQLException {
+        return rows(connection, TASKS + """
+                WHERE t.AssignedEmployeeID = ? AND s.EmployeeID = ? AND s.Status <> 'CANCELLED'
+                AND t.Status <> 'CANCELLED' AND p.Status = 'ACTIVE' ORDER BY t.ScheduledTime
+                """, staff, staff);
+    }
+
+    // ---- One plan ----
+
+    public Map<String, Object> findPlan(Connection connection, int id) throws SQLException {
+        return one(connection, PLAN + " WHERE p.CarePlanID = ?", id);
+    }
+
+    /** The plan if it was sent to this verified family member, or an empty map. */
+    public Map<String, Object> findFamilyPlan(Connection connection, int id, int family) throws SQLException {
+        return one(connection, PLAN + " WHERE p.CarePlanID = ? AND p.Status <> 'DRAFT' AND " + VERIFIED_FAMILY, id, family);
+    }
+
+    public List<Map<String, Object>> planTasks(Connection connection, int id) throws SQLException {
+        return rows(connection, TASKS + " WHERE t.CarePlanID = ? ORDER BY t.ScheduledTime", id);
+    }
+
+    /** Active caregivers and nurses. */
+    public List<Map<String, Object>> careEmployees(Connection connection) throws SQLException {
+        return rows(connection, """
+                SELECT u.UserID AS id, u.FullName AS name, u.Position AS position FROM dbo.Users u
+                JOIN dbo.Roles r ON r.RoleID=u.RoleID WHERE r.RoleName='Staff'
+                AND u.Status='ACTIVE' AND u.Position IN ('Caregiver','Nurse') ORDER BY u.FullName
+                """);
+    }
+
+    /** Locks the plan and returns resident, status and dates, or an empty map. */
+    public Map<String, Object> lockPlan(Connection connection, int id) throws SQLException {
+        return one(connection, """
+                SELECT ElderlyID AS resident,Status AS status,StartDate AS starts,EndDate AS ends
+                FROM dbo.CarePlans WITH (UPDLOCK,HOLDLOCK) WHERE CarePlanID=?
+                """, id);
+    }
+
+    public int insertPlan(Connection connection, int manager, int resident, Integer previous, CarePlanDraft draft,
+                          String status) throws SQLException {
+        return insert(connection, """
+                INSERT INTO dbo.CarePlans (ElderlyID, CreatedBy, PlanName, Description, StartDate, EndDate, PreviousPlanID, Status)
+                OUTPUT inserted.CarePlanID VALUES (?,?,?,?,?,?,?,?)
+                """, resident, manager, draft.title(), draft.description(), draft.starts(), draft.ends(), previous, status);
+    }
+
+    public void setPlanStatus(Connection connection, int id, String status) throws SQLException {
+        update(connection, "UPDATE dbo.CarePlans SET Status=? WHERE CarePlanID=?", status, id);
+    }
+
+    public void recordFamilyResponse(Connection connection, int id, String status, boolean additional, String feedback,
+                                     int family) throws SQLException {
+        update(connection, """
+                UPDATE dbo.CarePlans SET Status=?, HasAdditionalFeedback=?, FamilyFeedback=?, FeedbackBy=?,
+                       FeedbackAt=SYSDATETIME() WHERE CarePlanID=?
+                """, status, additional, feedback, family, id);
+    }
+
+    public void confirmPlan(Connection connection, int id, int manager) throws SQLException {
+        update(connection, """
+                UPDATE dbo.CarePlans SET Status='CONFIRMED', ConfirmedBy=?, ConfirmedAt=SYSDATETIME()
+                WHERE CarePlanID=?
+                """, manager, id);
+    }
+
+    // ---- Resident and health ----
+
+    /** Resident, needs and location, preferring the active stay. Empty map when there is no stay. */
+    public Map<String, Object> residentSummary(Connection connection, int id) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) e.ElderlyID AS id,e.FullName AS name,e.MedicalHistory AS history,e.Allergies AS allergies,
+                       a.CareRequirements AS needs, r.RequestID AS admission, r.StartDate AS residentSince,
+                       r.PlannedEndDate AS stayEnds, l.BuildingName AS building,l.FloorNumber AS floor
+                FROM dbo.ElderlyProfiles e JOIN dbo.ResidencyRecords r ON r.ElderlyID=e.ElderlyID
+                JOIN dbo.AdmissionRequests a ON a.RequestID=r.RequestID JOIN dbo.Beds b ON b.BedID=r.BedID
+                JOIN dbo.Rooms rm ON rm.RoomID=b.RoomID JOIN dbo.FacilityLocations l ON l.FloorID=rm.FloorID
+                WHERE e.ElderlyID=? ORDER BY CASE WHEN r.Status='ACTIVE' THEN 0 ELSE 1 END, r.ResidencyID DESC
+                """, id);
+    }
+
+    /** Last 10 health measurements. */
+    public List<Map<String, Object>> health(Connection connection, int resident) throws SQLException {
+        return rows(connection, """
+                SELECT TOP (10) MeasuredAt AS measured, HeartRate AS heart, SystolicBP AS systolic,
+                       DiastolicBP AS diastolic, SpO2 AS spo, Temperature AS temperature
+                FROM dbo.HealthRecords WHERE ElderlyID=? ORDER BY MeasuredAt DESC
+                """, resident);
+    }
+
+    public Map<String, Object> latestRecommendation(Connection connection, int resident) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) m.CareRecommendation AS recommendation, m.ExaminationDate AS examined,
+                       m.Diagnosis AS findings, u.FullName AS doctor FROM dbo.MedicalRecords m
+                LEFT JOIN dbo.Users u ON u.UserID=m.DoctorID
+                WHERE m.ElderlyID=? AND m.Status='COMPLETED' AND m.CareRecommendation IS NOT NULL
+                ORDER BY m.ExaminationDate DESC,m.MedicalRecordID DESC
+                """, resident);
+    }
+
+    public List<Map<String, Object>> admissionServices(Connection connection, Object admission) throws SQLException {
+        return rows(connection, """
+                SELECT s.ServiceName AS label FROM dbo.RequestServices rs
+                JOIN dbo.Services s ON s.ServiceID=rs.ServiceID WHERE rs.RequestID=? ORDER BY s.ServiceName
+                """, admission);
+    }
+
+    /** Locks an active resident. Returns an empty map when there is none. */
+    public Map<String, Object> lockActiveResident(Connection connection, int resident) throws SQLException {
+        return one(connection, """
+                SELECT ElderlyID FROM dbo.ElderlyProfiles WITH (UPDLOCK,HOLDLOCK) WHERE ElderlyID=? AND Status='ACTIVE'
+                """, resident);
+    }
+
+    /** True when an active stay covers the whole period. */
+    public boolean stayCovers(Connection connection, int resident, LocalDate starts, LocalDate ends) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) ResidencyID FROM dbo.ResidencyRecords
+                WHERE ElderlyID=? AND Status='ACTIVE' AND CONVERT(date,StartDate)<=? AND PlannedEndDate>=?
+                """, resident, starts, ends).isEmpty();
+    }
+
+    public boolean hasRecommendation(Connection connection, int resident) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) MedicalRecordID FROM dbo.MedicalRecords
+                WHERE ElderlyID=? AND Status='COMPLETED' AND CareRecommendation IS NOT NULL
+                """, resident).isEmpty();
+    }
+
+    /** True when another plan that is still in use overlaps the period. */
+    public boolean hasOverlappingPlan(Connection connection, int resident, LocalDate starts, LocalDate ends)
+            throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) CarePlanID FROM dbo.CarePlans WHERE ElderlyID=? AND Status IN
+                ('DRAFT','WAITING_FEEDBACK','REVISION_REQUIRED','FAMILY_ACCEPTED','CONFIRMED','ACTIVE')
+                AND StartDate<=? AND (EndDate IS NULL OR EndDate>=?)
+                """, resident, ends, starts).isEmpty();
+    }
+
+    // ---- Examinations ----
+
+    /** The examination if this doctor may open it, or an empty map. */
+    public Map<String, Object> findExam(Connection connection, int id, int doctor) throws SQLException {
+        return one(connection, """
+                SELECT m.MedicalRecordID AS id,m.ElderlyID AS resident,m.ScheduledAt AS scheduled,m.Status AS status,
+                       m.Diagnosis AS findings,m.CareRecommendation AS recommendation,e.FullName AS elderly
+                FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
+                WHERE m.MedicalRecordID=? AND e.Status='ACTIVE'
+                AND (m.DoctorID=? OR (m.DoctorID IS NULL AND m.Status='SCHEDULED'))
+                """, id, doctor);
+    }
+
+    /** Completes a scheduled examination that is free or already this doctor's. Returns rows changed. */
+    public int completeExam(Connection connection, int exam, int doctor, String findings, String recommendation)
+            throws SQLException {
+        return update(connection, """
+                UPDATE m SET DoctorID=?, ExaminationDate=GETDATE(), Diagnosis=?, CareRecommendation=?, Status='COMPLETED'
+                FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
+                WHERE m.MedicalRecordID=? AND m.Status='SCHEDULED' AND e.Status='ACTIVE'
+                  AND (m.DoctorID IS NULL OR m.DoctorID=?)
+                """, doctor, findings, recommendation, exam, doctor);
+    }
+
+    // ---- Staff assignment ----
+
+    /** Floor of the resident's active stay on this day, or an empty map. */
+    public Map<String, Object> residentFloorOn(Connection connection, Object resident, LocalDate day) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) r.FloorID AS floor FROM dbo.ResidencyRecords rr
+                JOIN dbo.Beds b ON b.BedID=rr.BedID JOIN dbo.Rooms r ON r.RoomID=b.RoomID
+                WHERE rr.ElderlyID=? AND rr.Status='ACTIVE' AND CONVERT(date,rr.StartDate)<=? AND rr.PlannedEndDate>=?
+                ORDER BY rr.ResidencyID DESC
+                """, resident, day, day);
+    }
+
+    /** Locks an active Staff account with this position. Returns false when there is none. */
+    public boolean lockStaffWithPosition(Connection connection, int employee, String position) throws SQLException {
+        return !one(connection, """
+                SELECT u.UserID FROM dbo.Users u WITH (UPDLOCK,HOLDLOCK) JOIN dbo.Roles r ON r.RoleID=u.RoleID
+                WHERE u.UserID=? AND r.RoleName='Staff' AND u.Status='ACTIVE' AND u.Position=?
+                """, employee, position).isEmpty();
+    }
+
+    public List<Map<String, Object>> shiftsBetween(Connection connection, int employee, LocalDate from, LocalDate to)
+            throws SQLException {
+        return rows(connection, """
+                SELECT AssignmentID AS id, WorkDate AS day, StartTime AS starts, EndTime AS ends, FloorID AS floor,
+                       ShiftName AS name, Status AS status FROM dbo.ShiftAssignments
+                WHERE EmployeeID=? AND WorkDate BETWEEN ? AND ?
+                """, employee, from, to);
+    }
+
+    public int insertShift(Connection connection, int employee, String shift, LocalTime starts, LocalTime ends,
+                           int floor, int manager, LocalDate workDate) throws SQLException {
+        return insert(connection, """
+                INSERT INTO dbo.ShiftAssignments (EmployeeID,ShiftName,StartTime,EndTime,FloorID,AssignedBy,WorkDate)
+                OUTPUT inserted.AssignmentID VALUES (?,?,?,?,?,?,?)
+                """, employee, shift, starts, ends, floor, manager, workDate);
+    }
+
+    public boolean hasTaskAt(Connection connection, int employee, LocalDateTime at) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) TaskID FROM dbo.CareTasks WHERE AssignedEmployeeID=? AND ScheduledTime=? AND Status<>'CANCELLED'
+                """, employee, at).isEmpty();
+    }
+
+    public void insertTask(Connection connection, int plan, CareTaskAssignment task, int shift) throws SQLException {
+        update(connection, """
+                INSERT INTO dbo.CareTasks (CarePlanID, AssignedEmployeeID, TaskName, TaskType, Description, ScheduledTime, AssignmentID)
+                VALUES (?,?,?,?,?,?,?)
+                """, plan, task.employee(), task.title(), task.type(), task.description(), task.at(), shift);
+    }
+
+    // ---- Notifications ----
+
+    /** Notifies every active, verified family member of the resident. Returns how many were notified. */
+    public int notifyVerifiedFamily(Connection connection, int resident, String title, String content) throws SQLException {
+        return update(connection, """
+                INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType)
+                SELECT u.UserID, ?, ?, 'CARE_PLAN'
+                FROM dbo.FamilyRelationships f JOIN dbo.Users u ON u.UserID=f.FamilyUserID
+                WHERE f.ElderlyID=? AND f.VerificationStatus='VERIFIED' AND u.Status='ACTIVE'
+                """, title, content, resident);
+    }
+
+    public void notifyEmployee(Connection connection, int employee, String title, String content) throws SQLException {
+        update(connection, """
+                INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType) VALUES (?,?,?,'CARE_TASK')
+                """, employee, title, content);
+    }
+}

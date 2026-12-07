@@ -1,7 +1,7 @@
 package com.eldercare.controller;
 
 import com.eldercare.constants.SessionKeys;
-import com.eldercare.repository.Accounts;
+import com.eldercare.service.AccountService;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
@@ -15,9 +15,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
 
+/**
+ * Signs out sessions whose password was changed or reset after they signed in.
+ */
 @WebFilter(urlPatterns = {"/portal/*", "/admin/*", "/admissions/*", "/care/*", "/profile", "/login", "/register"})
 public final class CredentialSessionFilter implements Filter {
-    private final Accounts accounts = new Accounts();
+    private final AccountService accounts = new AccountService();
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)

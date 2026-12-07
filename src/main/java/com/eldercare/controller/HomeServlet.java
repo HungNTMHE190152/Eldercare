@@ -1,7 +1,8 @@
 package com.eldercare.controller;
 
 import com.eldercare.constants.SessionKeys;
-import com.eldercare.repository.PublicCatalog;
+import com.eldercare.service.CatalogService;
+import com.eldercare.view.View;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -12,9 +13,12 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
 
+/**
+ * Public pages: home, facilities and prices.
+ */
 @WebServlet({"", "/facilities", "/prices"})
 public class HomeServlet extends HttpServlet {
-    private final PublicCatalog catalog = new PublicCatalog();
+    private final CatalogService catalog = new CatalogService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -34,7 +38,6 @@ public class HomeServlet extends HttpServlet {
             default -> "";
         };
         request.setAttribute("publicPage", section);
-        String view = section.isEmpty() ? "home.jsp" : "public-catalog.jsp";
-        request.getRequestDispatcher("/WEB-INF/view/" + view).forward(request, response);
+        View.display(request, response, section.isEmpty() ? "home" : "public-catalog");
     }
 }

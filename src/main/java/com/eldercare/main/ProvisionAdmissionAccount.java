@@ -1,7 +1,8 @@
 package com.eldercare.main;
 
-import com.eldercare.model.Account;
-import com.eldercare.repository.Accounts;
+import com.eldercare.constants.Constants;
+import com.eldercare.service.AccountService;
+import com.eldercare.utils.Validation;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -32,11 +33,11 @@ public final class ProvisionAdmissionAccount {
             return;
         }
         try {
-            if (name.isBlank() || name.length() > 150 || email.length() > 254 || !email.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")
-                    || password.length < 15 || password.length > 128) {
+            if (name.isBlank() || name.length() > Constants.MAX_NAME || !Validation.isEmail(email)
+                    || password.length < Constants.MIN_PASSWORD || password.length > Constants.MAX_PASSWORD) {
                 throw new IllegalArgumentException("Invalid full name, email or password length.");
             }
-            if (!new Accounts().create(name, email, null, new String(password), role,
+            if (!new AccountService().create(name, email, null, new String(password), role,
                     "Staff".equals(role) ? "Receptionist" : null)) {
                 System.err.println("Email is already in use.");
                 System.exit(1);

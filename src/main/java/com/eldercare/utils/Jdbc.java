@@ -1,5 +1,7 @@
 package com.eldercare.utils;
 
+import com.eldercare.constants.Constants;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -87,6 +89,11 @@ public final class Jdbc {
                 throw exception;
             }
         }
+    }
+
+    /** True when SQL Server rejected the statement because a unique value already exists. */
+    public static boolean isDuplicateKey(SQLException exception) {
+        return Constants.DUPLICATE_KEY_ERRORS.contains(exception.getErrorCode());
     }
 
     @FunctionalInterface

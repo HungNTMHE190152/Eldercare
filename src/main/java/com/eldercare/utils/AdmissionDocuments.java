@@ -1,5 +1,7 @@
 package com.eldercare.utils;
 
+import com.eldercare.constants.Message;
+
 import jakarta.servlet.http.Part;
 
 import java.io.IOException;
@@ -17,7 +19,7 @@ public final class AdmissionDocuments {
     public String save(Part file, boolean required) throws IOException {
         if (file == null || file.getSize() == 0) {
             if (required) {
-                throw new IllegalArgumentException("Vui lòng đính kèm giấy tờ xác minh dạng PDF.");
+                throw new IllegalArgumentException(Message.PROOF_REQUIRED);
             }
             return null;
         }
@@ -25,7 +27,7 @@ public final class AdmissionDocuments {
             byte[] bytes = input.readNBytes(MAX_SIZE + 1);
             if (bytes.length > MAX_SIZE || bytes.length < 5
                     || !new String(bytes, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")) {
-                throw new IllegalArgumentException("Chỉ nhận tệp PDF tối đa 5 MB.");
+                throw new IllegalArgumentException(Message.PDF_ONLY);
             }
             String key = UUID.randomUUID() + ".pdf";
             Files.createDirectories(directory);
