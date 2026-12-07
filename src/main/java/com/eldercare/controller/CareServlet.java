@@ -1,14 +1,17 @@
 package com.eldercare.controller;
 
+import com.eldercare.constants.CenterTime;
+import com.eldercare.constants.Constants;
+import com.eldercare.constants.Message;
+import com.eldercare.constants.SessionKeys;
 import com.eldercare.dto.CarePlanDraft;
 import com.eldercare.dto.CareTaskAssignment;
-
 import com.eldercare.model.Account;
-import com.eldercare.repository.Accounts;
 import com.eldercare.model.Role;
-import com.eldercare.constants.SessionKeys;
-import com.eldercare.repository.CareStore;
-import com.eldercare.constants.CenterTime;
+import com.eldercare.service.AccountService;
+import com.eldercare.service.CareService;
+import com.eldercare.utils.Validation;
+import com.eldercare.view.View;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -20,15 +23,23 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeParseException;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 
+/**
+ * Care planning pages.
+ * <ul>
+ *   <li>/care: start page for managers, doctors, families and care staff</li>
+ *   <li>/care/resident/{id}: manager creates a plan</li>
+ *   <li>/care/plan/{id}: plan page; POST sends, revises, confirms, assigns or records family feedback</li>
+ *   <li>/care/exam/{id}: doctor records findings and a recommendation</li>
+ * </ul>
+ */
 @WebServlet("/care/*")
 public final class CareServlet extends HttpServlet {
-    private final Accounts accounts = new Accounts();
-    private final CareStore care = new CareStore();
+    private final AccountService accounts = new AccountService();
+    private final CareService care = new CareService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
@@ -46,26 +57,26 @@ public final class CareServlet extends HttpServlet {
         response.setHeader("Cache-Control", "no-store");
         var session = request.getSession(false);
         if (session == null || !(session.getAttribute(SessionKeys.USER_ID) instanceof Integer userId)) {
-            response.sendRedirect(request.getContextPath() + "/login");
+            View.redirect(request, response, "/login");
             return;
         }
         try {
             var signedIn = accounts.findActive(userId);
             if (signedIn.isEmpty()) {
                 session.invalidate();
-                response.sendRedirect(request.getContextPath() + "/login");
+                View.redirect(request, response, "/login");
                 return;
             }
             Account account = signedIn.get();
             permit(Set.of(Role.MANAGER, Role.DOCTOR, Role.FAMILY).contains(account.role()) || account.isCareWorker());
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post && (csrf == null || !csrf.equals(request.getParameter("csrf")))) {
-                response.sendError(403);
+                View.displayError(response, 403);
                 return;
             }
             request.setAttribute("csrf", csrf);
             request.setAttribute("role", account.role().name());
-            request.setAttribute("labels", CareStore.LABELS);
+            request.setAttribute("labels", Constants.CARE_PLAN_STATUS_LABELS);
             request.setAttribute("today", LocalDate.now(CenterTime.ZONE).toString());
             String path = Objects.toString(request.getPathInfo(), "/");
             if ("/".equals(path) && !post) {
@@ -82,7 +93,7 @@ public final class CareServlet extends HttpServlet {
                 if (post) {
                     try {
                         String destination = process(request, account, page, id);
-                        response.sendRedirect(request.getContextPath() + "/care/" + destination);
+                        View.redirect(request, response, "/care/" + destination);
                         return;
                     } catch (IllegalStateException | IllegalArgumentException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
@@ -95,20 +106,21 @@ public final class CareServlet extends HttpServlet {
                     default -> care.plan(account, id).forEach(request::setAttribute);
                 }
             } else {
-                response.sendError(404);
+                View.displayError(response, 404);
                 return;
             }
-            request.getRequestDispatcher("/WEB-INF/view/care.jsp").forward(request, response);
+            View.display(request, response, "care");
         } catch (SecurityException exception) {
-            response.sendError(403);
+            View.displayError(response, 403);
         } catch (NoSuchElementException | IllegalArgumentException exception) {
-            response.sendError(404);
+            View.displayError(response, 404);
         } catch (SQLException exception) {
             log("Care planning operation failed", exception);
-            response.sendError(503, "Hệ thống kế hoạch chăm sóc tạm thời không khả dụng.");
+            View.displayError(response, 503, Message.CARE_UNAVAILABLE);
         }
     }
 
+    /** Runs the posted action and returns the page to open next, relative to /care/. */
     private String process(HttpServletRequest request, Account account, String page, int id) throws SQLException {
         if ("resident".equals(page)) {
             return "plan/" + care.create(account, id, draft(request, true));
@@ -122,15 +134,10 @@ public final class CareServlet extends HttpServlet {
         if ("assign".equals(action)) {
             permit(account.role() == Role.MANAGER);
             String type = field(request, "type", 30, true);
-            if (!Set.of("DAILY_CARE", "NURSING").contains(type)) {
-                throw new IllegalArgumentException("Loại công việc không hợp lệ.");
+            if (!Constants.TASK_TYPES.contains(type)) {
+                throw new IllegalArgumentException(Message.TASK_TYPE_INVALID);
             }
-            LocalDateTime at;
-            try {
-                at = LocalDateTime.parse(field(request, "at", 16, true));
-            } catch (DateTimeParseException exception) {
-                throw new IllegalArgumentException("Ngày giờ thực hiện không hợp lệ.");
-            }
+            LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
             care.assign(account, id, new CareTaskAssignment(number(request.getParameter("employee")),
                     field(request, "title", 150, true), type, field(request, "description", 4000, false),
                     field(request, "shift", 12, true), at));
@@ -141,18 +148,15 @@ public final class CareServlet extends HttpServlet {
                 "revise".equals(action) ? draft(request, false) : null);
     }
 
+    /** Plan title and description, plus dates when a new plan is created. Dates cannot be in the past. */
     private static CarePlanDraft draft(HttpServletRequest request, boolean withDates) {
         LocalDate starts = null;
         LocalDate ends = null;
         if (withDates) {
-            try {
-                starts = LocalDate.parse(field(request, "starts", 10, true));
-                ends = LocalDate.parse(field(request, "ends", 10, true));
-                if (starts.isBefore(LocalDate.now(CenterTime.ZONE)) || ends.isBefore(starts)) {
-                    throw new IllegalArgumentException("Ngày của kế hoạch không hợp lệ hoặc đã qua.");
-                }
-            } catch (DateTimeParseException exception) {
-                throw new IllegalArgumentException("Ngày của kế hoạch không hợp lệ.");
+            starts = Validation.date(field(request, "starts", 10, true), Message.PLAN_DATES_INVALID);
+            ends = Validation.date(field(request, "ends", 10, true), Message.PLAN_DATES_INVALID);
+            if (starts.isBefore(LocalDate.now(CenterTime.ZONE)) || ends.isBefore(starts)) {
+                throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
             }
         }
         return new CarePlanDraft(field(request, "title", 150, true),
@@ -160,23 +164,11 @@ public final class CareServlet extends HttpServlet {
     }
 
     private static String field(HttpServletRequest request, String key, int max, boolean required) {
-        String value = Objects.toString(request.getParameter(key), "").strip();
-        if (value.length() > max || required && value.isBlank()) {
-            throw new IllegalArgumentException("Kiểm tra các trường bắt buộc và độ dài nội dung.");
-        }
-        return value.isEmpty() ? null : value;
+        return Validation.text(request.getParameter(key), max, required, Message.CARE_FIELD_INVALID);
     }
 
     private static int number(String value) {
-        try {
-            int id = Integer.parseInt(value);
-            if (id > 0) {
-                return id;
-            }
-        } catch (NumberFormatException ignored) {
-            // Invalid identifiers receive the same response.
-        }
-        throw new IllegalArgumentException("Mã mục không hợp lệ.");
+        return Validation.positiveId(value, Message.CARE_ID_INVALID);
     }
 
     private static void permit(boolean allowed) {

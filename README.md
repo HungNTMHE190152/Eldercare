@@ -35,9 +35,15 @@ Khi triển khai WAR thủ công, cấu hình các biến trên trong môi trư�
 
 ## Cấu trúc mã nguồn
 
-- `controller` chứa Servlet và filter xử lý yêu cầu HTTP. JSP và các phần giao diện dùng chung nằm trong `src/main/webapp/WEB-INF/view`.
-- `repository` chứa truy vấn và giao dịch SQL Server. `model` chứa tài khoản và vai trò. `dto` chứa dữ liệu truyền giữa các lớp.
-- `utils` chứa các tiện ích JDBC, mật khẩu, gửi thư và lưu giấy tờ. `constants` chứa khóa phiên và múi giờ trung tâm. `main` chứa công cụ chạy từ terminal và phần khởi tạo ứng dụng.
+Yêu cầu đi theo thứ tự `controller → service → repository → SQL Server`.
+
+- `controller` chứa Servlet và filter. Controller đọc form, kiểm tra định dạng bằng `utils/Validation`, gọi **một** hàm service rồi hiển thị kết quả qua `view/View`.
+- `service` chứa quy tắc nghiệp vụ: vai trò nào được làm gì, chuyển trạng thái, tính tiền, kiểm tra giường và ca làm. Service mở kết nối hoặc transaction (`Jdbc.transaction`) và truyền `Connection` xuống repository.
+- `repository` chỉ chứa câu SQL. Mỗi hàm nhận `Connection` từ service, không chứa quy tắc nghiệp vụ.
+- `model` chứa tài khoản và vai trò. `dto` chứa dữ liệu truyền giữa các lớp.
+- `view` chứa `View` với các hàm `display`, `displayError` và `redirect`. Các trang JSP nằm trong `src/main/webapp/WEB-INF/view`.
+- `constants` chứa `Message` (mọi thông báo hiển thị cho người dùng), `Constants` (giới hạn nhập liệu, lựa chọn hợp lệ, nhãn trạng thái), khóa phiên và múi giờ trung tâm.
+- `utils` chứa `Validation`, tiện ích JDBC, mật khẩu, gửi thư và lưu giấy tờ. `main` chứa công cụ chạy từ terminal và phần khởi tạo ứng dụng.
 
 ## Tài khoản và phân quyền
 
