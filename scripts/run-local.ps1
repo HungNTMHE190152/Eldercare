@@ -7,6 +7,36 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
+
+$dotEnv = Join-Path $project '.env'
+if (Test-Path -LiteralPath $dotEnv) {
+    foreach ($rawLine in Get-Content -LiteralPath $dotEnv -Encoding UTF8) {
+        $line = $rawLine.Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        $eq = $line.IndexOf('=')
+        if ($eq -lt 1) { continue }
+        $name = $line.Substring(0, $eq).Trim()
+        $value = $line.Substring($eq + 1).Trim()
+        if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) {
+            $value = $value.Substring(1, $value.Length - 2)
+        }
+        if ($name -and -not [Environment]::GetEnvironmentVariable($name, 'Process')) {
+            [Environment]::SetEnvironmentVariable($name, $value, 'Process')
+        }
+    }
+}
+
+if (-not $PSBoundParameters.ContainsKey('TomcatHome')) {
+    $candidates = @()
+    if ($env:ELDERCARE_TOMCAT_HOME) { $candidates += $env:ELDERCARE_TOMCAT_HOME }
+    $candidates += $TomcatHome
+    $candidates += (Get-ChildItem -Path (Join-Path $env:USERPROFILE 'Downloads') -Filter 'apache-tomcat-10.1.*' -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -ExpandProperty FullName)
+    $resolvedTomcat = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'bin\bootstrap.jar')) } | Select-Object -First 1
+    if ($resolvedTomcat) {
+        $TomcatHome = $resolvedTomcat
+    }
+}
+
 $bootstrap = Join-Path $TomcatHome 'bin\bootstrap.jar'
 if (-not (Test-Path -LiteralPath $bootstrap)) {
     throw "Tomcat 10.1 was not found at $TomcatHome. Supply -TomcatHome."
@@ -15,7 +45,14 @@ if ($env:JAVA_HOME) {
     $env:JAVA_HOME = $env:JAVA_HOME.Trim().Trim('"')
 }
 if (-not $env:JAVA_HOME -or -not (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin\javac.exe'))) {
-    $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent (Get-Command javac.exe).Source)
+    $jdk21 = Get-ChildItem -Path (Join-Path $env:USERPROFILE '.jdks') -Directory -ErrorAction SilentlyContinue |
+        Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'bin\javac.exe') } |
+        Select-Object -First 1 -ExpandProperty FullName
+    if ($jdk21) {
+        $env:JAVA_HOME = $jdk21
+    } else {
+        $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent (Get-Command javac.exe).Source)
+    }
 }
 
 Push-Location $project
@@ -23,9 +60,12 @@ try {
     if (-not $SkipBuild) {
         $maven = (Get-Command mvn.cmd -ErrorAction SilentlyContinue).Source
         if (-not $maven) {
-            $maven = 'C:\Program Files\NetBeans-17\netbeans\java\maven\bin\mvn.cmd'
+            $maven = @(
+                'C:\Program Files\NetBeans-25\netbeans\java\maven\bin\mvn.cmd',
+                'C:\Program Files\NetBeans-17\netbeans\java\maven\bin\mvn.cmd'
+            ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         }
-        if (-not (Test-Path -LiteralPath $maven)) {
+        if (-not $maven -or -not (Test-Path -LiteralPath $maven)) {
             throw 'Add Maven to PATH before running this script.'
         }
         & $maven package
@@ -89,6 +129,12 @@ try {
             Move-Item -LiteralPath "$dllPath.download" -Destination $dllPath -Force
         }
         $env:PATH = "$authDir;$env:PATH"
+    }
+    if (-not $env:ELDERCARE_DB_HOST -and -not (Get-Service 'MSSQL$MSSQLSERVER01' -ErrorAction SilentlyContinue) -and (Get-Service 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue)) {
+        $env:ELDERCARE_DB_HOST = 'localhost'
+        if (-not $env:ELDERCARE_DB_INSTANCE) {
+            $env:ELDERCARE_DB_INSTANCE = 'SQLEXPRESS'
+        }
     }
     if (-not (Test-Path Env:ELDERCARE_DB_TRUST_CERT)) {
         $env:ELDERCARE_DB_TRUST_CERT = 'true'

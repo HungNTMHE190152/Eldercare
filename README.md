@@ -84,7 +84,27 @@ Khi triển khai Tomcat riêng, đặt `ELDERCARE_SMTP_HOST`, `ELDERCARE_SMTP_FR
 4. **Nhân viên** chọn và giữ giường còn trống đã thống nhất với gia đình, sau đó nhập điều khoản hợp đồng. Phí phòng và phí dịch vụ được lưu khi lập hợp đồng.
 5. **Quản lý** duyệt hoặc trả lại hợp đồng để chỉnh sửa. **Người thân** mở hợp đồng đã duyệt và xác nhận trong hồ sơ.
 6. **Thu ngân** vào **Đối soát tiền trước check-in**, lập hóa đơn ban đầu theo số tiền đã thỏa thuận hoặc dùng hóa đơn tháng tiếp nhận đã có. Sau khi đối chiếu chuyển khoản hoặc tiền mặt, Thu ngân ghi nhận số tiền thực nhận và mã giao dịch/số phiếu thu. Có thể ghi nhận nhiều đợt.
+   - Với **SePay**, Người thân có thể mở mục **Thanh toán online qua SePay** ngay trong chi tiết hồ sơ (`/admissions/<id>/sepay`) để thanh toán qua **Cổng thanh toán SePay** (`SEPAY_MERCHANT_ID` / `SEPAY_SECRET_KEY`) hoặc quét mã VietQR; IPN/Webhook tại `POST /webhooks/sepay` hoặc bước callback/kiểm tra đơn tự động ghi nhận giao dịch vào `dbo.Payments`, cập nhật trạng thái hóa đơn và gửi thông báo cho người thân.
 7. **Nhân viên Tiếp nhận** xem số phải thu, đã xác minh và còn thiếu trong hồ sơ. Máy chủ chỉ cho check-in trong thời gian lưu trú đã xác nhận và khi số tiền của các giao dịch thành công, đã xác minh đủ khoản ban đầu. Hệ thống kích hoạt hồ sơ cư dân, đánh dấu giường đang sử dụng và đặt lịch khám ban đầu sau một giờ theo giờ Việt Nam.
+
+### Cấu hình thanh toán SePay
+
+Nạp migration tùy chọn để lưu nhật ký đối soát Webhook/IPN (hệ thống vẫn hoạt động bình thường với `dbo.Payments` nếu chưa chạy script):
+
+```powershell
+sqlcmd -S '.\SQLEXPRESS' -E -C -b -d ElderCareDB_V3_Simple -i scripts/sepay-payments.sql
+```
+
+Điền thông tin vào file `.env` (tự nạp khi chạy `scripts/run-local.ps1`):
+
+| Biến môi trường | Giá trị hoặc cách dùng |
+| --- | --- |
+| `SEPAY_ENV` | `sandbox` hoặc `production` cho Cổng thanh toán SePay |
+| `SEPAY_MERCHANT_ID` | Mã merchant (ví dụ `SP-TEST-...`) lấy từ Cổng thanh toán SePay |
+| `SEPAY_SECRET_KEY` | Khóa bí mật (ví dụ `spsk_test_...`) dùng ký form checkout và xác thực IPN `X-Secret-Key` |
+| `FRONTEND_URL` | URL gốc ứng dụng để SePay chuyển hướng sau thanh toán (ví dụ `http://localhost:8080/eldercare`, để trống sẽ tự lấy theo request) |
+| `SEPAY_PREFIX` | Tiền tố mã thanh toán (mặc định `EC`, tạo mã dạng `EC000042` theo `InvoiceID`) |
+| `SEPAY_BANK`, `SEPAY_ACCOUNT`, `SEPAY_WEBHOOK_API_KEY`, `SEPAY_API_TOKEN` | Tùy chọn nếu dùng thêm chế độ VietQR chuyển khoản ngân hàng trực tiếp |
 
 Thông báo được lưu trong ứng dụng. Giường được giữ riêng cho hồ sơ từ lúc nhân viên chốt giường. File PDF được tải xuống qua kiểm tra vai trò và quyền sở hữu hồ sơ.
 

@@ -195,3 +195,15 @@ button, input { font: inherit; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; }
 }
+
+.sepay-layout { display: grid; grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.sepay-qr-box { text-align: center; }
+.sepay-qr-img { max-width: 15rem; margin-inline: auto; border: 1px solid var(--line); border-radius: .75rem; background: white; padding: .4rem; }
+.sepay-code-pill { display: inline-block; padding: .15rem .5rem; border-radius: .4rem; background: var(--sage); color: var(--green); font-weight: 750; letter-spacing: .03em; }
+.sepay-copy-inline { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.sepay-copy-btn { min-height: 2rem; padding: .25rem .7rem; font-size: .82rem; }
+.sepay-live-note { display: flex; align-items: center; gap: .55rem; margin-top: 1rem; }
+.sepay-live-dot { width: .55rem; height: .55rem; flex: none; border-radius: 50%; background: var(--green); }
+@media (max-width: 620px) {
+    .sepay-layout { grid-template-columns: 1fr; }
+}

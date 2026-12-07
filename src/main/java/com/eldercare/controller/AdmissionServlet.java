@@ -9,8 +9,11 @@ import com.eldercare.dto.AdmissionEnrollment;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
 import com.eldercare.service.AccountService;
+import com.eldercare.service.AdmissionPaymentService;
 import com.eldercare.service.AdmissionService;
 import com.eldercare.utils.AdmissionDocuments;
+import com.eldercare.utils.SepayClient;
+import com.eldercare.utils.SepayConfig;
 import com.eldercare.utils.Validation;
 import com.eldercare.view.View;
 
@@ -22,6 +25,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -46,9 +52,14 @@ import java.util.Set;
 @WebServlet("/admissions/*")
 @MultipartConfig(maxFileSize = AdmissionDocuments.MAX_SIZE, maxRequestSize = 2L * AdmissionDocuments.MAX_SIZE + 65536)
 public final class AdmissionServlet extends HttpServlet {
+    private static final String SEPAY_NOTICE_KEY = "sepayNotice";
+    private static final String SEPAY_ERROR_KEY = "sepayError";
+    private static final String SEPAY_PG_ORDER_PREFIX = "sepayPgOrder_";
     private final AccountService accounts = new AccountService();
     private final AdmissionService admissions = new AdmissionService();
+    private final AdmissionPaymentService payments = new AdmissionPaymentService();
     private final AdmissionDocuments documents = new AdmissionDocuments();
+    private final SepayClient sepayClient = new SepayClient();
 
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -135,6 +146,15 @@ public final class AdmissionServlet extends HttpServlet {
             } else if (!post && path.matches("/[1-9][0-9]{0,9}/(proof|medical)")) {
                 String[] segments = path.split("/");
                 download(response, admissions.detail(account, number(segments[1])).get(segments[2]), segments[2], request.getMethod());
+            } else if (path.matches("/[1-9][0-9]{0,9}/sepay")) {
+                handleSepay(request, response, account, number(path.split("/")[1]), post);
+            } else if (!post && path.matches("/[1-9][0-9]{0,9}/payment-status")) {
+                int requestId = number(path.split("/")[1]);
+                var detail = admissions.detail(account, requestId);
+                @SuppressWarnings("unchecked")
+                var invoice = (Map<String, Object>) detail.get("initialPayment");
+                response.setContentType("application/json; charset=UTF-8");
+                SepayClient.mapper().writeValue(response.getWriter(), AdmissionPaymentService.statusSnapshot(invoice));
             } else {
                 View.displayError(response, 404);
             }
@@ -291,6 +311,125 @@ public final class AdmissionServlet extends HttpServlet {
             throws SQLException, IOException, ServletException {
         request.setAttribute("entry", admissions.detail(account, id));
         View.display(request, response, "admission-detail");
+    }
+
+    private void handleSepay(HttpServletRequest request, HttpServletResponse response, Account account, int id, boolean post)
+            throws SQLException, IOException, ServletException {
+        var config = SepayConfig.fromEnvironment();
+        var session = request.getSession(false);
+        var entry = payments.familySepayDetail(account, id, config);
+        @SuppressWarnings("unchecked")
+        var invoice = (Map<String, Object>) entry.get("invoice");
+        String paymentCode = invoice != null ? Objects.toString(invoice.get("paymentCode"), "") : "";
+        String orderSessionKey = SEPAY_PG_ORDER_PREFIX + id;
+
+        if (post) {
+            if (!validToken(request, response)) {
+                return;
+            }
+            String action = field(request, "action", 20, true);
+            if (!"sync".equals(action)) {
+                throw new IllegalArgumentException(Message.INVALID_ACTION);
+            }
+            try {
+                boolean settledByOrder = false;
+                if (config.isGatewayConfigured() && session != null
+                        && session.getAttribute(orderSessionKey) instanceof String pendingOrder) {
+                    var orderResult = payments.verifyAndSyncGatewayOrder(config, sepayClient, pendingOrder);
+                    if (orderResult.isPresent() && (orderResult.get().applied() || orderResult.get().paid())) {
+                        session.setAttribute(SEPAY_NOTICE_KEY, orderResult.get().message());
+                        settledByOrder = true;
+                    }
+                }
+                if (!settledByOrder) {
+                    if (config.isGatewayConfigured() || config.isApiSyncConfigured()) {
+                        var summary = payments.syncFromSepayApi(config, sepayClient, paymentCode.isBlank() ? null : paymentCode);
+                        session.setAttribute(SEPAY_NOTICE_KEY, "Đã kiểm tra " + summary.checked()
+                                + " giao dịch SePay: ghi nhận mới " + summary.recorded() + " khoản.");
+                    } else {
+                        session.setAttribute(SEPAY_NOTICE_KEY, "Hệ thống sử dụng Webhook SePay tự động. Trang sẽ tự cập nhật ngay khi ngân hàng báo có.");
+                    }
+                }
+                View.redirect(request, response, "/admissions/" + id + "/sepay");
+                return;
+            } catch (IOException | InterruptedException exception) {
+                if (exception instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                response.setStatus(503);
+                request.setAttribute("error", "Tạm thời không thể kiểm tra giao dịch SePay: " + exception.getMessage());
+            }
+        } else {
+            String pgState = Objects.toString(request.getParameter("pg"), "");
+            if (!pgState.isBlank() && session != null) {
+                if ("success".equals(pgState) && config.isGatewayConfigured()) {
+                    String orderParam = Objects.toString(request.getParameter("order"), "").strip();
+                    String orderInvoice = orderParam.matches("[A-Za-z0-9_-]{4,100}") ? orderParam
+                            : session.getAttribute(orderSessionKey) instanceof String saved ? saved : "";
+                    if (!orderInvoice.isEmpty() && invoice != null
+                            && invoice.get("invoiceId") instanceof Integer expectedInvoiceId
+                            && config.extractInvoiceId(orderInvoice, "").orElse(-1) == expectedInvoiceId) {
+                        try {
+                            var verified = payments.verifyAndSyncGatewayOrder(config, sepayClient, orderInvoice);
+                            if (verified.isPresent()) {
+                                session.setAttribute(SEPAY_NOTICE_KEY, verified.get().message());
+                            } else {
+                                session.setAttribute(SEPAY_NOTICE_KEY, "Đang chờ SePay xác nhận đơn " + orderInvoice + ". Vui lòng kiểm tra lại sau ít giây.");
+                            }
+                        } catch (IOException | InterruptedException exception) {
+                            if (exception instanceof InterruptedException) {
+                                Thread.currentThread().interrupt();
+                            }
+                            session.setAttribute(SEPAY_ERROR_KEY, "Không thể xác minh đơn SePay vừa chuyển về: " + exception.getMessage());
+                        }
+                    }
+                } else if ("cancel".equals(pgState)) {
+                    session.setAttribute(SEPAY_NOTICE_KEY, "Bạn đã hủy thanh toán trên cổng SePay.");
+                } else if ("error".equals(pgState)) {
+                    session.setAttribute(SEPAY_ERROR_KEY, "Thanh toán trên cổng SePay chưa thành công. Vui lòng thử lại.");
+                }
+                View.redirect(request, response, "/admissions/" + id + "/sepay");
+                return;
+            }
+            if (session != null) {
+                if (session.getAttribute(SEPAY_NOTICE_KEY) != null) {
+                    request.setAttribute("notice", session.getAttribute(SEPAY_NOTICE_KEY));
+                    session.removeAttribute(SEPAY_NOTICE_KEY);
+                }
+                if (session.getAttribute(SEPAY_ERROR_KEY) != null) {
+                    request.setAttribute("error", session.getAttribute(SEPAY_ERROR_KEY));
+                    session.removeAttribute(SEPAY_ERROR_KEY);
+                }
+            }
+        }
+
+        if (config.isGatewayConfigured() && invoice != null && invoice.get("invoiceId") instanceof Integer invoiceId
+                && Boolean.TRUE.equals(invoice.get("collectible")) && !Boolean.TRUE.equals(invoice.get("paid"))) {
+            BigDecimal balance = (BigDecimal) invoice.get("balance");
+            if (balance != null && balance.signum() > 0) {
+                String orderInvoiceNumber = config.gatewayOrderInvoiceNumber(invoiceId);
+                if (session != null) {
+                    session.setAttribute(orderSessionKey, orderInvoiceNumber);
+                }
+                String callbackBase = config.resolveAppBaseUrl(request) + "/admissions/" + id + "/sepay";
+                String encodedOrder = URLEncoder.encode(orderInvoiceNumber, StandardCharsets.UTF_8);
+                var pgFields = config.buildGatewayCheckoutFields(
+                        orderInvoiceNumber,
+                        balance,
+                        "Thanh toan ho so #" + id + " " + paymentCode,
+                        "FAMILY-" + account.id(),
+                        null,
+                        callbackBase + "?pg=success&order=" + encodedOrder,
+                        callbackBase + "?pg=error&order=" + encodedOrder,
+                        callbackBase + "?pg=cancel&order=" + encodedOrder
+                );
+                request.setAttribute("pgCheckoutUrl", config.checkoutInitUrl());
+                request.setAttribute("pgFields", pgFields);
+                request.setAttribute("pgOrderInvoice", orderInvoiceNumber);
+            }
+        }
+        request.setAttribute("entry", entry);
+        View.display(request, response, "admission-sepay");
     }
 
     private void download(HttpServletResponse response, Object key, String kind, String method) throws IOException {
