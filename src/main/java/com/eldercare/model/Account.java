@@ -16,4 +16,12 @@ public record Account(int id, String fullName, Role role, String position) {
     public boolean isCareWorker() {
         return role == Role.STAFF && ("Caregiver".equalsIgnoreCase(position) || "Nurse".equalsIgnoreCase(position));
     }
+
+    public boolean isVideoCallStaff() {
+        return role == Role.STAFF && !"Cashier".equalsIgnoreCase(position);
+    }
+
+    public boolean isVideoCallParticipant() {
+        return role == Role.FAMILY || role == Role.ELDERLY || isVideoCallStaff();
+    }
 }

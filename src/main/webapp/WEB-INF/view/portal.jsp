@@ -45,6 +45,9 @@
                 <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}">
                     <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc chăm sóc được giao' : 'Kế hoạch chăm sóc'} <span aria-hidden="true">↗</span></a></div>
                 </c:if>
+                <c:if test="${account.videoCallParticipant}">
+                    <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/video-calls">Lịch gọi video <span aria-hidden="true">↗</span></a></div>
+                </c:if>
             </div>
             <span class="portal-decoration" aria-hidden="true">✣</span>
         </section>

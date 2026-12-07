@@ -15,7 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.SQLException;
 
-@WebFilter(urlPatterns = {"/portal/*", "/admin/*", "/admissions/*", "/care/*", "/profile", "/login", "/register"})
+@WebFilter(urlPatterns = {"/portal/*", "/admin/*", "/admissions/*", "/care/*", "/video-calls/*", "/profile", "/login", "/register"})
 public final class CredentialSessionFilter implements Filter {
     private final Accounts accounts = new Accounts();
 

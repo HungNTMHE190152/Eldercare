@@ -106,3 +106,12 @@ Lệnh dùng Windows Authentication của người đang mở terminal. Đăng n
 3. **Người thân** mở **Kế hoạch chăm sóc** để gửi góp ý hoặc xác nhận không có thêm góp ý. Nếu có góp ý, Quản lý tạo phiên bản sửa và gửi lại. Khi gia đình không còn góp ý, Quản lý xác nhận kế hoạch cuối cùng.
 4. **Quản lý** phân từng công việc theo ca, thời điểm và chức vụ. Khu vực lấy theo phòng hiện tại của cư dân. Hệ thống kiểm tra tài khoản, kỳ lưu trú, khung giờ, khu vực, ca chồng lấn và công việc cùng thời điểm. Với ca đêm, công việc sau nửa đêm thuộc ca bắt đầu ngày hôm trước.
 5. **Staff – Chăm sóc** hoặc **Staff – Điều dưỡng** nhận thông báo trong hệ thống và xem phân công ở **Công việc chăm sóc được giao**. Admin tạo các tài khoản với chức vụ tương ứng.
+
+## Scheduled Video Call (SW05)
+
+1. **Người thân** mở **Lịch gọi video** (`/video-calls`), chọn cư dân đang lưu trú đã xác minh quan hệ, chọn thời lượng dự kiến, nhập mục đích và khung giờ mong muốn (tùy chọn) để gửi yêu cầu (`PENDING`).
+2. **Nhân viên** (Chăm sóc, Điều dưỡng hoặc Tiếp nhận) mở chi tiết yêu cầu để xem bảng tính khả dụng của cư dân (công việc chăm sóc, lịch khám, lịch uống thuốc, lịch hẹn khác và khung `VideoCallHours` trong `CenterSettings`) rồi đề xuất thời gian phù hợp. Hệ thống chặn các khung giờ trùng lịch hoặc ngoài giờ gọi video của trung tâm.
+3. **Người thân** kiểm tra đề xuất và chọn **Đồng ý & xác nhận lịch gọi** (hệ thống chuyển sang `SCHEDULED` và tự động gửi thông báo nhắc nhở tới Người thân, Nhân viên và Cư dân) hoặc **Không đồng ý · đề nghị đề xuất giờ khác** để Nhân viên đề xuất lại.
+4. Đến giờ hẹn, **Nhân viên** bấm **Chuẩn bị thiết bị & hỗ trợ cư dân** (tạo `SessionCode` riêng cho phòng gọi), hoặc có thể gửi lại thông báo nhắc nhở / đánh dấu `MISSED` nếu bỏ lỡ.
+5. **Cư dân** (đăng nhập tài khoản `Elderly`, hoặc **Nhân viên** hỗ trợ ghi nhận trực tiếp nếu cư dân không tự thao tác) chọn **Đồng ý tham gia** (thiết lập phòng gọi `IN_PROGRESS` với đồng hồ đếm thời gian, kiểm tra camera/micro và liên kết Jitsi Meet theo mã phòng) hoặc **Không đồng ý** (ghi nhận hủy `CANCELLED`).
+6. Khi kết thúc, người tham gia bấm **Kết thúc cuộc gọi & lưu lịch sử** (`COMPLETED`). Hệ thống lưu mốc thời gian bắt đầu, kết thúc, thời lượng thực tế và thông báo đến các bên.
