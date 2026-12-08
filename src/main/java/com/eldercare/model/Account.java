@@ -13,6 +13,10 @@ public record Account(int id, String fullName, Role role, String position) {
         return role == Role.STAFF && "Cashier".equalsIgnoreCase(position);
     }
 
+    public boolean isNurse() {
+        return role == Role.STAFF && "Nurse".equalsIgnoreCase(position);
+    }
+
     public boolean isCareWorker() {
         return role == Role.STAFF && ("Caregiver".equalsIgnoreCase(position) || "Nurse".equalsIgnoreCase(position));
     }
