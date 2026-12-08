@@ -1,0 +1,189 @@
+package com.eldercare.repository;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+
+import static com.eldercare.utils.Jdbc.insert;
+import static com.eldercare.utils.Jdbc.one;
+import static com.eldercare.utils.Jdbc.rows;
+import static com.eldercare.utils.Jdbc.update;
+
+/**
+ * SQL for scheduling health examinations (MedicalRecords) and their notifications.
+ */
+public final class ExamRepository {
+    private static final String EXAM = """
+            SELECT m.MedicalRecordID AS id, m.ElderlyID AS resident, e.FullName AS elderly, m.ExaminationType AS type,
+                   m.ScheduledAt AS scheduled, m.DoctorID AS doctorId, u.FullName AS doctor, m.Status AS status
+            FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
+            LEFT JOIN dbo.Users u ON u.UserID = m.DoctorID
+            """;
+
+    // ---- Board ----
+
+    public String cycle(Connection connection) throws SQLException {
+        var row = one(connection, "SELECT SettingValue AS value FROM dbo.CenterSettings WHERE SettingKey = 'ExaminationCycle'");
+        return row.isEmpty() ? "MONTHLY" : row.get("value").toString();
+    }
+
+    /**
+     * Residents with an active stay, with what the due date is computed from: check-in time, whether the
+     * initial exam is done, the last completed initial or periodic exam, the first exam missed after it,
+     * and the pending one if any.
+     */
+    public List<Map<String, Object>> residents(Connection connection) throws SQLException {
+        return rows(connection, """
+                SELECT e.ElderlyID AS id, e.FullName AS name, CONCAT(l.BuildingName, N' · ', rm.RoomNumber) AS room,
+                       r.PlannedEndDate AS stayEnds, COALESCE(r.CheckedInAt, r.StartDate) AS checkedIn,
+                       c.lastAt,
+                       (SELECT MIN(m.ScheduledAt) FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
+                          AND m.ExaminationType IN ('INITIAL','PERIODIC') AND m.Status = 'MISSED'
+                          AND (c.lastAt IS NULL OR m.ScheduledAt > c.lastAt)) AS missedAt,
+                       CASE WHEN EXISTS (SELECT 1 FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
+                          AND m.ExaminationType = 'INITIAL' AND m.Status = 'COMPLETED') THEN 1 ELSE 0 END AS initialDone,
+                       s.ScheduledAt AS examAt, d.FullName AS examDoctor
+                FROM dbo.ElderlyProfiles e
+                JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE'
+                JOIN dbo.Beds b ON b.BedID = r.BedID JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID
+                JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
+                OUTER APPLY (SELECT MAX(m.ScheduledAt) AS lastAt FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
+                             AND m.ExaminationType IN ('INITIAL','PERIODIC') AND m.Status = 'COMPLETED') c
+                OUTER APPLY (SELECT TOP (1) m.ScheduledAt, m.DoctorID FROM dbo.MedicalRecords m
+                             WHERE m.ElderlyID = e.ElderlyID AND m.Status = 'SCHEDULED'
+                               AND m.ExaminationType IN ('INITIAL','PERIODIC') ORDER BY m.ScheduledAt) s
+                LEFT JOIN dbo.Users d ON d.UserID = s.DoctorID
+                WHERE e.Status = 'ACTIVE' ORDER BY e.FullName
+                """);
+    }
+
+    public List<Map<String, Object>> doctors(Connection connection) throws SQLException {
+        return rows(connection, """
+                SELECT u.UserID AS id, u.FullName AS name, u.Specialization AS specialization FROM dbo.Users u
+                JOIN dbo.Roles r ON r.RoleID = u.RoleID WHERE r.RoleName = 'Doctor' AND u.Status = 'ACTIVE'
+                ORDER BY u.FullName
+                """);
+    }
+
+    public List<Map<String, Object>> scheduled(Connection connection) throws SQLException {
+        return rows(connection, EXAM + " WHERE m.Status = 'SCHEDULED' AND e.Status = 'ACTIVE' ORDER BY m.ScheduledAt");
+    }
+
+    /** Exams that ended in the last 30 days. */
+    public List<Map<String, Object>> recent(Connection connection) throws SQLException {
+        return rows(connection, "SELECT TOP (30) * FROM (" + EXAM + """
+                WHERE m.Status IN ('COMPLETED','MISSED','CANCELLED') AND m.ScheduledAt >= DATEADD(DAY, -30, GETDATE())
+                ) x ORDER BY x.scheduled DESC
+                """);
+    }
+
+    // ---- Checks for one exam ----
+
+    /** Locks a resident with an active stay. Empty map when there is none. */
+    public Map<String, Object> lockStay(Connection connection, int resident) throws SQLException {
+        return one(connection, """
+                SELECT e.FullName AS name, r.PlannedEndDate AS stayEnds, COALESCE(r.CheckedInAt, r.StartDate) AS checkedIn
+                FROM dbo.ElderlyProfiles e WITH (UPDLOCK, HOLDLOCK)
+                JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE'
+                WHERE e.ElderlyID = ? AND e.Status = 'ACTIVE'
+                """, resident);
+    }
+
+    /** True when the resident has an initial exam in this status. */
+    public boolean hasInitial(Connection connection, int resident, String status) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) MedicalRecordID FROM dbo.MedicalRecords
+                WHERE ElderlyID = ? AND ExaminationType = 'INITIAL' AND Status = ?
+                """, resident, status).isEmpty();
+    }
+
+    /** True when the resident has another pending initial or periodic exam. */
+    public boolean hasPending(Connection connection, int resident, int exceptExam) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) MedicalRecordID FROM dbo.MedicalRecords
+                WHERE ElderlyID = ? AND Status = 'SCHEDULED' AND ExaminationType IN ('INITIAL','PERIODIC')
+                  AND MedicalRecordID <> ?
+                """, resident, exceptExam).isEmpty();
+    }
+
+    /** Locks an active doctor account. Returns false when there is none. */
+    public boolean lockDoctor(Connection connection, int doctor) throws SQLException {
+        return !one(connection, """
+                SELECT u.UserID FROM dbo.Users u WITH (UPDLOCK, HOLDLOCK) JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE u.UserID = ? AND r.RoleName = 'Doctor' AND u.Status = 'ACTIVE'
+                """, doctor).isEmpty();
+    }
+
+    /** True when the doctor has another pending exam at exactly this time. */
+    public boolean doctorBusy(Connection connection, int doctor, LocalDateTime at, int exceptExam) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) MedicalRecordID FROM dbo.MedicalRecords
+                WHERE DoctorID = ? AND ScheduledAt = ? AND Status = 'SCHEDULED' AND MedicalRecordID <> ?
+                """, doctor, at, exceptExam).isEmpty();
+    }
+
+    // ---- Changes ----
+
+    public int insertExam(Connection connection, int resident, int doctor, LocalDateTime at, String type) throws SQLException {
+        return insert(connection, """
+                INSERT INTO dbo.MedicalRecords (ElderlyID, DoctorID, ScheduledAt, ExaminationType, Status)
+                OUTPUT inserted.MedicalRecordID VALUES (?, ?, ?, ?, 'SCHEDULED')
+                """, resident, doctor, at, type);
+    }
+
+    /** Locks one exam. Empty map when it does not exist. */
+    public Map<String, Object> lockExam(Connection connection, int id) throws SQLException {
+        return one(connection, """
+                SELECT m.ElderlyID AS resident, m.ExaminationType AS type, m.Status AS status, m.DoctorID AS doctorId,
+                       m.ScheduledAt AS scheduled, e.FullName AS elderly
+                FROM dbo.MedicalRecords m WITH (UPDLOCK, HOLDLOCK) JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
+                WHERE m.MedicalRecordID = ?
+                """, id);
+    }
+
+    public void reschedule(Connection connection, int id, LocalDateTime at, int doctor) throws SQLException {
+        update(connection, "UPDATE dbo.MedicalRecords SET ScheduledAt = ?, DoctorID = ? WHERE MedicalRecordID = ?", at, doctor, id);
+    }
+
+    public void cancel(Connection connection, int id) throws SQLException {
+        update(connection, "UPDATE dbo.MedicalRecords SET Status = 'CANCELLED' WHERE MedicalRecordID = ?", id);
+    }
+
+    /** Marks pending exams scheduled before this time as MISSED and returns them. */
+    public List<Map<String, Object>> markMissed(Connection connection, LocalDateTime before) throws SQLException {
+        return rows(connection, """
+                UPDATE m SET Status = 'MISSED'
+                OUTPUT inserted.MedicalRecordID AS id, inserted.DoctorID AS doctorId, inserted.ScheduledAt AS scheduled,
+                       e.FullName AS elderly
+                FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
+                WHERE m.Status = 'SCHEDULED' AND m.ScheduledAt < ?
+                """, before);
+    }
+
+    // ---- Notifications ----
+
+    public void notifyUser(Connection connection, int user, String title, String content) throws SQLException {
+        update(connection, """
+                INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType) VALUES (?, ?, ?, 'EXAMINATION')
+                """, user, title, content);
+    }
+
+    /** Notifies every active account with this role. An empty position means any position. */
+    public void notifyRole(Connection connection, String role, String position, String title, String content)
+            throws SQLException {
+        update(connection, """
+                INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
+                SELECT u.UserID, ?, ?, 'EXAMINATION' FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = ? AND u.Status = 'ACTIVE' AND (? = N'' OR u.Position = ?)
+                """, title, content, role, position, position);
+    }
+
+    /** True when an examination notification with this content was already sent. */
+    public boolean notified(Connection connection, String content) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) NotificationID FROM dbo.Notifications WHERE NotificationType = 'EXAMINATION' AND Content = ?
+                """, content).isEmpty();
+    }
+}

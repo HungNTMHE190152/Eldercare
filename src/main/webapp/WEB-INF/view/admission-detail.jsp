@@ -193,7 +193,7 @@
                 <form class="workflow-card workflow-action" method="post">
                     <h2>Check-in người cao tuổi</h2>
                     <c:choose>
-                        <c:when test="${entry.initialPayment.paid}"><p>Thu ngân đã đối soát đủ tiền. Xác nhận người cao tuổi đã đến để ghi nhận thời điểm tiếp nhận và tạo lịch khám ban đầu.</p></c:when>
+                        <c:when test="${entry.initialPayment.paid}"><p>Thu ngân đã đối soát đủ tiền. Xác nhận người cao tuổi đã đến để ghi nhận thời điểm tiếp nhận. Quản lý sẽ được thông báo để tạo lịch khám ban đầu.</p></c:when>
                         <c:otherwise><p>Chờ Thu ngân xác minh thanh toán đủ khoản ban đầu. Sau khi được xác minh, tải lại hồ sơ để tiếp tục.</p></c:otherwise>
                     </c:choose>
                     <input type="hidden" name="csrf" value="${csrf}">

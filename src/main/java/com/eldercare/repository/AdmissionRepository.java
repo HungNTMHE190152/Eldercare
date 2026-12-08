@@ -215,7 +215,7 @@ public final class AdmissionRepository {
     public Map<String, Object> initialExamination(Connection connection, Object elderlyId) throws SQLException {
         return one(connection, """
                 SELECT TOP (1) ScheduledAt AS at FROM dbo.MedicalRecords
-                WHERE ElderlyID = ? AND ExaminationType = 'INITIAL' ORDER BY MedicalRecordID DESC
+                WHERE ElderlyID = ? AND ExaminationType = 'INITIAL' AND Status <> 'CANCELLED' ORDER BY MedicalRecordID DESC
                 """, elderlyId);
     }
 
@@ -320,10 +320,17 @@ public final class AdmissionRepository {
         update(connection, "UPDATE dbo.ElderlyProfiles SET Status = 'ACTIVE' WHERE ElderlyID = ?", elderlyId);
     }
 
-    public void insertInitialExamination(Connection connection, Object elderlyId, LocalDateTime at) throws SQLException {
+    public Object elderlyName(Connection connection, Object elderlyId) throws SQLException {
+        return one(connection, "SELECT FullName AS name FROM dbo.ElderlyProfiles WHERE ElderlyID = ?", elderlyId).get("name");
+    }
+
+    /** Sends an examination notification to every active manager. */
+    public void notifyManagers(Connection connection, String title, String content) throws SQLException {
         update(connection, """
-                INSERT INTO dbo.MedicalRecords (ElderlyID, ScheduledAt, ExaminationType) VALUES (?, ?, 'INITIAL')
-                """, elderlyId, at);
+                INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
+                SELECT u.UserID, ?, ?, 'EXAMINATION' FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = 'Manager' AND u.Status = 'ACTIVE'
+                """, title, content);
     }
 
     // ---- Contract ----

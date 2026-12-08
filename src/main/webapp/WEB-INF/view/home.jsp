@@ -76,7 +76,7 @@
                 <li><span class="step-number" aria-hidden="true">01</span><div><h3>Gia đình gửi yêu cầu lưu trú</h3><p>Người thân tạo hồ sơ, chọn loại phòng và dịch vụ, ghi thời gian dự kiến rồi đính kèm giấy tờ chứng minh mối quan hệ.</p></div></li>
                 <li><span class="step-number" aria-hidden="true">02</span><div><h3>Xác minh và xét duyệt</h3><p>Nhân viên xác minh giấy tờ và yêu cầu bổ sung khi cần. Hồ sơ đầy đủ được chuyển cho quản lý xét duyệt.</p></div></li>
                 <li><span class="step-number" aria-hidden="true">03</span><div><h3>Thống nhất phòng và giường</h3><p>Sau khi yêu cầu được duyệt, nhân viên trao đổi với gia đình về các phòng và giường còn trống.</p></div></li>
-                <li><span class="step-number" aria-hidden="true">04</span><div><h3>Xác nhận hợp đồng và tiếp nhận</h3><p>Gia đình xác nhận hợp đồng đã được quản lý phê duyệt. Nhân viên làm thủ tục tiếp nhận và hệ thống tạo lịch khám ban đầu.</p></div></li>
+                <li><span class="step-number" aria-hidden="true">04</span><div><h3>Xác nhận hợp đồng và tiếp nhận</h3><p>Gia đình xác nhận hợp đồng đã được quản lý phê duyệt. Nhân viên làm thủ tục tiếp nhận và quản lý sắp xếp lịch khám ban đầu.</p></div></li>
             </ol>
         </section>
 
