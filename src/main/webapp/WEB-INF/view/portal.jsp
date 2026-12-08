@@ -12,7 +12,8 @@
     <header class="site-header">
         <div class="shell header-inner">
         <%@ include file="brand.jspf" %>
-        <nav aria-label="Tài khoản"><a href="${pageContext.request.contextPath}/profile">Hồ sơ của tôi</a></nav>
+        <nav aria-label="Tài khoản"><a href="${pageContext.request.contextPath}/profile">Hồ sơ của tôi</a><c:if test="${account.nurse}"><a href="${pageContext.request.contextPath}/care/health">Chỉ số sức khỏe</a></c:if><c:if test="${account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}"><a href="${pageContext.request.contextPath}/medications">Thuốc</a></c:if></nav>
+        <%@ include file="notify-bell.jspf" %>
         <form method="post" action="${pageContext.request.contextPath}/logout">
             <input type="hidden" name="csrf" value="${csrf}">
             <button type="submit" class="button button-outline">Đăng xuất <span aria-hidden="true">↗</span></button>
@@ -20,6 +21,17 @@
         </div>
     </header>
     <main class="shell portal">
+        <c:choose>
+        <c:when test="${account.role == 'DOCTOR'}">
+        <section class="portal-banner portal-banner-compact" aria-labelledby="portal-title">
+            <div>
+                <p class="eyebrow"><c:out value="${today}" /></p>
+                <h1 id="portal-title">Xin chào, <c:out value="${account.fullName}" />.</h1>
+            </div>
+            <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/care">Lịch khám và khuyến nghị <span aria-hidden="true">↗</span></a></div>
+        </section>
+        </c:when>
+        <c:otherwise>
         <section class="portal-banner" aria-labelledby="portal-title">
             <div>
                 <p class="eyebrow">Khu vực <c:out value="${account.role.label}" /></p>
@@ -48,6 +60,8 @@
             </div>
             <span class="portal-decoration" aria-hidden="true">✣</span>
         </section>
+        </c:otherwise>
+        </c:choose>
         <section class="portal-details" aria-labelledby="responsibilities-title">
             <div class="section-heading">
                 <p class="eyebrow">Tổng quan tài khoản</p>

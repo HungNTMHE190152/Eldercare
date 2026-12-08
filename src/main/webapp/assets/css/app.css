@@ -120,6 +120,9 @@ button, input { font: inherit; }
 .portal-banner .eyebrow { color: #dce8ce; }
 .portal-banner h1 { margin: .7rem 0 .75rem; font-size: clamp(2.3rem, 5vw, 4.5rem); overflow-wrap: anywhere; }
 .portal-banner p:last-child { max-width: 58ch; }
+.portal-banner-compact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: clamp(1.2rem, 3vw, 1.8rem) clamp(1.3rem, 4vw, 2.4rem); }
+.portal-banner-compact h1 { margin: .35rem 0 0; font-size: clamp(1.7rem, 3.2vw, 2.5rem); }
+.portal-banner-compact .actions { margin-top: 0; }
 .portal-decoration { position: absolute; z-index: -1; inset: auto -.1em -.32em auto; color: #ffffff14; font-size: clamp(10rem, 20vw, 21rem); line-height: 1; }
 .portal-details { padding-top: clamp(1.8rem, 4vw, 3rem); }
 .portal-details h2 { font-size: clamp(1.9rem, 3.2vw, 2.8rem); }
@@ -166,6 +169,23 @@ button, input { font: inherit; }
 .workflow-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 1rem; background: var(--white); }
 .workflow-table { width: 100%; min-width: 39rem; border-collapse: collapse; text-align: left; }
 .workflow-table th, .workflow-table td { padding: .75rem 1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.workflow-toolbar-compact { margin-bottom: .8rem; }
+.workflow-toolbar-compact h1 { margin: .3rem 0 0; font-size: clamp(1.7rem, 3vw, 2.3rem); }
+.toolbar-summary { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.toolbar-side { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; }
+.workflow-status.status-warn { background: #fbefd2; color: #6b4b06; }
+.workflow-status.status-muted { background: #eeebe3; color: #5b5a52; }
+.exam-list { display: grid; gap: .55rem; }
+.exam-item { border: 1px solid var(--line); border-radius: .75rem; background: var(--white); }
+.exam-item summary { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.3rem; padding: .8rem 1rem; cursor: pointer; list-style: none; }
+.exam-item summary::-webkit-details-marker { display: none; }
+.exam-item .exam-when { min-width: 8.5rem; font-weight: 750; }
+.exam-item .exam-doctor { color: var(--muted); }
+.exam-item .exam-edit { margin-left: auto; color: var(--green); font-weight: 700; text-decoration: underline; }
+.exam-item[open] .exam-edit { text-decoration: none; }
+.exam-item form { margin: 0; padding: 1rem; border-top: 1px solid var(--line); }
+.workflow-status.status-alert { background: #faeae3; color: #79251d; }
+.workflow-table td.reading-alert { background: #faeae3; color: #79251d; font-weight: 750; }
 .workflow-table thead { background: var(--sage); }
 .workflow-table tbody tr:last-child > * { border-bottom: 0; }
 .workflow-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
@@ -207,3 +227,29 @@ button, input { font: inherit; }
 @media (max-width: 620px) {
     .sepay-layout { grid-template-columns: 1fr; }
 }
+
+.notify-bell { position: relative; display: inline-flex; font-size: 1.25rem; text-decoration: none; padding: .3rem .5rem; }
+.notify-count { position: absolute; top: -.2rem; right: -.3rem; min-width: 1.2rem; border-radius: 999px; background: #b3261e; color: #fff; font-size: .7rem; font-weight: 700; text-align: center; padding: 0 .3rem; }
+.notice-list { list-style: none; padding: 0; display: grid; gap: .6rem; }
+.notice-item { border: 1px solid var(--line); border-radius: .75rem; background: var(--white); padding: .9rem 1.1rem; }
+.notice-item.unread { border-left: 4px solid var(--green); }
+.notice-item p { white-space: pre-line; margin: .4rem 0 0; }
+.notice-meta { color: var(--muted); font-size: .85rem; }
+
+/* Medication */
+.med-section { margin: 1.4rem 0 1rem; padding: 0; border: 0; }
+.med-section legend h2 { margin: 0; }
+.med-row { margin: 0 0 .8rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--white); }
+.med-row legend { padding: 0 .4rem; font-weight: 750; }
+.med-check { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+.med-check input { width: auto; }
+.med-allergy { margin: .6rem 0 1rem; padding: .8rem 1rem; border-radius: .75rem; background: #faeae3; color: #79251d; }
+.med-warning { margin: .5rem 0 0; color: #79251d; font-weight: 750; }
+.med-order { display: grid; gap: .8rem; }
+.med-order .actions { margin-top: .6rem; }
+.med-dose-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.med-dose-actions input { min-width: 11rem; }
+.med-dose-actions .button { padding: .45rem .9rem; }
+.dose-late th, .dose-late td { background: #fbefd2; }
+.health-errors { margin: .6rem 0 0; padding-left: 1.2rem; }
+.health-errors li { margin: .2rem 0; }

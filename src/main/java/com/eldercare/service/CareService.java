@@ -4,16 +4,22 @@ import com.eldercare.constants.CenterTime;
 import com.eldercare.constants.Message;
 import com.eldercare.dto.CarePlanDraft;
 import com.eldercare.dto.CareTaskAssignment;
+import com.eldercare.dto.PrescriptionDraft;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
 import com.eldercare.repository.CareRepository;
 import com.eldercare.utils.Database;
 
 import java.sql.Connection;
+import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.Period;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +38,7 @@ import static com.eldercare.utils.Jdbc.transaction;
  */
 public final class CareService {
     private final CareRepository care = new CareRepository();
+    private final MedicationService medications = new MedicationService();
 
     // ---- Reading ----
 
@@ -41,11 +48,40 @@ public final class CareService {
             return switch (account.role()) {
                 case MANAGER -> Map.of("plans", care.allPlans(connection), "residents", care.activeResidents(connection));
                 case FAMILY -> Map.of("plans", care.familyPlans(connection, account.id()));
-                case DOCTOR -> Map.of("exams", care.doctorExams(connection, account.id()));
+                case DOCTOR -> doctorList(connection, account.id());
                 case STAFF -> Map.of("tasks", care.staffTasks(connection, account.id()));
                 default -> throw new SecurityException();
             };
         }
+    }
+
+    /**
+     * Doctor's start page: pending exams by time, each with the number of abnormal readings in the 24 hours
+     * before it and whether it is today, then the 10 latest completed exams, and how many residents have alerts.
+     */
+    private Map<String, Object> doctorList(Connection connection, int doctor) throws SQLException {
+        LocalDate today = LocalDate.now(CenterTime.ZONE);
+        var pending = new ArrayList<Map<String, Object>>();
+        var done = new ArrayList<Map<String, Object>>();
+        var alerted = new HashSet<Object>();
+        for (var exam : care.doctorExams(connection, doctor)) {
+            if ("SCHEDULED".equals(exam.get("status"))) {
+                LocalDateTime at = ((Timestamp) exam.get("scheduled")).toLocalDateTime();
+                int abnormal = 0;
+                for (var reading : care.healthBefore(connection, (Integer) exam.get("resident"), at)) {
+                    abnormal += HealthThresholds.flags(reading).size();
+                }
+                exam.put("abnormal", abnormal);
+                if (abnormal > 0) {
+                    alerted.add(exam.get("resident"));
+                }
+                exam.put("today", at.toLocalDate().equals(today));
+                pending.add(exam);
+            } else if (done.size() < 10) {
+                done.add(exam);
+            }
+        }
+        return Map.of("pending", pending, "done", done, "alerts", alerted.size());
     }
 
     /** A plan page. Managers also get the resident, tasks and the employees they can assign. */
@@ -73,11 +109,34 @@ public final class CareService {
         }
     }
 
-    /** Examination page for a doctor. */
+    /**
+     * Examination page for a doctor: the resident, the previous result, and measurements from the 24 hours
+     * before the exam with values outside the warning thresholds flagged.
+     */
     public Map<String, Object> exam(Account doctor, int id) throws SQLException {
         try (var connection = Database.connect()) {
             var exam = required(care.findExam(connection, id, doctor.id()));
-            return Map.of("exam", exam, "health", care.health(connection, (Integer) exam.get("resident")));
+            int resident = (Integer) exam.get("resident");
+            LocalDateTime at = ((Timestamp) exam.get("scheduled")).toLocalDateTime();
+            exam.put("age", Period.between(LocalDate.parse(exam.get("birth").toString()),
+                    at.toLocalDate()).getYears());
+            var readings = care.healthBefore(connection, resident, at);
+            int abnormal = 0;
+            for (var reading : readings) {
+                var flags = HealthThresholds.flags(reading);
+                reading.put("flags", flags);
+                abnormal += flags.size();
+                reading.replaceAll((key, value) -> value instanceof BigDecimal number
+                        ? number.stripTrailingZeros().toPlainString() : value);
+            }
+            var data = new LinkedHashMap<String, Object>();
+            data.put("exam", exam);
+            data.put("readings", readings);
+            data.put("abnormalCount", abnormal);
+            data.put("previous", care.previousExam(connection, resident, id));
+            data.putAll(medications.examData(connection, id, resident));
+            data.put("knownAllergies", MedicationService.hasAllergies(exam.get("allergies")));
+            return data;
         }
     }
 
@@ -90,11 +149,33 @@ public final class CareService {
 
     // ---- Doctor ----
 
-    /** Saves findings and the care recommendation, completing the examination. */
-    public void recommend(Account doctor, int exam, String findings, String recommendation) throws SQLException {
-        try (var connection = Database.connect()) {
-            check(care.completeExam(connection, exam, doctor.id(), findings, recommendation), Message.EXAM_TAKEN);
-        }
+    /**
+     * Saves the exam result, care recommendation and prescriptions, stops prescriptions the doctor no longer wants,
+     * completes the exam, sends the result and prescriptions to the family and notifies managers.
+     */
+    public void recommend(Account doctor, int exam, String symptoms, String findings, String treatment,
+                          String recommendation, List<PrescriptionDraft> drafts, List<Integer> stops,
+                          boolean allergyChecked) throws SQLException {
+        transaction(connection -> {
+            var row = required(care.findExam(connection, exam, doctor.id()));
+            int resident = (Integer) row.get("resident");
+            check(care.completeExam(connection, exam, doctor.id(), symptoms, findings, treatment, recommendation),
+                    Message.EXAM_TAKEN);
+            var prescribed = medications.prescribe(connection, exam, resident, row.get("allergies"), drafts, stops,
+                    allergyChecked);
+            care.notifyManagers(connection, Message.NOTICE_RECOMMENDATION,
+                    Message.NOTICE_RECOMMENDATION_BODY.formatted(row.get("elderly"), doctor.fullName()));
+            String body = Message.NOTICE_EXAM_RESULT_BODY.formatted(row.get("elderly"), doctor.fullName(), findings,
+                    recommendation);
+            if (!prescribed.added().isEmpty()) {
+                body += Message.NOTICE_EXAM_RESULT_MEDS.formatted(String.join("\n- ", prescribed.added()));
+            }
+            if (!prescribed.stopped().isEmpty()) {
+                body += Message.NOTICE_EXAM_RESULT_STOPPED.formatted(String.join(", ", prescribed.stopped()));
+            }
+            care.notifyVerifiedFamily(connection, resident, Message.NOTICE_EXAM_RESULT, body, "EXAMINATION");
+            return null;
+        });
     }
 
     // ---- Plans ----
