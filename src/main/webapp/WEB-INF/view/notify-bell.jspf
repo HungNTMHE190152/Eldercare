@@ -1,0 +1,4 @@
+<a class="notify-bell" href="${pageContext.request.contextPath}/notifications" aria-label="Thông báo<c:if test='${unreadCount > 0}'>, ${unreadCount} chưa đọc</c:if>">
+    <span aria-hidden="true">&#128276;</span>
+    <c:if test="${unreadCount > 0}"><span class="notify-count"><c:out value="${unreadCount}"/></span></c:if>
+</a>
