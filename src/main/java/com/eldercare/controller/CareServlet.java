@@ -6,10 +6,13 @@ import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
 import com.eldercare.dto.CarePlanDraft;
 import com.eldercare.dto.CareTaskAssignment;
+import com.eldercare.dto.PrescriptionDraft;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
 import com.eldercare.service.AccountService;
 import com.eldercare.service.CareService;
+import com.eldercare.service.ExamService;
+import com.eldercare.service.MedicationService;
 import com.eldercare.utils.Validation;
 import com.eldercare.view.View;
 
@@ -20,12 +23,19 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Care planning pages.
@@ -34,12 +44,17 @@ import java.util.Set;
  *   <li>/care/resident/{id}: manager creates a plan</li>
  *   <li>/care/plan/{id}: plan page; POST sends, revises, confirms, assigns or records family feedback</li>
  *   <li>/care/exam/{id}: doctor records findings and a recommendation</li>
+ *   <li>/care/exams: manager's examination schedule; POST creates, reschedules or cancels an exam</li>
  * </ul>
  */
 @WebServlet("/care/*")
 public final class CareServlet extends HttpServlet {
+    /** Medicine lines on the exam form. */
+    private static final int MAX_MEDICINES = 8;
+    private static final int MAX_FEEDBACK = 4000;
     private final AccountService accounts = new AccountService();
     private final CareService care = new CareService();
+    private final ExamService exams = new ExamService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
@@ -71,16 +86,34 @@ public final class CareServlet extends HttpServlet {
             permit(Set.of(Role.MANAGER, Role.DOCTOR, Role.FAMILY).contains(account.role()) || account.isCareWorker());
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post && (csrf == null || !csrf.equals(request.getParameter("csrf")))) {
-                View.displayError(response, 403);
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                 return;
             }
             request.setAttribute("csrf", csrf);
             request.setAttribute("role", account.role().name());
+            request.setAttribute("nurse", MedicationService.isNurse(account));
             request.setAttribute("labels", Constants.CARE_PLAN_STATUS_LABELS);
             request.setAttribute("today", LocalDate.now(CenterTime.ZONE).toString());
             String path = Objects.toString(request.getPathInfo(), "/");
             if ("/".equals(path) && !post) {
+                if (account.role() == Role.DOCTOR) {
+                    exams.sweep();
+                }
                 care.list(account).forEach(request::setAttribute);
+            } else if ("/exams".equals(path)) {
+                permit(account.role() == Role.MANAGER);
+                if (post) {
+                    try {
+                        View.redirect(request, response, "/care/exams?done=" + schedule(request, account));
+                        return;
+                    } catch (IllegalStateException | IllegalArgumentException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                    }
+                }
+                exams.board().forEach(request::setAttribute);
+                View.display(request, response, "care-exams");
+                return;
             } else if (path.matches("/(resident|plan|exam)/[1-9][0-9]{0,9}")) {
                 String[] parts = path.split("/");
                 int id = number(parts[2]);
@@ -126,8 +159,10 @@ public final class CareServlet extends HttpServlet {
             return "plan/" + care.create(account, id, draft(request, true));
         }
         if ("exam".equals(page)) {
-            care.recommend(account, id, field(request, "findings", 4000, false),
-                    field(request, "recommendation", 6000, true));
+            care.recommend(account, id, field(request, "symptoms", 4000, false),
+                    field(request, "findings", 4000, true), field(request, "treatment", 4000, false),
+                    field(request, "recommendation", 6000, true), prescriptions(request), stops(request),
+                    request.getParameter("allergyChecked") != null);
             return "exam/" + id;
         }
         String action = field(request, "action", 20, true);
@@ -144,8 +179,75 @@ public final class CareServlet extends HttpServlet {
             return "plan/" + id;
         }
         return "plan/" + care.transition(account, id, action,
-                "feedback".equals(action) ? field(request, "feedback", 4000, true) : null,
+                "feedback".equals(action) ? Validation.text(request.getParameter("feedback"), MAX_FEEDBACK, true,
+                        Message.CARE_FEEDBACK_REQUIRED.formatted(MAX_FEEDBACK)) : null,
                 "revise".equals(action) ? draft(request, false) : null);
+    }
+
+    /** Manager's examination actions: create, update (time or doctor) or cancel. Returns the action done. */
+    private String schedule(HttpServletRequest request, Account account) throws SQLException {
+        String action = field(request, "action", 10, true);
+        switch (action) {
+            case "create" -> exams.create(account, number(request.getParameter("resident")),
+                    field(request, "type", 10, true), examTime(request), number(request.getParameter("doctor")));
+            case "update" -> {
+                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request),
+                        number(request.getParameter("doctor")))) {
+                    return "unchanged";
+                }
+            }
+            case "cancel" -> exams.cancel(account, number(request.getParameter("exam")));
+            default -> throw new IllegalArgumentException(Message.EXAM_ACTION_INVALID);
+        }
+        return action;
+    }
+
+    /**
+     * Medicine lines from the exam form. Each line is a set of parameters ending in its row number, for example
+     * medName1, medDose1, medTimes1 ("08:00, 20:00"). Lines without a medicine name are ignored.
+     */
+    private static List<PrescriptionDraft> prescriptions(HttpServletRequest request) {
+        var drafts = new ArrayList<PrescriptionDraft>();
+        for (int row = 1; row <= MAX_MEDICINES; row++) {
+            String name = Validation.trimmed(request.getParameter("medName" + row));
+            if (name.isEmpty()) {
+                continue;
+            }
+            String invalid = Message.MED_ROW_INVALID.formatted(row);
+            try {
+                BigDecimal dose = new BigDecimal(Validation.trimmed(request.getParameter("medDose" + row)).replace(',', '.'));
+                if (dose.signum() <= 0 || dose.compareTo(BigDecimal.valueOf(100)) > 0 || dose.scale() > 2) {
+                    throw new IllegalArgumentException(invalid);
+                }
+                var times = new TreeSet<LocalTime>();
+                for (String time : Validation.trimmed(request.getParameter("medTimes" + row)).split("[,;\\s]+")) {
+                    if (!time.isEmpty()) {
+                        times.add(LocalTime.parse(time.length() == 4 ? "0" + time : time));
+                    }
+                }
+                drafts.add(new PrescriptionDraft(Validation.text(name, 150, true, invalid),
+                        Validation.text(request.getParameter("medStrength" + row), 100, false, invalid),
+                        Validation.trimmed(request.getParameter("medRoute" + row)), dose,
+                        Validation.trimmed(request.getParameter("medUnit" + row)), List.copyOf(times),
+                        Validation.date(request.getParameter("medStarts" + row), invalid),
+                        Validation.date(request.getParameter("medEnds" + row), invalid),
+                        Validation.text(request.getParameter("medNote" + row), 1000, false, invalid),
+                        request.getParameter("medChronic" + row) != null));
+            } catch (NumberFormatException | DateTimeParseException exception) {
+                throw new IllegalArgumentException(invalid);
+            }
+        }
+        return drafts;
+    }
+
+    /** Current prescriptions the doctor ticked to stop. */
+    private static List<Integer> stops(HttpServletRequest request) {
+        var values = request.getParameterValues("stop");
+        return values == null ? List.of() : Arrays.stream(values).map(CareServlet::number).distinct().toList();
+    }
+
+    private static LocalDateTime examTime(HttpServletRequest request) {
+        return Validation.dateTime(field(request, "at", 16, true), Message.EXAM_TIME_INVALID);
     }
 
     /** Plan title and description, plus dates when a new plan is created. Dates cannot be in the past. */

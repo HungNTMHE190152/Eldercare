@@ -8,23 +8,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Đối soát tiền trước check-in | ElderCare</title>
+    <title>Đối soát tiền trước khi vào ở | ElderCare</title>
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-    <header class="site-header">
-        <div class="shell header-inner">
-            <%@ include file="brand.jspf" %>
-            <a class="quiet-link" href="${pageContext.request.contextPath}/portal">← Khu vực Thu ngân</a>
-            <form method="post" action="${pageContext.request.contextPath}/logout">
-                <input type="hidden" name="csrf" value="${csrf}">
-                <button class="button button-outline" type="submit">Đăng xuất</button>
-            </form>
-        </div>
-    </header>
+    <%@ include file="app-header.jspf" %>
     <main class="shell portal">
         <div class="workflow-toolbar">
-            <div><p class="eyebrow">Thu ngân · Tiếp nhận</p><h1>Đối soát tiền trước check-in</h1></div>
+            <div><p class="eyebrow">Thu ngân · Tiếp nhận</p><h1>Đối soát tiền trước khi vào ở</h1></div>
             <c:if test="${not empty entry}"><a class="quiet-link" href="${pageContext.request.contextPath}/admissions/payments">← Danh sách hồ sơ</a></c:if>
         </div>
         <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
@@ -34,7 +25,7 @@
                 <p>Chọn hồ sơ đã xác nhận hợp đồng để lập hóa đơn và ghi nhận các khoản thực nhận.</p>
                 <div class="workflow-action">
                     <c:choose>
-                        <c:when test="${empty requests}"><p class="workflow-card">Chưa có hồ sơ chờ check-in.</p></c:when>
+                        <c:when test="${empty requests}"><p class="workflow-card">Chưa có hồ sơ chờ vào ở.</p></c:when>
                         <c:otherwise>
                             <div class="workflow-table-wrap">
                                 <table class="workflow-table">
@@ -44,7 +35,7 @@
                                             <tr>
                                                 <th scope="row"><a href="${pageContext.request.contextPath}/admissions/payments/${item.id}">#${item.id} · <c:out value="${item.elderly}"/></a></th>
                                                 <td><c:out value="${item.family}"/></td>
-                                                <td>${item.starts}</td>
+                                                <td><c:if test="${not empty item.starts}"><fmt:parseDate parseLocale="en" value="${item.starts}" pattern="yyyy-MM-dd" var="paymentStartDate" type="date"/><fmt:formatDate value="${paymentStartDate}" pattern="dd/MM/yyyy"/></c:if></td>
                                                 <td><c:out value="${item.contractCode}"/></td>
                                                 <td>
                                                     <c:choose>
@@ -69,7 +60,7 @@
                     <dl class="workflow-facts">
                         <dt>Người thân</dt><dd><c:out value="${entry.family}"/></dd>
                         <dt>Mã hợp đồng</dt><dd><c:out value="${entry.contractCode}"/></dd>
-                        <dt>Ngày tiếp nhận</dt><dd>${entry.starts}</dd>
+                        <dt>Ngày tiếp nhận</dt><dd><c:if test="${not empty entry.starts}"><fmt:parseDate parseLocale="en" value="${entry.starts}" pattern="yyyy-MM-dd" var="entryStartDate" type="date"/><fmt:formatDate value="${entryStartDate}" pattern="dd/MM/yyyy"/></c:if></dd>
                         <dt>Phí theo hợp đồng</dt>
                         <dd>Phòng <fmt:formatNumber value="${entry.roomRate}"/> ₫/tháng · Dịch vụ <fmt:formatNumber value="${entry.careRate}"/> ₫/tháng</dd>
                     </dl>
@@ -84,8 +75,10 @@
                             <p>Nhập số tiền cần thu trước khi tiếp nhận theo thỏa thuận. Phí theo tháng ở trên dùng để đối chiếu.</p>
                             <input type="hidden" name="csrf" value="${csrf}">
                             <div class="workflow-fields">
-                                <label>Tiền phòng cần thu (VND)<input name="room" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" value="<c:out value='${param.room}'/>" required></label>
-                                <label>Tiền dịch vụ cần thu (VND)<input name="care" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" value="<c:out value='${param.care}' default='0'/>" required></label>
+                                <fmt:formatNumber var="roomRate" value="${entry.roomRate}" groupingUsed="false" maxFractionDigits="0"/>
+                                <fmt:formatNumber var="careRate" value="${entry.careRate}" groupingUsed="false" maxFractionDigits="0"/>
+                                <label>Tiền phòng cần thu (VND)<input name="room" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" value="${empty param.room ? roomRate : fn:escapeXml(param.room)}" required></label>
+                                <label>Tiền dịch vụ cần thu (VND)<input name="care" inputmode="numeric" pattern="[0-9]{1,12}" maxlength="12" value="${empty param.care ? careRate : fn:escapeXml(param.care)}" required></label>
                             </div>
                             <button class="button" name="action" value="issue">Lập hóa đơn</button>
                         </form>
@@ -99,7 +92,7 @@
                                 <dt>Đã xác minh</dt><dd><fmt:formatNumber value="${entry.invoice.verified}"/> ₫</dd>
                                 <dt>Còn thiếu</dt><dd><fmt:formatNumber value="${entry.invoice.balance > 0 ? entry.invoice.balance : 0}"/> ₫</dd>
                             </dl>
-                            <c:if test="${entry.invoice.paid}"><p class="notice">Đã thanh toán đủ. Bộ phận Tiếp nhận có thể tiếp tục check-in khi người cao tuổi đến.</p></c:if>
+                            <c:if test="${entry.invoice.paid}"><p class="notice">Đã thanh toán đủ. Bộ phận Tiếp nhận có thể tiếp tục tiếp nhận vào ở khi người cao tuổi đến.</p></c:if>
                             <c:if test="${not entry.invoice.collectible}"><p class="error">Hóa đơn này không đủ điều kiện để ghi nhận thanh toán.</p></c:if>
                             <c:if test="${not empty entry.payments}">
                                 <ul class="workflow-services">

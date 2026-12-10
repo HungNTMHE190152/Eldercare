@@ -115,17 +115,20 @@ button, input { font: inherit; }
 .error { background: #faeae3; color: #79251d; }
 .notice { background: var(--sage); color: var(--green); }
 
-.portal { padding-block: clamp(2rem, 4vw, 3.7rem); }
-.portal-banner { position: relative; isolation: isolate; overflow: hidden; padding: clamp(1.6rem, 6vw, 4.1rem); background: var(--green); color: var(--white); border-radius: 1.35rem; }
+.portal { padding-block: clamp(1.25rem, 2.5vw, 2.25rem); }
+.portal-banner { position: relative; isolation: isolate; overflow: hidden; padding: clamp(1.25rem, 2.6vw, 2rem) clamp(1.35rem, 3.2vw, 2.4rem); background: var(--green); color: var(--white); border-radius: 1.15rem; }
 .portal-banner .eyebrow { color: #dce8ce; }
-.portal-banner h1 { margin: .7rem 0 .75rem; font-size: clamp(2.3rem, 5vw, 4.5rem); overflow-wrap: anywhere; }
+.portal-banner h1 { margin: .4rem 0 .45rem; font-size: clamp(1.7rem, 2.8vw, 2.5rem); overflow-wrap: anywhere; }
+.portal-banner p { font-size: .95rem; }
 .portal-banner p:last-child { max-width: 58ch; }
-.portal-decoration { position: absolute; z-index: -1; inset: auto -.1em -.32em auto; color: #ffffff14; font-size: clamp(10rem, 20vw, 21rem); line-height: 1; }
+.portal-banner .actions { margin-top: 1.15rem; gap: .65rem 1.1rem; }
+.portal-banner .button { min-height: 2.45rem; padding: .48rem 1.05rem; font-size: .88rem; }
+.portal-banner-compact { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding: clamp(1.2rem, 3vw, 1.8rem) clamp(1.3rem, 4vw, 2.4rem); }
+.portal-banner-compact h1 { margin: .35rem 0 0; font-size: clamp(1.7rem, 3.2vw, 2.5rem); }
+.portal-banner-compact .actions { margin-top: 0; }
+.portal-decoration { position: absolute; z-index: -1; inset: auto -.1em -.32em auto; color: #ffffff14; font-size: clamp(7rem, 12vw, 11.5rem); line-height: 1; }
 .portal-details { padding-top: clamp(1.8rem, 4vw, 3rem); }
 .portal-details h2 { font-size: clamp(1.9rem, 3.2vw, 2.8rem); }
-.responsibilities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; list-style: none; padding: 0; margin: 1.2rem 0 0; }
-.responsibilities li { display: flex; align-items: baseline; gap: .55rem; padding: 1.05rem; border-radius: .75rem; border: 1px solid var(--line); background: var(--white); font-weight: 650; }
-.responsibilities span { color: #426953; }
 
 .portal-cta { background: var(--white); color: var(--green); }
 .portal-cta:hover { background: var(--sage); }
@@ -140,16 +143,37 @@ button, input { font: inherit; }
 .workflow-card legend { padding-inline: .5rem; }
 .workflow-form, .workflow-action, .workflow-action-form { display: grid; gap: 1rem; }
 .workflow-form, .workflow-action, .workflow-notifications { margin-top: 1.2rem; }
+
+.portal-tasks { padding-top: clamp(1.25rem, 2.5vw, 1.85rem); }
+.portal-tasks h2 { font-size: clamp(1.45rem, 2.2vw, 1.95rem); }
+.portal-tasks .section-heading > p:last-child:not(.eyebrow) { margin-top: .35rem; font-size: .94rem; }
+.task-cards { list-style: none; padding: 0; margin: 1.2rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .9rem; }
+.task-card { display: flex; flex-direction: column; gap: .35rem; min-height: 9rem; padding: 1.15rem 1.2rem; border-radius: .9rem; border: 1px solid var(--line); background: var(--white); color: var(--ink); text-decoration: none; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.task-card:hover, .task-card:focus-visible { border-color: #9fb8a5; box-shadow: 0 6px 18px rgba(32,59,46,.08); transform: translateY(-2px); }
+.task-card:focus-visible { outline: 3px solid #9fb8a5; outline-offset: 2px; }
+.task-count { font-family: var(--serif); font-size: 2.4rem; line-height: 1; font-weight: 700; color: var(--green); }
+.task-count small { font: 600 .85rem/1.2 system-ui, sans-serif; color: #5b6f63; }
+.task-card strong { font-size: 1.05rem; }
+.task-hint { color: #4d5f55; font-size: .92rem; line-height: 1.45; }
+.task-card-alert { border-color: #d9a441; background: #fff8e8; }
+.task-card-alert .task-count { color: #9a5b00; }
+.task-card-done { background: transparent; }
+.task-card-done .task-count { color: #8a998f; }
+
+@media (prefers-reduced-motion: reduce) {
+    .task-card { transition: none; }
+    .task-card:hover, .task-card:focus-visible { transform: none; }
+}
 .workflow-fields, .workflow-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem 1rem; }
 .workflow-wide { grid-column: 1 / -1; }
 .workflow-form label, .workflow-action label { display: grid; min-width: 0; gap: .3rem; font-weight: 700; }
 .workflow-form small, .workflow-action small, .workflow-hint, .workflow-table small { color: var(--muted); font-weight: 400; }
-.workflow-card input:not([type="checkbox"], [type="hidden"]), .workflow-card select, .workflow-card textarea {
+.workflow-card input:not([type="checkbox"], [type="radio"], [type="hidden"]), .workflow-card select, .workflow-card textarea {
     width: 100%; min-width: 0; padding: .55rem .65rem; border: 1px solid #a9b8a9;
     border-radius: .5rem; background: white; color: var(--ink); font: inherit; font-weight: 400;
 }
 .workflow-card textarea { min-height: 4rem; resize: vertical; }
-.workflow-card input[type="checkbox"] { accent-color: var(--green); }
+.workflow-card input[type="checkbox"], .workflow-card input[type="radio"] { accent-color: var(--green); }
 .workflow-subheading, .workflow-hint { margin-top: 1rem; }
 .workflow-options { margin-top: .55rem; }
 .workflow-options label, .workflow-action .workflow-check { display: flex; gap: .55rem; align-items: baseline; }
@@ -166,6 +190,23 @@ button, input { font: inherit; }
 .workflow-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 1rem; background: var(--white); }
 .workflow-table { width: 100%; min-width: 39rem; border-collapse: collapse; text-align: left; }
 .workflow-table th, .workflow-table td { padding: .75rem 1rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.workflow-toolbar-compact { margin-bottom: .8rem; }
+.workflow-toolbar-compact h1 { margin: .3rem 0 0; font-size: clamp(1.7rem, 3vw, 2.3rem); }
+.toolbar-summary { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.toolbar-side { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; }
+.workflow-status.status-warn { background: #fbefd2; color: #6b4b06; }
+.workflow-status.status-muted { background: #eeebe3; color: #5b5a52; }
+.exam-list { display: grid; gap: .55rem; }
+.exam-item { border: 1px solid var(--line); border-radius: .75rem; background: var(--white); }
+.exam-item summary { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.3rem; padding: .8rem 1rem; cursor: pointer; list-style: none; }
+.exam-item summary::-webkit-details-marker { display: none; }
+.exam-item .exam-when { min-width: 8.5rem; font-weight: 750; }
+.exam-item .exam-doctor { color: var(--muted); }
+.exam-item .exam-edit { margin-left: auto; color: var(--green); font-weight: 700; text-decoration: underline; }
+.exam-item[open] .exam-edit { text-decoration: none; }
+.exam-item form { margin: 0; padding: 1rem; border-top: 1px solid var(--line); }
+.workflow-status.status-alert { background: #faeae3; color: #79251d; }
+.workflow-table td.reading-alert { background: #faeae3; color: #79251d; font-weight: 750; }
 .workflow-table thead { background: var(--sage); }
 .workflow-table tbody tr:last-child > * { border-bottom: 0; }
 .workflow-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
@@ -183,7 +224,7 @@ button, input { font: inherit; }
 }
 @media (max-width: 620px) {
     .shell { width: calc(100% - 2rem); }
-    .hero, .care-grid, .admission, .faq, .responsibilities, .auth-layout { grid-template-columns: 1fr; }
+    .hero, .care-grid, .admission, .faq, .auth-layout { grid-template-columns: 1fr; }
     .brand { font-size: 1.26rem; }
     .brand small { display: none; }
     .header-actions { gap: .65rem; }
@@ -207,3 +248,135 @@ button, input { font: inherit; }
 @media (max-width: 620px) {
     .sepay-layout { grid-template-columns: 1fr; }
 }
+
+.notify-bell { position: relative; display: inline-flex; align-items: center; color: #1f2420; text-decoration: none; padding: .3rem .5rem; }
+.notify-bell:hover { color: var(--green); }
+.notify-count { position: absolute; top: -.2rem; right: -.3rem; min-width: 1.2rem; border-radius: 999px; background: #b3261e; color: #fff; font-size: .7rem; font-weight: 700; text-align: center; padding: 0 .3rem; }
+.notice-list { list-style: none; padding: 0; display: grid; gap: .6rem; }
+.notice-item { border: 1px solid var(--line); border-radius: .75rem; background: var(--white); padding: .9rem 1.1rem; }
+.notice-item.unread { border-left: 4px solid var(--green); }
+.notice-item p { white-space: pre-line; margin: .4rem 0 0; }
+.notice-meta { color: var(--muted); font-size: .85rem; }
+
+/* Medication */
+.med-section { margin: 1.8rem 0 1rem; padding: 0; border: 0; }
+.med-section legend h2 { margin: 0; }
+.med-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: .4rem 0 1.1rem; color: var(--muted); }
+.med-limit { padding: .2rem .7rem; border-radius: 99rem; background: var(--sage); font-size: .82rem; font-weight: 700; }
+/* Medicine rows: no box, a line between rows; "Thuốc 1" is read by screen readers only. */
+.med-row { position: relative; margin: 0; padding: 0 0 1rem; border: 0; }
+.med-row + .med-row { padding-top: 1rem; border-top: 1px solid var(--line); }
+.med-row legend { float: left; width: 100%; padding: 0 0 .6rem; color: var(--muted); font-size: .85rem; font-weight: 750; }
+.med-row .workflow-fields { clear: both; }
+.med-remove { position: absolute; top: 0; right: 0; min-height: 2rem; padding: .2rem .7rem; border: 0; border-radius: 99rem; background: transparent; color: #79251d; font: inherit; font-size: .85rem; font-weight: 750; cursor: pointer; }
+.med-row + .med-row .med-remove { top: .75rem; }
+.med-remove:hover { background: #faeae3; }
+.med-row:first-child legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+label.med-check { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+.med-check input { width: auto; }
+.med-allergy { margin: .6rem 0 1rem; padding: .8rem 1rem; border-radius: .75rem; background: #faeae3; color: #79251d; }
+.med-warning { margin: .5rem 0 0; color: #79251d; font-weight: 750; }
+.med-order { display: grid; gap: .8rem; }
+.med-order .actions { margin-top: .6rem; }
+.med-dose-actions { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.med-dose-actions input { min-width: 11rem; }
+.med-dose-actions .button { padding: .45rem .9rem; }
+.dose-late th, .dose-late td { background: #fbefd2; }
+.health-errors { margin: .6rem 0 0; padding-left: 1.2rem; }
+.health-errors li { margin: .2rem 0; }
+
+/* Signed-in pages only (.app-header from app-header.jspf); the public pages keep their own look. */
+/* Brand on the left; menu, bell and sign-out sit together on the right. */
+.app-header .header-inner { justify-content: flex-start; gap: .5rem; }
+.app-header .header-inner nav { margin-left: auto; margin-right: .5rem; gap: .15rem; padding: .25rem; background: var(--sage); border-radius: 999px; }
+.app-header .header-inner nav a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 999px; white-space: nowrap; color: var(--muted); }
+.app-header .header-inner nav a:hover { background: rgb(255 253 248 / .7); color: var(--ink); text-decoration: none; }
+.app-header .header-inner nav a[aria-current="page"] { background: var(--white); color: var(--green); font-weight: 800; text-decoration: none; box-shadow: 0 1px 3px rgb(32 59 46 / .14); }
+.app-header .notify-bell { justify-content: center; min-width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 999px; }
+.app-header .notify-bell:hover { background: var(--sage); }
+/* Wide tables: a soft shadow on the edge that still has columns to scroll to. */
+.app-header ~ main .workflow-table-wrap {
+    background:
+        linear-gradient(to right, var(--white) 30%, rgb(255 253 248 / 0)) left center / 2.5rem 100% no-repeat local,
+        linear-gradient(to left, var(--white) 30%, rgb(255 253 248 / 0)) right center / 2.5rem 100% no-repeat local,
+        radial-gradient(farthest-side at 0 50%, rgb(32 59 46 / .22), transparent) left center / 1rem 100% no-repeat scroll,
+        radial-gradient(farthest-side at 100% 50%, rgb(32 59 46 / .22), transparent) right center / 1rem 100% no-repeat scroll,
+        var(--white);
+}
+@media (max-width: 800px) {
+    .app-header .header-inner nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0; padding: .25rem; border-top: 0; border-radius: 1rem; }
+    .app-header .brand { margin-right: auto; }
+    .app-header .header-inner nav::-webkit-scrollbar { display: none; }
+}
+/* Icons, name and account row of the signed-in header (app-header.jspf). The top bar shows no icons. */
+.app-header .nav-icon, .app-header .app-user { display: none; }
+.app-header .app-account { display: flex; align-items: center; gap: .5rem; }
+/* Staff roles: the menu becomes a left sidebar on wide screens. Phones and tablets keep the top bar. */
+@media (min-width: 1024px) {
+    body:has(.app-sidebar) { padding: 4.25rem 0 0 16rem; }
+    body:has(.app-sidebar) .portal { padding-top: 1.4rem; }
+    body:has(.app-sidebar) .workflow-toolbar { margin-top: .25rem; }
+    .app-sidebar { position: fixed; inset: 0 auto 0 0; z-index: 20; width: 16rem; overflow-y: auto; background: var(--white); border-bottom: 0; border-right: 1px solid var(--line); }
+    .app-sidebar .header-inner { box-sizing: border-box; width: auto; height: 100%; min-height: 0; flex-direction: column; align-items: stretch; gap: 1.75rem; padding: 1.5rem 1rem 1.25rem; }
+    .app-sidebar .brand { padding-inline: .5rem; }
+    .app-sidebar .header-inner nav { flex: 1; flex-direction: column; flex-wrap: nowrap; align-items: stretch; margin: 0; padding: 0; gap: .2rem; background: none; border-radius: 0; }
+    .app-sidebar .header-inner nav a { gap: .75rem; min-height: 2.75rem; padding: 0 .85rem; border-radius: .7rem; font-size: .93rem; }
+    .app-sidebar .header-inner nav a:hover { background: var(--sage); }
+    .app-sidebar .header-inner nav a[aria-current="page"] { background: var(--green); color: var(--white); box-shadow: none; }
+    .app-sidebar .nav-icon { display: block; flex: none; width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    /* Name, bell and sign-out sit in a thin bar across the top, right of the sidebar. */
+    .app-sidebar .app-account { position: fixed; top: 0; right: 0; left: 16rem; z-index: 19; box-sizing: border-box; height: 4.25rem; justify-content: flex-end; gap: .75rem; padding-inline: 2rem; background: var(--paper); border-bottom: 1px solid var(--line); }
+    .app-sidebar .app-user { display: grid; justify-items: end; gap: .1rem; margin: 0 .25rem 0 0; font-size: .8rem; line-height: 1.25; color: var(--muted); }
+    .app-sidebar .app-user strong { color: var(--ink); font-size: .92rem; }
+}
+/* Popup forms (manager's "Tạo lịch khám"). */
+/* Uses .workflow-card for its fields; the browser's dialog margin keeps it centred. */
+.modal.workflow-card { box-sizing: border-box; width: min(42rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); margin: auto; color: var(--ink); box-shadow: 0 1.5rem 4rem rgb(32 59 46 / .25); }
+.modal:not([open]) { display: none; }
+.modal::backdrop { background: rgb(32 59 46 / .45); }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.modal-head h2 { margin: 0; }
+.modal-close { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.6rem; cursor: pointer; }
+.modal-close:hover { background: var(--sage); color: var(--ink); }
+.button-small { min-height: 2.25rem; padding: .35rem .9rem; font-size: .85rem; white-space: nowrap; }
+/* Page summary: a short lead under the title and count tiles (exam schedule). */
+.page-lead { margin: .4rem 0 0; color: var(--muted); }
+.stat-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 13rem)); gap: .75rem; margin: 0 0 1.25rem; }
+.stat-tile { display: grid; gap: .15rem; margin: 0; padding: .85rem 1.1rem; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: .8rem; background: var(--white); color: var(--muted); font-size: .9rem; font-weight: 650; }
+.stat-tile strong { color: var(--ink); font-size: 1.75rem; line-height: 1.15; }
+.stat-tile.stat-alert { border-left-color: #b4442f; }
+.stat-tile.stat-warn { border-left-color: #c9962a; }
+a.stat-tile { text-decoration: none; transition: box-shadow .18s ease; }
+a.stat-tile:hover { box-shadow: 0 .4rem 1rem rgb(32 59 46 / .1); }
+/* Tabs: panels are cards (display: grid), so hidden needs restating. */
+.tabs { display: flex; gap: .25rem; margin: 0 0 1rem; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.tabs a { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; margin-bottom: -1px; padding: 0 1rem; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-selected="true"] { border-bottom-color: var(--green); color: var(--green); }
+.tab-count { min-width: 1.5rem; padding: .05rem .45rem; border-radius: 99rem; background: var(--sage); font-size: .8rem; text-align: center; }
+.tab-panel[hidden] { display: none; }
+@media (max-width: 640px) { .stat-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Status pills never break inside ("Sắp đến hạn" on three lines in narrow tables). */
+.workflow-status { white-space: nowrap; }
+/* File pickers: the browser's own button, styled like .button-outline. */
+input[type="file"] { max-width: 100%; font: inherit; color: var(--muted); }
+input[type="file"]::file-selector-button { margin-right: .75rem; padding: .55rem 1rem; border: 1px solid #aebfb1; border-radius: 99rem; background: transparent; color: var(--green); font: inherit; font-weight: 750; cursor: pointer; }
+input[type="file"]::file-selector-button:hover { background: var(--sage); }
+.error-page { max-width: 40rem; padding-block: clamp(3rem, 10vw, 6rem); }
+.error-page h1 { margin: .6rem 0 1rem; font-size: clamp(2.2rem, 5vw, 3.6rem); }
+.error-page .actions { margin-top: 1.75rem; }
+
+/* Care dashboard */
+.care-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
+.workflow-card input.care-filter { width: min(100%, 17rem); padding: .45rem .85rem; border: 1px solid #a9b8a9; border-radius: 99rem; background: var(--paper); color: var(--ink); font-size: .9rem; }
+.care-resident-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: .75rem; }
+.care-resident-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); transition: border-color .18s ease, box-shadow .18s ease; }
+.care-resident-card[hidden] { display: none; }
+.care-resident-card:hover { border-color: #9fb8a5; box-shadow: 0 4px 12px rgba(32, 59, 46, .06); }
+.care-resident-info { display: grid; gap: .28rem; justify-items: start; min-width: 0; }
+.care-resident-info strong { font-size: 1rem; line-height: 1.3; }
+.care-resident-actions { display: flex; align-items: center; gap: .65rem; flex: none; }
+.care-btn-sm { min-height: 2.15rem; padding: .35rem .85rem; font-size: .85rem; }
+.care-empty { padding: 1.25rem 1rem; border: 1px dashed var(--line); border-radius: .8rem; background: var(--paper); text-align: center; color: var(--muted); }
+.care-empty p { font-weight: 650; color: var(--ink); margin-bottom: .25rem; }
+.care-empty-filter { color: var(--muted); margin: 0; }

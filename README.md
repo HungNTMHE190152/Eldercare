@@ -85,8 +85,7 @@ Khi triển khai Tomcat riêng, đặt `ELDERCARE_SMTP_HOST`, `ELDERCARE_SMTP_FR
 5. **Quản lý** duyệt hoặc trả lại hợp đồng để chỉnh sửa. **Người thân** mở hợp đồng đã duyệt và xác nhận trong hồ sơ.
 6. **Thu ngân** vào **Đối soát tiền trước check-in**, lập hóa đơn ban đầu theo số tiền đã thỏa thuận hoặc dùng hóa đơn tháng tiếp nhận đã có. Sau khi đối chiếu chuyển khoản hoặc tiền mặt, Thu ngân ghi nhận số tiền thực nhận và mã giao dịch/số phiếu thu. Có thể ghi nhận nhiều đợt.
    - Với **SePay**, Người thân có thể mở mục **Thanh toán online qua SePay** ngay trong chi tiết hồ sơ (`/admissions/<id>/sepay`) để thanh toán qua **Cổng thanh toán SePay** (`SEPAY_MERCHANT_ID` / `SEPAY_SECRET_KEY`) hoặc quét mã VietQR; IPN/Webhook tại `POST /webhooks/sepay` hoặc bước callback/kiểm tra đơn tự động ghi nhận giao dịch vào `dbo.Payments`, cập nhật trạng thái hóa đơn và gửi thông báo cho người thân.
-7. **Nhân viên Tiếp nhận** xem số phải thu, đã xác minh và còn thiếu trong hồ sơ. Máy chủ chỉ cho check-in trong thời gian lưu trú đã xác nhận và khi số tiền của các giao dịch thành công, đã xác minh đủ khoản ban đầu. Hệ thống kích hoạt hồ sơ cư dân, đánh dấu giường đang sử dụng và đặt lịch khám ban đầu sau một giờ theo giờ Việt Nam.
-
+7. **Nhân viên Tiếp nhận** xem số phải thu, đã xác minh và còn thiếu trong hồ sơ. Máy chủ chỉ cho check-in trong thời gian lưu trú đã xác nhận và khi số tiền của các giao dịch thành công, đã xác minh đủ khoản ban đầu. Hệ thống kích hoạt hồ sơ cư dân, đánh dấu giường đang sử dụng và thông báo Quản lý tạo lịch khám ban đầu.
 ### Cấu hình thanh toán SePay
 
 Nạp migration tùy chọn để lưu nhật ký đối soát Webhook/IPN (hệ thống vẫn hoạt động bình thường với `dbo.Payments` nếu chưa chạy script):

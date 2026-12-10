@@ -52,6 +52,8 @@ import java.util.Set;
 @WebServlet("/admissions/*")
 @MultipartConfig(maxFileSize = AdmissionDocuments.MAX_SIZE, maxRequestSize = 2L * AdmissionDocuments.MAX_SIZE + 65536)
 public final class AdmissionServlet extends HttpServlet {
+    private static final int MAX_NOTE = 500;
+    private static final int MAX_CONTRACT_TERMS = 12000;
     private static final String SEPAY_NOTICE_KEY = "sepayNotice";
     private static final String SEPAY_ERROR_KEY = "sepayError";
     private static final String SEPAY_PG_ORDER_PREFIX = "sepayPgOrder_";
@@ -174,7 +176,7 @@ public final class AdmissionServlet extends HttpServlet {
                 new Queue("review", "Chờ xác minh", Set.of("PENDING")),
                 new Queue("room", "Chờ giữ giường", Set.of("APPROVED")),
                 new Queue("contract", "Cần lập hoặc sửa hợp đồng", Set.of("ROOM_SELECTED", "CONTRACT_CHANGES")),
-                new Queue("checkin", "Chờ check-in", Set.of("CONFIRMED"))) : List.of(
+                new Queue("checkin", "Chờ tiếp nhận vào ở", Set.of("CONFIRMED"))) : List.of(
                 new Queue("review", "Chờ duyệt lưu trú", Set.of("UNDER_REVIEW")),
                 new Queue("contract", "Chờ duyệt hợp đồng", Set.of("WAITING_CONTRACT_APPROVAL")));
         String selected = Objects.toString(request.getParameter("queue"), "work");
@@ -263,7 +265,10 @@ public final class AdmissionServlet extends HttpServlet {
                 throw new IllegalArgumentException(Message.CONFIRMATION_REQUIRED);
             }
             boolean noteRequired = draft || Set.of("requestDocuments", "reject", "reviseContract").contains(action);
-            String note = field(request, "note", draft ? 12000 : 500, noteRequired);
+            int noteMax = draft ? MAX_CONTRACT_TERMS : MAX_NOTE;
+            String noteMessage = draft ? Message.CONTRACT_TERMS_REQUIRED.formatted(noteMax)
+                    : noteRequired ? Message.ADMISSION_NOTE_REQUIRED.formatted(noteMax) : Message.ADMISSION_FIELD_INVALID;
+            String note = Validation.text(request.getParameter("note"), noteMax, noteRequired, noteMessage);
             Integer bed = "reserve".equals(action) ? number(request.getParameter("bed")) : null;
             if ("supplement".equals(action)) {
                 if (account.role() != Role.FAMILY) {
@@ -286,14 +291,19 @@ public final class AdmissionServlet extends HttpServlet {
         }
     }
 
-    private boolean validToken(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private boolean validToken(HttpServletRequest request, HttpServletResponse response)
+            throws IOException, ServletException {
         Object expected = request.getAttribute("csrf");
         try {
             if (expected != null && expected.equals(request.getParameter(SessionKeys.CSRF))) {
                 return true;
             }
+            // Tomcat hides a too-large upload behind empty parameters; reading the parts reports it.
+            if (request.getContentType() != null && request.getContentType().startsWith("multipart/")) {
+                request.getParts();
+            }
         } catch (IllegalStateException exception) {
-            View.displayError(response, 413, Message.UPLOAD_TOO_LARGE);
+            View.displayError(response, 413, Message.PDF_ONLY.formatted(AdmissionDocuments.MAX_MEGABYTES));
             return false;
         }
         View.displayError(response, 403, Message.INVALID_FORM_TOKEN);

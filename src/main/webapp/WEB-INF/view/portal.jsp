@@ -9,56 +9,79 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-    <header class="site-header">
-        <div class="shell header-inner">
-        <%@ include file="brand.jspf" %>
-        <nav aria-label="Tài khoản"><a href="${pageContext.request.contextPath}/profile">Hồ sơ của tôi</a></nav>
-        <form method="post" action="${pageContext.request.contextPath}/logout">
-            <input type="hidden" name="csrf" value="${csrf}">
-            <button type="submit" class="button button-outline">Đăng xuất <span aria-hidden="true">↗</span></button>
-        </form>
-        </div>
-    </header>
+    <%@ include file="app-header.jspf" %>
     <main class="shell portal">
+        <c:choose>
+        <c:when test="${account.role == 'DOCTOR'}">
+        <section class="portal-banner portal-banner-compact" aria-labelledby="portal-title">
+            <div>
+                <p class="eyebrow"><c:out value="${today}" /></p>
+                <h1 id="portal-title">Xin chào, <c:out value="${account.fullName}" />.</h1>
+            </div>
+            <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/care">Lịch khám và khuyến nghị</a></div>
+        </section>
+        </c:when>
+        <c:otherwise>
         <section class="portal-banner" aria-labelledby="portal-title">
             <div>
-                <p class="eyebrow">Khu vực <c:out value="${account.role.label}" /></p>
+                <p class="eyebrow">Khu vực <c:out value="${account.areaLabel}" /></p>
                 <h1 id="portal-title">Xin chào, <c:out value="${account.fullName}" />.</h1>
-                <p><c:out value="${account.role.description}" /></p>
-                <c:if test="${account.admissionsOperator}">
+                <p><c:out value="${account.description}" /></p>
+                <c:if test="${account.admissionsOperator or account.role == 'ADMINISTRATOR' or account.cashier or account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}">
                     <div class="actions">
-                        <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú <span aria-hidden="true">↗</span></a>
-                        <c:if test="${account.role == 'FAMILY'}">
+                        <c:if test="${account.admissionsOperator}">
+                            <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
+                        </c:if>
+                        <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}">
+                            <a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc chăm sóc được giao' : 'Kế hoạch chăm sóc'}</a>
+                        </c:if>
+                        <c:if test="${account.role == 'ADMINISTRATOR'}">
+                            <a class="button portal-cta" href="${pageContext.request.contextPath}/admin/users">Quản lý tài khoản</a>
+                        </c:if>
+                        <c:if test="${account.cashier}">
+                            <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions/payments">Đối soát tiền trước check-in</a>
+                        </c:if>
+                        <c:if test="${account.admissionsOperator and account.role == 'FAMILY'}">
                             <a class="portal-link" href="${pageContext.request.contextPath}/admissions/new">Đăng ký lưu trú</a>
                         </c:if>
-                        <c:if test="${account.role == 'MANAGER'}">
+                        <c:if test="${account.admissionsOperator and account.role == 'MANAGER'}">
                             <a class="portal-link" href="${pageContext.request.contextPath}/admissions/inventory">Phòng và giường</a>
                         </c:if>
                     </div>
                 </c:if>
-                <c:if test="${account.role == 'ADMINISTRATOR'}">
-                    <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/admin/users">Quản lý tài khoản <span aria-hidden="true">↗</span></a></div>
-                </c:if>
-                <c:if test="${account.cashier}">
-                    <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/admissions/payments">Đối soát tiền trước check-in <span aria-hidden="true">↗</span></a></div>
-                </c:if>
-                <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}">
-                    <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc chăm sóc được giao' : 'Kế hoạch chăm sóc'} <span aria-hidden="true">↗</span></a></div>
-                </c:if>
             </div>
             <span class="portal-decoration" aria-hidden="true">✣</span>
         </section>
-        <section class="portal-details" aria-labelledby="responsibilities-title">
+        </c:otherwise>
+        </c:choose>
+        <section class="portal-tasks" aria-labelledby="tasks-title">
             <div class="section-heading">
-                <p class="eyebrow">Tổng quan tài khoản</p>
-                <h2 id="responsibilities-title">Phạm vi vai trò</h2>
-                <p>Các nhóm nghiệp vụ dành cho vai trò <c:out value="${account.role.label}" /> trong hệ thống ElderCare.</p>
+                <p class="eyebrow">Việc hôm nay</p>
+                <h2 id="tasks-title">Việc cần làm</h2>
+                <p>Bấm vào từng mục để mở đúng trang cần xử lý.</p>
             </div>
-            <ul class="responsibilities">
-                <c:forEach items="${account.role.responsibilities}" var="responsibility">
-                    <li><span aria-hidden="true">↳</span><c:out value="${responsibility}" /></li>
-                </c:forEach>
-            </ul>
+            <c:choose>
+                <c:when test="${cardsUnavailable}">
+                    <p class="notice" role="status">Tạm thời chưa đếm được việc cần làm. Bạn vẫn dùng menu phía trên như bình thường.</p>
+                </c:when>
+                <c:otherwise>
+                    <ul class="task-cards">
+                        <c:forEach items="${cards}" var="card">
+                            <li><a class="task-card ${card.count == 0 ? 'task-card-done' : card.alert ? 'task-card-alert' : ''}" href="${pageContext.request.contextPath}${card.path}">
+                                <span class="task-count">${card.count} <small><c:out value="${card.unit}"/></small></span>
+                                <strong><c:out value="${card.title}"/></strong>
+                                <span class="task-hint"><c:out value="${card.count == 0 ? card.idle : card.hint}"/></span>
+                            </a></li>
+                        </c:forEach>
+                        <c:set var="unread" value="${empty unreadCount ? 0 : unreadCount}"/>
+                        <li><a class="task-card ${unread == 0 ? 'task-card-done' : ''}" href="${pageContext.request.contextPath}/notifications">
+                            <span class="task-count">${unread} <small>tin</small></span>
+                            <strong>Thông báo chưa đọc</strong>
+                            <span class="task-hint">${unread == 0 ? 'Bạn đã đọc hết thông báo.' : 'Kết quả khám, đơn thuốc và các nhắc việc mới.'}</span>
+                        </a></li>
+                    </ul>
+                </c:otherwise>
+            </c:choose>
         </section>
     </main>
 </body>

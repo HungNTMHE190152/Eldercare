@@ -58,7 +58,7 @@ public final class AdminUsersServlet extends HttpServlet {
             }
             Object token = session.getAttribute(SessionKeys.CSRF);
             if (post && (token == null || !token.equals(request.getParameter("csrf")))) {
-                View.displayError(response, 403);
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                 return;
             }
             if (post) {
@@ -103,7 +103,7 @@ public final class AdminUsersServlet extends HttpServlet {
             if ((!resident && (!Constants.INTERNAL_ROLES.contains(role) || name.isEmpty() || name.length() > Constants.MAX_NAME))
                     || !Validation.isEmail(email) || phone.length() > Constants.MAX_PHONE
                     || !Validation.isPasswordLength(password) || !password.equals(request.getParameter("confirmPassword"))) {
-                throw new IllegalArgumentException(Message.ACCOUNT_FORM_INVALID);
+                throw new IllegalArgumentException(Message.ACCOUNT_FORM_INVALID.formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
             }
             boolean created = resident ? accounts.createResident(userId(request), email, phone, password)
                     : accounts.create(name, email, phone, password, role, "Staff".equals(role) ? position(request) : null);

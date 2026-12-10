@@ -1,5 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<fmt:setLocale value="vi_VN"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -43,8 +45,8 @@
                         <tbody>
                             <c:forEach items="${requests}" var="entry">
                                 <tr>
-                                    <th scope="row"><a href="${pageContext.request.contextPath}/admissions/${entry.id}"><c:out value="${entry.elderly}"/> · #${entry.id}</a><br><small><c:out value="${entry.family}"/></small></th>
-                                    <td>${entry.starts} → ${entry.ends}</td>
+                                    <th scope="row"><a href="${pageContext.request.contextPath}/admissions/${entry.id}"><c:out value="${entry.elderly}"/><c:if test="${navUser.role != 'FAMILY'}"> · #${entry.id}</c:if></a><br><small><c:out value="${entry.family}"/></small></th>
+                                    <td><c:if test="${not empty entry.starts}"><fmt:parseDate parseLocale="en" value="${entry.starts}" pattern="yyyy-MM-dd" var="admissionStartDate" type="date"/><fmt:formatDate value="${admissionStartDate}" pattern="dd/MM/yyyy"/></c:if> → <c:if test="${not empty entry.ends}"><fmt:parseDate parseLocale="en" value="${entry.ends}" pattern="yyyy-MM-dd" var="admissionEndDate" type="date"/><fmt:formatDate value="${admissionEndDate}" pattern="dd/MM/yyyy"/></c:if></td>
                                     <td><c:out value="${entry.roomType}"/></td>
                                     <td><span class="workflow-status"><c:out value="${statuses[entry.status]}" default="${entry.status}"/></span></td>
                                 </tr>

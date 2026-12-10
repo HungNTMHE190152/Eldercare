@@ -51,7 +51,7 @@ public final class PasswordResetServlet extends HttpServlet {
         var session = request.getSession(false);
         if (session == null || session.getAttribute(SessionKeys.CSRF) == null
                 || !session.getAttribute(SessionKeys.CSRF).equals(request.getParameter("csrf"))) {
-            View.displayError(response, 403);
+            View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
             return;
         }
         if ("/forgot-password".equals(request.getServletPath())) {
@@ -87,7 +87,7 @@ public final class PasswordResetServlet extends HttpServlet {
             if (!Constants.OTP.matcher(code).matches() || !Validation.isPasswordLength(password)
                     || !password.equals(Validation.raw(request.getParameter("confirmPassword")))) {
                 response.setStatus(400);
-                render(request, response, true, Message.RESET_FORM_INVALID);
+                render(request, response, true, Message.RESET_FORM_INVALID.formatted(Constants.OTP_LENGTH, Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
                 return;
             }
             if (!(session.getAttribute(CHALLENGE_KEY) instanceof Challenge challenge)
