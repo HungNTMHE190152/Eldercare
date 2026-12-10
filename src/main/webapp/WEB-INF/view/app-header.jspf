@@ -2,7 +2,7 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%-- Header of every signed-in page: one menu for each role, so the same links show on every page.
-     Staff roles get it as a left sidebar on wide screens; family and residents keep the top bar.
+     Every role gets it as a left sidebar on wide screens and as a top bar on phones.
      Needs navUser (set by NotificationCountFilter) and csrf. --%>
 <c:set var="navCtx" value="${pageContext.request.contextPath}"/>
 <c:set var="navHere" value="${requestScope['jakarta.servlet.forward.request_uri']}"/>
@@ -11,8 +11,7 @@
         : fn:contains(navHere, '/admissions/payments') ? 'payments' : fn:contains(navHere, '/admissions') ? 'admissions'
         : fn:contains(navHere, '/admin/users') ? 'accounts' : fn:contains(navHere, '/profile') ? 'profile'
         : fn:contains(navHere, '/portal') ? 'portal' : ''}"/>
-<c:set var="navStaff" value="${navUser.role != 'FAMILY' and navUser.role != 'ELDERLY'}"/>
-<header class="site-header app-header ${navStaff ? 'app-sidebar' : ''}">
+<header class="site-header app-header app-sidebar">
     <div class="shell header-inner">
         <%@ include file="brand.jspf" %>
         <nav aria-label="Điều hướng chính">
@@ -54,7 +53,7 @@
                 <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Hồ sơ của tôi</a>
         </nav>
         <div class="app-account">
-            <c:if test="${navStaff}"><p class="app-user"><strong><c:out value="${navUser.fullName}"/></strong><c:out value="${navUser.areaLabel}"/></p></c:if>
+            <p class="app-user"><strong><c:out value="${navUser.fullName}"/></strong><c:out value="${navUser.areaLabel}"/></p>
             <%@ include file="notify-bell.jspf" %>
             <form method="post" action="${navCtx}/logout">
                 <input type="hidden" name="csrf" value="${csrf}">
