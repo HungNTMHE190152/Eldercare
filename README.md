@@ -160,11 +160,12 @@ sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/r
 
 ## Daily Care and Resident Diary
 
-Run the diary migration and then the family-feedback migration before opening this workflow:
+Run the diary migrations before opening this workflow. The final script removes the unused legacy `DailyDiaries` table only when it is empty and has no incoming foreign keys; it leaves `PasswordResetTokens` and all rows in `DailyResidentDiaries` unchanged. In the current schema this brings the user-table count from 31 to 30.
 
 ```powershell
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-care-diary.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-family-feedback.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/consolidate-daily-diaries.sql
 ```
 
 Swimlane: **Staff → System → Manager → Staff (if returned) → Family**.
