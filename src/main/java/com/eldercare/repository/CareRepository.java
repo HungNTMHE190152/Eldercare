@@ -105,8 +105,7 @@ public final class CareRepository {
                 LEFT JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                 LEFT JOIN dbo.FacilityLocations l ON l.FloorID=s.FloorID
                 WHERE p.Status='ACTIVE' AND t.Status<>'CANCELLED'
-                ORDER BY CASE WHEN t.ScheduledTime<=GETDATE() THEN 0 ELSE 1 END,
-                         t.ScheduledTime,t.TaskID
+                ORDER BY t.TaskID DESC
                 """);
     }
 
@@ -277,7 +276,7 @@ public final class CareRepository {
     public List<Map<String, Object>> staffTasks(Connection connection, int staff) throws SQLException {
         return rows(connection, TASKS + """
                 WHERE t.AssignedEmployeeID = ? AND s.EmployeeID = ? AND s.Status <> 'CANCELLED'
-                AND t.Status <> 'CANCELLED' AND p.Status = 'ACTIVE' ORDER BY t.ScheduledTime
+                AND t.Status <> 'CANCELLED' AND p.Status = 'ACTIVE' ORDER BY t.TaskID DESC
                 """, staff, staff);
     }
 
