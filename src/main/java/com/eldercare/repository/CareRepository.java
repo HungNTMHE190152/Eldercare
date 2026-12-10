@@ -326,8 +326,10 @@ public final class CareRepository {
     }
 
     public void updateDraft(Connection connection, int id, CarePlanDraft draft) throws SQLException {
-        update(connection, "UPDATE dbo.CarePlans SET PlanName=?, Description=? WHERE CarePlanID=? AND Status='DRAFT'",
-                draft.title(), draft.description(), id);
+        update(connection, """
+                UPDATE dbo.CarePlans SET PlanName=?, Description=?, StartDate=?, EndDate=?
+                WHERE CarePlanID=? AND Status='DRAFT'
+                """, draft.title(), draft.description(), draft.starts(), draft.ends(), id);
     }
 
     public void deleteDraft(Connection connection, int id) throws SQLException {
@@ -436,13 +438,13 @@ public final class CareRepository {
     }
 
     /** True when another plan that is still in use overlaps the period. */
-    public boolean hasOverlappingPlan(Connection connection, int resident, LocalDate starts, LocalDate ends)
+    public boolean hasOverlappingPlan(Connection connection, int resident, int excludedPlan, LocalDate starts, LocalDate ends)
             throws SQLException {
         return !one(connection, """
                 SELECT TOP (1) CarePlanID FROM dbo.CarePlans WHERE ElderlyID=? AND Status IN
                 ('DRAFT','WAITING_FEEDBACK','REVISION_REQUIRED','FAMILY_ACCEPTED','CONFIRMED','ACTIVE')
-                AND StartDate<=? AND (EndDate IS NULL OR EndDate>=?)
-                """, resident, ends, starts).isEmpty();
+                AND CarePlanID<>? AND StartDate<=? AND (EndDate IS NULL OR EndDate>=?)
+                """, resident, excludedPlan, ends, starts).isEmpty();
     }
 
     // ---- Examinations ----

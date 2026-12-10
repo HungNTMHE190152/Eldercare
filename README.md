@@ -135,16 +135,14 @@ Lệnh dùng Windows Authentication của người đang mở terminal. Đăng n
 
 ## Equipment Management
 
-Chạy migration trên database hiện tại để bổ sung phân bổ theo tầng và lịch sử bảo trì.
+Chạy migration trên database hiện tại để hỗ trợ phân bổ thiết bị theo tầng.
 
 ```powershell
 sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/equipment-management.sql
 ```
 
-- **Manager** mở `/eldercare/equipment` để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng. Danh sách có bộ lọc **Phiếu đang mở**.
-- **Staff** mở thiết bị để báo sự cố. Hệ thống chuyển thiết bị sang tạm ngưng và giữ một phiếu đang mở cho mỗi thiết bị.
-- **Manager** giao sửa chữa cho một Staff đang hoạt động. Người được giao mở bộ lọc **Được giao cho tôi** và gửi kết quả sửa chữa.
-- **Manager** kiểm tra kết quả rồi xác nhận đóng phiếu hoặc yêu cầu sửa lại. Khi đóng phiếu, thiết bị trở về trạng thái sử dụng trước sự cố. Lịch sử lưu người thực hiện, thời điểm và nội dung từng bước.
+- **Manager** mở **Thiết bị** để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng.
+- **Staff** có thể xem danh mục và chi tiết thiết bị.
 
 ## Resident Management
 

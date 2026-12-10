@@ -129,6 +129,13 @@ public final class CareService {
         }
     }
 
+    public Map<String, Object> planAssignments(int id) throws SQLException {
+        try (var connection = Database.connect()) {
+            return Map.of("plan", required(care.findPlan(connection, id)),
+                    "tasks", care.planTasks(connection, id), "employees", care.careEmployees(connection));
+        }
+    }
+
     public Map<String, Object> history(Account account, int id) throws SQLException {
         try (var connection = Database.connect()) {
             boolean family = account.role() == Role.FAMILY;
@@ -284,21 +291,52 @@ public final class CareService {
     public int create(Account manager, int resident, CarePlanDraft draft) throws SQLException {
         return transaction(connection -> {
             required(care.lockActiveResident(connection, resident));
-            if (!care.stayCovers(connection, resident, draft.starts(), draft.ends())) {
-                throw new IllegalStateException(Message.PLAN_OUTSIDE_STAY);
-            }
+            validatePlanPeriod(connection, resident, 0, draft);
             if (!care.hasRecommendation(connection, resident)) {
                 throw new IllegalStateException(Message.PLAN_NEEDS_RECOMMENDATION);
-            }
-            if (care.hasOverlappingPlan(connection, resident, draft.starts(), draft.ends())) {
-                throw new IllegalStateException(Message.PLAN_OVERLAPS);
             }
             return care.insertPlan(connection, manager.id(), resident, null, draft, "DRAFT");
         });
     }
 
+    public int copyAsDraft(Account manager, int version, CarePlanDraft draft) throws SQLException {
+        int resident;
+        try (var connection = Database.connect()) {
+            resident = (Integer) required(care.findPlan(connection, version)).get("resident");
+        }
+        return create(manager, resident, draft);
+    }
+
+    private void validatePlanPeriod(Connection connection, int resident, int excludedPlan, CarePlanDraft draft)
+            throws SQLException {
+        if (!care.stayCovers(connection, resident, draft.starts(), draft.ends())) {
+            throw new IllegalStateException(Message.PLAN_OUTSIDE_STAY);
+        }
+        if (care.hasOverlappingPlan(connection, resident, excludedPlan, draft.starts(), draft.ends())) {
+            throw new IllegalStateException(Message.PLAN_OVERLAPS);
+        }
+    }
+
+    public void editDraft(int id, CarePlanDraft draft) throws SQLException {
+        transaction(connection -> {
+            int resident = (Integer) required(care.findPlan(connection, id)).get("resident");
+            required(care.lockActiveResident(connection, resident));
+            var plan = required(care.lockPlan(connection, id));
+            requireState((String) plan.get("status"), "DRAFT");
+            if (!draft.starts().equals(dateValue(plan.get("starts")))
+                    || !draft.ends().equals(dateValue(plan.get("ends")))) {
+                if (draft.starts().isBefore(LocalDate.now(CenterTime.ZONE))) {
+                    throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
+                }
+                validatePlanPeriod(connection, resident, id, draft);
+            }
+            care.updateDraft(connection, id, draft);
+            return null;
+        });
+    }
+
     /**
-     * Family actions: feedback, accept. Manager actions: editDraft, send, revise, confirm.
+     * Family actions: feedback, accept. Manager actions: send, revise, confirm.
      * Returns the plan to show next, which is the new version after "revise".
      */
     public int transition(Account actor, int id, String action, String feedback, CarePlanDraft draft) throws SQLException {
@@ -320,10 +358,6 @@ public final class CareService {
                         additional, feedback, actor.id());
             } else if (actor.role() == Role.MANAGER) {
                 switch (action) {
-                    case "editDraft" -> {
-                        requireState(state, "DRAFT");
-                        care.updateDraft(connection, id, draft);
-                    }
                     case "send" -> {
                         requireState(state, "DRAFT");
                         notifyFamily(connection, resident, id);

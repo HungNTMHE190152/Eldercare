@@ -21,6 +21,7 @@
     </div>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
     <c:if test="${not empty param.saved and empty error}"><p class="notice" role="status">Đã cập nhật phân công.</p></c:if>
+    <c:if test="${not empty param.cancelled and empty error}"><p class="notice" role="status">Đã hủy công việc và thông báo cho nhân viên được giao.</p></c:if>
     <section class="workflow-card workflow-action" aria-labelledby="board-title">
         <h2 id="board-title">Công việc theo ngày bắt đầu ca</h2>
         <p>Việc sau nửa đêm thuộc ngày bắt đầu của ca đêm.</p>
@@ -51,7 +52,8 @@
                     <h3><c:out value="${task.title}"/> · <c:out value="${task.elderly}"/></h3>
                     <p><span class="workflow-status"><c:out value="${taskLabels[task.status]}" default="${task.status}"/></span></p>
                     <dl class="workflow-facts">
-                        <dt>Kế hoạch</dt><dd><a href="${careRoot}/plan/${task.planId}"><c:out value="${task.planTitle}"/></a></dd>
+                        <dt>Kế hoạch</dt><dd><a href="${careRoot}/plan/${task.planId}"><c:out value="${task.planTitle}"/></a>
+                            · <a href="${careRoot}/plan/${task.planId}/tasks#task-${task.id}">Phân công của kế hoạch</a></dd>
                         <dt>Ngày giờ thực hiện</dt><dd><fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></dd>
                         <dt>Ca làm</dt><dd><c:out value="${shifts[task.shift]}" default="${task.shift}"/></dd>
                         <dt>Người được giao</dt><dd><c:out value="${task.staff}"/></dd>
@@ -59,7 +61,7 @@
                     </dl>
                     <c:if test="${task.status == 'PENDING' and task.planStatus == 'ACTIVE'}">
                         <c:set var="editing" value="${not empty error and param.task == task.id.toString()}"/>
-                        <details ${editing ? 'open' : ''}>
+                        <details ${editing and param.action != 'cancelTask' ? 'open' : ''}>
                             <summary>Đổi nhân viên, giờ hoặc ca</summary>
                             <form class="workflow-action-form" method="post">
                                 <input type="hidden" name="csrf" value="${csrf}">
@@ -84,6 +86,17 @@
                                     </select></label>
                                 </div>
                                 <button class="button" type="submit">Lưu điều phối</button>
+                            </form>
+                        </details>
+                        <details ${editing and param.action == 'cancelTask' ? 'open' : ''}>
+                            <summary>Hủy công việc</summary>
+                            <form class="workflow-action-form" method="post">
+                                <input type="hidden" name="csrf" value="${csrf}">
+                                <input type="hidden" name="day" value="${boardDay}">
+                                <input type="hidden" name="plan" value="${task.planId}">
+                                <input type="hidden" name="task" value="${task.id}">
+                                <label><input type="checkbox" name="agreed" value="yes" required> Xác nhận hủy công việc này</label>
+                                <button class="button button-outline" name="action" value="cancelTask">Hủy công việc</button>
                             </form>
                         </details>
                     </c:if>

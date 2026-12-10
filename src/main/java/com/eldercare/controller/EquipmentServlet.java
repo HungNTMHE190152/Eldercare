@@ -63,23 +63,14 @@ public final class EquipmentServlet extends HttpServlet {
             }
             request.setAttribute("csrf", csrf);
             request.setAttribute("manager", manager);
-            request.setAttribute("actorId", actor.id());
             request.setAttribute("labels", EquipmentLabels.STATUS);
-            request.setAttribute("events", EquipmentLabels.EVENTS);
             request.setAttribute("categories", EquipmentLabels.CATEGORIES);
             String path = Objects.toString(request.getPathInfo(), "/");
             if (!post && "/".equals(path)) {
-                String filter = Objects.toString(request.getParameter("filter"), "all");
-                var inventory = equipment.inventory();
-                var open = inventory.stream().filter(row -> row.get("ticket") != null).toList();
-                var mine = open.stream().filter(row -> Integer.valueOf(actor.id()).equals(row.get("assignee"))).toList();
-                request.setAttribute("openCount", open.size());
-                request.setAttribute("mineCount", mine.size());
-                request.setAttribute("filter", ("open".equals(filter) || "mine".equals(filter)) ? filter : "all");
-                request.setAttribute("items", "open".equals(filter) ? open : "mine".equals(filter) ? mine : inventory);
+                request.setAttribute("items", equipment.inventory());
             } else if ("/new".equals(path) || path.matches("/[1-9][0-9]{0,9}")) {
                 boolean creating = "/new".equals(path);
-                if (creating && !manager) {
+                if ((creating || post) && !manager) {
                     response.sendError(403);
                     return;
                 }
@@ -118,27 +109,21 @@ public final class EquipmentServlet extends HttpServlet {
     }
 
     private int submit(HttpServletRequest request, Account actor, Integer id) throws SQLException {
-        String action = field(request, "action", 12);
-        if ("save".equals(action)) {
-            String location = Objects.toString(request.getParameter("location"), "");
-            Integer floor = null;
-            Integer room = null;
-            if (location.startsWith("floor:")) {
-                floor = number(location.substring(6));
-            } else if (location.startsWith("room:")) {
-                room = number(location.substring(5));
-            } else if (!location.isEmpty()) {
-                throw new IllegalArgumentException("Vị trí thiết bị không hợp lệ.");
-            }
-            return equipment.save(actor, id, new EquipmentDetails(field(request, "name", 150),
-                    field(request, "category", 80), floor, room, field(request, "status", 30)));
+        if (!"save".equals(request.getParameter("action"))) {
+            throw new IllegalArgumentException("Thao tác không hợp lệ.");
         }
-        if (id == null) {
-            throw new IllegalArgumentException("Cần tạo thiết bị trước.");
+        String location = Objects.toString(request.getParameter("location"), "");
+        Integer floor = null;
+        Integer room = null;
+        if (location.startsWith("floor:")) {
+            floor = number(location.substring(6));
+        } else if (location.startsWith("room:")) {
+            room = number(location.substring(5));
+        } else if (!location.isEmpty()) {
+            throw new IllegalArgumentException("Vị trí thiết bị không hợp lệ.");
         }
-        Integer assignee = "assign".equals(action) ? number(request.getParameter("assignee")) : null;
-        equipment.process(actor, id, action, field(request, "note", 2000), assignee);
-        return id;
+        return equipment.save(actor, id, new EquipmentDetails(field(request, "name", 150),
+                field(request, "category", 80), floor, room, field(request, "status", 30)));
     }
 
     private static String field(HttpServletRequest request, String name, int length) {

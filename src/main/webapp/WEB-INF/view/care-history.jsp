@@ -20,6 +20,7 @@
         </div>
         <a class="button button-outline" href="${careRoot}/plan/${plan.id}">Về kế hoạch</a>
     </div>
+    <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
     <section class="workflow-card workflow-action" aria-labelledby="versions-title">
         <h2 id="versions-title">${versions.size()} phiên bản</h2>
         <c:forEach items="${versions}" var="version" varStatus="position">
@@ -59,6 +60,26 @@
                                 </div>
                             </c:otherwise>
                         </c:choose>
+                    </details>
+                </c:if>
+                <c:if test="${role == 'MANAGER'}">
+                    <c:set var="copyError" value="${not empty error and version.id == plan.id}"/>
+                    <details class="workflow-card workflow-action" ${copyError ? 'open' : ''}>
+                        <summary>Dùng phiên bản này để tạo bản nháp</summary>
+                        <p>Chọn kỳ áp dụng chưa có kế hoạch khác của cư dân. Bản nháp sẽ dùng tên và nội dung bên dưới.</p>
+                        <form class="workflow-action-form" method="post" action="${careRoot}/plan/${version.id}/history">
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Tên kế hoạch<input name="title" maxlength="150" required
+                                value="<c:out value='${copyError ? param.title : version.title}'/>"></label>
+                            <div class="workflow-fields">
+                                <label>Bắt đầu<input name="starts" type="date" min="${today}" required
+                                    value="<c:out value='${copyError ? param.starts : ""}'/>"></label>
+                                <label>Kết thúc<input name="ends" type="date" min="${today}" required
+                                    value="<c:out value='${copyError ? param.ends : ""}'/>"></label>
+                            </div>
+                            <label>Nội dung chăm sóc<textarea name="description" maxlength="6000" rows="5" required><c:out value="${copyError ? param.description : version.description}"/></textarea></label>
+                            <button class="button" name="action" value="copyDraft">Tạo bản nháp mới</button>
+                        </form>
                     </details>
                 </c:if>
                 <p><a class="quiet-link" href="${careRoot}/plan/${version.id}">Mở kế hoạch #${version.id}</a></p>
