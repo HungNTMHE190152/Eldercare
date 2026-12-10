@@ -1,5 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<fmt:setLocale value="vi_VN"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -39,21 +41,19 @@
             <c:otherwise>
                 <div class="workflow-table-wrap">
                     <table class="workflow-table">
-                        <thead><tr><th scope="col">Hồ sơ</th><th scope="col">Dự kiến lưu trú</th><th scope="col">Loại phòng</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+                        <thead><tr><th scope="col">Hồ sơ</th><th scope="col">Dự kiến lưu trú</th><th scope="col">Loại phòng</th><th scope="col">Trạng thái</th></tr></thead>
                         <tbody>
                             <c:forEach items="${requests}" var="entry">
                                 <tr>
-                                    <th scope="row"><c:out value="${entry.elderly}"/> · #${entry.id}<br><small><c:out value="${entry.family}"/></small></th>
-                                    <td>${entry.starts} → ${entry.ends}</td>
+                                    <th scope="row"><a href="${pageContext.request.contextPath}/admissions/${entry.id}"><c:out value="${entry.elderly}"/><c:if test="${navUser.role != 'FAMILY'}"> · #${entry.id}</c:if></a><br><small><c:out value="${entry.family}"/></small></th>
+                                    <td><c:if test="${not empty entry.starts}"><fmt:parseDate parseLocale="en" value="${entry.starts}" pattern="yyyy-MM-dd" var="admissionStartDate" type="date"/><fmt:formatDate value="${admissionStartDate}" pattern="dd/MM/yyyy"/></c:if> → <c:if test="${not empty entry.ends}"><fmt:parseDate parseLocale="en" value="${entry.ends}" pattern="yyyy-MM-dd" var="admissionEndDate" type="date"/><fmt:formatDate value="${admissionEndDate}" pattern="dd/MM/yyyy"/></c:if></td>
                                     <td><c:out value="${entry.roomType}"/></td>
                                     <td><span class="workflow-status"><c:out value="${statuses[entry.status]}" default="${entry.status}"/></span></td>
-                                    <td><a class="button button-outline button-compact" href="${pageContext.request.contextPath}/admissions/${entry.id}">Xem hồ sơ <span aria-hidden="true">→</span></a></td>
                                 </tr>
                             </c:forEach>
                         </tbody>
                     </table>
                 </div>
-                    <%@ include file="pagination.jspf" %>
             </c:otherwise>
         </c:choose>
         <c:if test="${not empty notifications}">

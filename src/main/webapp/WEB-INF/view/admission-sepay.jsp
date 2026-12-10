@@ -8,7 +8,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Thanh toán SePay · Hồ sơ #${entry.id} | ElderCare</title>
+    <title>Thanh toán · <c:out value="${entry.elderly}"/> | ElderCare</title>
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
@@ -17,7 +17,7 @@
         <div class="workflow-toolbar">
             <div>
                 <p class="eyebrow">Thanh toán trực tuyến · SePay</p>
-                <h1>Hồ sơ #${entry.id} · <c:out value="${entry.elderly}"/></h1>
+                <h1>Thanh toán lưu trú · <c:out value="${entry.elderly}"/></h1>
             </div>
             <a class="quiet-link" href="${pageContext.request.contextPath}/admissions/${entry.id}">← Chi tiết hồ sơ</a>
         </div>
@@ -47,7 +47,7 @@
                     </dl>
                     <c:choose>
                         <c:when test="${entry.invoice.paid}">
-                            <p class="notice" id="sepay-status-banner">Đã xác minh thanh toán đủ. Bộ phận Tiếp nhận có thể làm thủ tục check-in khi người cao tuổi đến trung tâm.</p>
+                            <p class="notice" id="sepay-status-banner">Đã xác minh thanh toán đủ. Bộ phận Tiếp nhận có thể làm thủ tục tiếp nhận vào ở khi người cao tuổi đến trung tâm.</p>
                         </c:when>
                         <c:when test="${not entry.invoice.collectible}">
                             <p class="error">Hóa đơn này hiện không ở trạng thái cho phép thanh toán.</p>

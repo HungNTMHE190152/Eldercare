@@ -265,7 +265,7 @@ public final class AdmissionService {
 
     /**
      * Check-in is allowed only during the confirmed stay and after the first invoice is fully paid.
-     * Marks the bed occupied, activates the stay and books the first examination one hour later.
+     * Marks the bed occupied, activates the stay and asks managers to book the initial examination.
      */
     private void checkIn(Connection connection, int id, Map<String, Object> request) throws SQLException {
         var now = LocalDateTime.now(CenterTime.ZONE).withNano(0);
@@ -279,7 +279,8 @@ public final class AdmissionService {
         checked(admissions.occupyBed(connection, request.get("bedId")));
         checked(admissions.activateStay(connection, id, now));
         admissions.activateElderly(connection, request.get("elderlyId"));
-        admissions.insertInitialExamination(connection, request.get("elderlyId"), now.plusHours(1));
+        admissions.notifyManagers(connection, Message.NOTICE_EXAM_NEEDED,
+                Message.NOTICE_EXAM_NEEDED_BODY.formatted(admissions.elderlyName(connection, request.get("elderlyId"))));
     }
 
     private void notifyFamily(Connection connection, int family, int id, String title, String note) throws SQLException {

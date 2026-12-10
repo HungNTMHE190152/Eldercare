@@ -107,9 +107,22 @@ public final class CareRepository {
 
     public List<Map<String, Object>> activeResidents(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT DISTINCT e.ElderlyID AS id, e.FullName AS name
-                FROM dbo.ElderlyProfiles e JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID
-                WHERE e.Status = 'ACTIVE' AND r.Status = 'ACTIVE' ORDER BY e.FullName
+                SELECT e.ElderlyID AS id, e.FullName AS name, room.name AS room,
+                       CASE WHEN EXISTS (SELECT 1 FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
+                            AND m.Status = 'COMPLETED' AND m.CareRecommendation IS NOT NULL) THEN 1 ELSE 0 END AS hasRecommendation,
+                       planRow.CarePlanID AS planId, planRow.Status AS planStatus
+                FROM dbo.ElderlyProfiles e
+                OUTER APPLY (SELECT TOP (1) CONCAT(l.BuildingName, N' · ', rm.RoomNumber) AS name
+                             FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
+                             JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
+                             WHERE r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE' ORDER BY r.ResidencyID DESC) room
+                OUTER APPLY (SELECT TOP (1) p.CarePlanID, p.Status FROM dbo.CarePlans p
+                             WHERE p.ElderlyID = e.ElderlyID
+                               AND p.Status IN ('DRAFT','WAITING_FEEDBACK','REVISION_REQUIRED','FAMILY_ACCEPTED','CONFIRMED','ACTIVE')
+                             ORDER BY p.CarePlanID DESC) planRow
+                WHERE e.Status = 'ACTIVE'
+                  AND EXISTS (SELECT 1 FROM dbo.ResidencyRecords r WHERE r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE')
+                ORDER BY e.FullName
                 """);
     }
 
@@ -203,13 +216,22 @@ public final class CareRepository {
         return one(connection, DAILY_DIARY + " WHERE d.DiaryID=?", id);
     }
 
-    /** Examinations of this doctor plus unassigned scheduled ones. */
+    /** Pending and completed examinations assigned to this doctor, with the resident's room. Pending first, by time. */
     public List<Map<String, Object>> doctorExams(Connection connection, int doctor) throws SQLException {
         return rows(connection, """
-                SELECT m.MedicalRecordID AS id, m.ScheduledAt AS scheduled, m.Status AS status, e.FullName AS elderly
+                SELECT m.MedicalRecordID AS id, m.ScheduledAt AS scheduled, m.Status AS status, m.ExaminationType AS type,
+                       m.ExaminationDate AS examined, m.Diagnosis AS findings, e.ElderlyID AS resident, e.FullName AS elderly,
+                       room.name AS room
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
-                WHERE e.Status = 'ACTIVE' AND (m.DoctorID = ? OR (m.DoctorID IS NULL AND m.Status = 'SCHEDULED'))
-                AND m.Status IN ('SCHEDULED','COMPLETED') ORDER BY m.ScheduledAt DESC
+                OUTER APPLY (SELECT TOP (1) CONCAT(l.BuildingName, N' · ', rm.RoomNumber) AS name
+                             FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
+                             JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
+                             WHERE r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE') room
+                WHERE e.Status = 'ACTIVE' AND m.DoctorID = ?
+                AND m.Status IN ('SCHEDULED','COMPLETED')
+                ORDER BY CASE m.Status WHEN 'SCHEDULED' THEN 0 ELSE 1 END,
+                         CASE m.Status WHEN 'SCHEDULED' THEN m.ScheduledAt END,
+                         COALESCE(m.ExaminationDate, m.ScheduledAt) DESC
                 """, doctor);
     }
 
@@ -294,7 +316,7 @@ public final class CareRepository {
     public List<Map<String, Object>> health(Connection connection, int resident) throws SQLException {
         return rows(connection, """
                 SELECT TOP (10) MeasuredAt AS measured, HeartRate AS heart, SystolicBP AS systolic,
-                       DiastolicBP AS diastolic, SpO2 AS spo, Temperature AS temperature
+                       DiastolicBP AS diastolic, SpO2 AS spo, Temperature AS temperature, BloodGlucose AS glucose
                 FROM dbo.HealthRecords WHERE ElderlyID=? ORDER BY MeasuredAt DESC
                 """, resident);
     }
@@ -350,26 +372,53 @@ public final class CareRepository {
 
     // ---- Examinations ----
 
-    /** The examination if this doctor may open it, or an empty map. */
+    /** The examination if it is assigned to this doctor, or an empty map. */
     public Map<String, Object> findExam(Connection connection, int id, int doctor) throws SQLException {
         return one(connection, """
                 SELECT m.MedicalRecordID AS id,m.ElderlyID AS resident,m.ScheduledAt AS scheduled,m.Status AS status,
-                       m.Diagnosis AS findings,m.CareRecommendation AS recommendation,e.FullName AS elderly
+                       m.ExaminationType AS type,m.Symptoms AS symptoms,m.Diagnosis AS findings,
+                       m.TreatmentPlan AS treatment,m.CareRecommendation AS recommendation,m.ExaminationDate AS examined,
+                       e.FullName AS elderly,e.DateOfBirth AS birth,e.Gender AS gender,
+                       e.MedicalHistory AS history,e.Allergies AS allergies,
+                       (SELECT TOP (1) r.PlannedEndDate FROM dbo.ResidencyRecords r
+                        WHERE r.ElderlyID=e.ElderlyID AND r.Status='ACTIVE') AS stayEnds
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
-                WHERE m.MedicalRecordID=? AND e.Status='ACTIVE'
-                AND (m.DoctorID=? OR (m.DoctorID IS NULL AND m.Status='SCHEDULED'))
+                WHERE m.MedicalRecordID=? AND e.Status='ACTIVE' AND m.DoctorID=?
                 """, id, doctor);
     }
 
-    /** Completes a scheduled examination that is free or already this doctor's. Returns rows changed. */
-    public int completeExam(Connection connection, int exam, int doctor, String findings, String recommendation)
+    /** Measurements taken in the 24 hours before the exam time, newest first. */
+    public List<Map<String, Object>> healthBetween(Connection connection, int resident, LocalDateTime from, LocalDateTime at)
             throws SQLException {
+        return rows(connection, """
+                SELECT MeasuredAt AS measured, HeartRate AS heart, SystolicBP AS systolic, DiastolicBP AS diastolic,
+                       SpO2 AS spo, Temperature AS temperature, BloodGlucose AS glucose
+                FROM dbo.HealthRecords WHERE ElderlyID=? AND MeasuredAt>? AND MeasuredAt<=?
+                ORDER BY MeasuredAt DESC
+                """, resident, from, at);
+    }
+
+    /** The last completed exam before this one, or an empty map. */
+    public Map<String, Object> previousExam(Connection connection, int resident, int exam) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) m.ExaminationType AS type, m.ExaminationDate AS examined, m.Diagnosis AS findings,
+                       m.CareRecommendation AS recommendation, u.FullName AS doctor
+                FROM dbo.MedicalRecords m LEFT JOIN dbo.Users u ON u.UserID=m.DoctorID
+                WHERE m.ElderlyID=? AND m.MedicalRecordID<>? AND m.Status='COMPLETED'
+                ORDER BY m.ExaminationDate DESC, m.MedicalRecordID DESC
+                """, resident, exam);
+    }
+
+    /** Completes a scheduled examination assigned to this doctor. Returns rows changed. */
+    public int completeExam(Connection connection, int exam, int doctor, String symptoms, String findings,
+                            String treatment, String recommendation) throws SQLException {
         return update(connection, """
-                UPDATE m SET DoctorID=?, ExaminationDate=GETDATE(), Diagnosis=?, CareRecommendation=?, Status='COMPLETED'
+                UPDATE m SET ExaminationDate=GETDATE(), Symptoms=?, Diagnosis=?, TreatmentPlan=?, CareRecommendation=?,
+                       Status='COMPLETED'
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
                 WHERE m.MedicalRecordID=? AND m.Status='SCHEDULED' AND e.Status='ACTIVE'
-                  AND (m.DoctorID IS NULL OR m.DoctorID=?)
-                """, doctor, findings, recommendation, exam, doctor);
+                  AND m.DoctorID=?
+                """, symptoms, findings, treatment, recommendation, exam, doctor);
     }
 
     // ---- Staff assignment ----
@@ -544,12 +593,27 @@ public final class CareRepository {
 
     /** Notifies every active, verified family member of the resident. Returns how many were notified. */
     public int notifyVerifiedFamily(Connection connection, int resident, String title, String content) throws SQLException {
+        return notifyVerifiedFamily(connection, resident, title, content, "CARE_PLAN");
+    }
+
+    /** Notifies every active, verified family member of the resident. Returns how many were notified. */
+    public int notifyVerifiedFamily(Connection connection, int resident, String title, String content, String type)
+            throws SQLException {
         return update(connection, """
                 INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType)
-                SELECT u.UserID, ?, ?, 'CARE_PLAN'
+                SELECT u.UserID, ?, ?, ?
                 FROM dbo.FamilyRelationships f JOIN dbo.Users u ON u.UserID=f.FamilyUserID
                 WHERE f.ElderlyID=? AND f.VerificationStatus='VERIFIED' AND u.Status='ACTIVE'
-                """, title, content, resident);
+                """, title, content, type, resident);
+    }
+
+    /** Notifies every active manager. */
+    public void notifyManagers(Connection connection, String title, String content) throws SQLException {
+        update(connection, """
+                INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType)
+                SELECT u.UserID, ?, ?, 'EXAMINATION' FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
+                WHERE r.RoleName='Manager' AND u.Status='ACTIVE'
+                """, title, content);
     }
 
     public void notifyEmployee(Connection connection, int employee, String title, String content) throws SQLException {

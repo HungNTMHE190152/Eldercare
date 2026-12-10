@@ -21,7 +21,7 @@ public final class AdmissionRepository {
     private static final String SUMMARY = """
             SELECT a.RequestID AS id, a.Status AS status, e.FullName AS elderly,
                    a.ExpectedAdmissionDate AS starts, a.ExpectedEndDate AS ends, u.FullName AS family,
-                   CONCAT(t.RoomType, ' / ', t.Quality) AS roomType
+                   CONCAT(CASE t.RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE t.RoomType END, N' · ', CASE t.Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE t.Quality END) AS roomType
             FROM dbo.AdmissionRequests a
             JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
             JOIN dbo.Users u ON u.UserID = a.FamilyUserID
@@ -46,7 +46,7 @@ public final class AdmissionRepository {
 
     public List<Map<String, Object>> roomTypes(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT RoomTypeID AS id, CONCAT(RoomType, ' / ', Quality) AS label, MonthlyPrice AS price
+                SELECT RoomTypeID AS id, CONCAT(CASE RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE RoomType END, N' · ', CASE Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE Quality END) AS label, MonthlyPrice AS price
                 FROM dbo.RoomTypes ORDER BY Capacity, MonthlyPrice
                 """);
     }
@@ -71,7 +71,7 @@ public final class AdmissionRepository {
     public List<Map<String, Object>> bedInventory(Connection connection) throws SQLException {
         return rows(connection, """
                 SELECT l.BuildingName AS building, l.FloorNumber AS floor, r.RoomNumber AS room,
-                       b.BedNumber AS bed, CONCAT(t.RoomType, ' / ', t.Quality) AS roomType, b.Status AS status
+                       b.BedNumber AS bed, CONCAT(CASE t.RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE t.RoomType END, N' · ', CASE t.Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE t.Quality END) AS roomType, b.Status AS status
                 FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
                 JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
                 JOIN dbo.RoomTypes t ON t.RoomTypeID = r.RoomTypeID
@@ -182,7 +182,7 @@ public final class AdmissionRepository {
                        a.ReviewNote AS reviewNote, f.RelationshipType AS relationship,
                        f.RepresentativeAuthority AS authority, f.VerificationDocumentPath AS proof,
                        a.MedicalDocumentPath AS medical, u.FullName AS family, u.Email AS email, u.Phone AS phone,
-                       CONCAT(t.RoomType,' / ',t.Quality) AS roomType, b.BedNumber AS bed, r.RoomNumber AS room,
+                       CONCAT(CASE t.RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE t.RoomType END, N' · ', CASE t.Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE t.Quality END) AS roomType, b.BedNumber AS bed, r.RoomNumber AS room,
                        l.BuildingName AS building, l.FloorNumber AS floor
                 FROM dbo.AdmissionRequests a
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
@@ -215,7 +215,7 @@ public final class AdmissionRepository {
     public Map<String, Object> initialExamination(Connection connection, Object elderlyId) throws SQLException {
         return one(connection, """
                 SELECT TOP (1) ScheduledAt AS at FROM dbo.MedicalRecords
-                WHERE ElderlyID = ? AND ExaminationType = 'INITIAL' ORDER BY MedicalRecordID DESC
+                WHERE ElderlyID = ? AND ExaminationType = 'INITIAL' AND Status <> 'CANCELLED' ORDER BY MedicalRecordID DESC
                 """, elderlyId);
     }
 
@@ -320,10 +320,17 @@ public final class AdmissionRepository {
         update(connection, "UPDATE dbo.ElderlyProfiles SET Status = 'ACTIVE' WHERE ElderlyID = ?", elderlyId);
     }
 
-    public void insertInitialExamination(Connection connection, Object elderlyId, LocalDateTime at) throws SQLException {
+    public Object elderlyName(Connection connection, Object elderlyId) throws SQLException {
+        return one(connection, "SELECT FullName AS name FROM dbo.ElderlyProfiles WHERE ElderlyID = ?", elderlyId).get("name");
+    }
+
+    /** Sends an examination notification to every active manager. */
+    public void notifyManagers(Connection connection, String title, String content) throws SQLException {
         update(connection, """
-                INSERT INTO dbo.MedicalRecords (ElderlyID, ScheduledAt, ExaminationType) VALUES (?, ?, 'INITIAL')
-                """, elderlyId, at);
+                INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
+                SELECT u.UserID, ?, ?, 'EXAMINATION' FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = 'Manager' AND u.Status = 'ACTIVE'
+                """, title, content);
     }
 
     // ---- Contract ----

@@ -58,7 +58,7 @@ public final class AuthServlet extends HttpServlet {
         var session = request.getSession(false);
         if (session == null || session.getAttribute(SessionKeys.CSRF) == null
                 || !Objects.equals(session.getAttribute(SessionKeys.CSRF), request.getParameter(SessionKeys.CSRF))) {
-            View.displayError(response, 403, "Invalid form token");
+            View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
             return;
         }
         if ("/logout".equals(request.getServletPath())) {
@@ -89,7 +89,7 @@ public final class AuthServlet extends HttpServlet {
                 if (name.isEmpty() || name.length() > Constants.MAX_NAME || phone.length() > Constants.MAX_PHONE
                         || password.length() < Constants.MIN_PASSWORD
                         || !password.equals(request.getParameter("confirmPassword"))) {
-                    render(request, response, true, Message.REGISTER_INVALID);
+                    render(request, response, true, Message.REGISTER_INVALID.formatted(Constants.MIN_PASSWORD));
                 } else if (accounts.registerFamily(name, email, phone, password)) {
                     session.setAttribute("registered", true);
                     View.redirect(request, response, "/login");

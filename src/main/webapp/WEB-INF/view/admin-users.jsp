@@ -9,17 +9,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-    <%@ include file="app-sidebar.jspf" %>
-    <header class="site-header">
-        <div class="shell header-inner">
-            <%@ include file="brand.jspf" %>
-            <a class="quiet-link" href="${pageContext.request.contextPath}/portal">← Khu vực quản trị</a>
-            <form method="post" action="${pageContext.request.contextPath}/logout">
-                <input type="hidden" name="csrf" value="${csrf}">
-                <button type="submit" class="button button-outline">Đăng xuất</button>
-            </form>
-        </div>
-    </header>
+    <%@ include file="app-header.jspf" %>
     <main class="shell portal">
         <section class="portal-banner">
             <p class="eyebrow">Quản trị viên</p>
@@ -53,7 +43,7 @@
         <section class="workflow-card workflow-action">
             <h2>Cấp tài khoản cư dân</h2>
             <c:choose>
-                <c:when test="${empty unlinkedResidents}"><p>Chưa có cư dân đã check-in cần cấp tài khoản.</p></c:when>
+                <c:when test="${empty unlinkedResidents}"><p>Chưa có cư dân mới vào ở cần cấp tài khoản.</p></c:when>
                 <c:otherwise>
                     <form class="workflow-action-form" method="post">
                         <input type="hidden" name="csrf" value="${csrf}">
@@ -61,7 +51,7 @@
                             <label>Hồ sơ cư dân<select name="id" required>
                                 <option value="">Chọn cư dân</option>
                                 <c:forEach items="${unlinkedResidents}" var="resident">
-                                    <option value="${resident.id}" ${param.id == resident.id ? 'selected' : ''}><c:out value="${resident.name}"/> · #${resident.id}</option>
+                                    <option value="${resident.id}" ${param.id == resident.id.toString() ? 'selected' : ''}><c:out value="${resident.name}"/> · #${resident.id}</option>
                                 </c:forEach>
                             </select></label>
                             <label>Email đăng nhập<input name="email" type="email" maxlength="254" autocomplete="off" required></label>
@@ -127,7 +117,6 @@
                             </tbody>
                         </table>
                     </div>
-                    <%@ include file="pagination.jspf" %>
                 </c:otherwise>
             </c:choose>
         </section>

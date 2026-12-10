@@ -84,7 +84,7 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 int admission = Integer.parseInt(path.substring(1));
                 if (post) {
                     if (csrf == null || !csrf.equals(request.getParameter("csrf"))) {
-                        View.displayError(response, 403);
+                        View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                         return;
                     }
                     try {

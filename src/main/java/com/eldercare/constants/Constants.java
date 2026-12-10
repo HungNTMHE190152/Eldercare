@@ -18,7 +18,9 @@ public final class Constants {
     public static final int MAX_PHONE = 20;
     public static final int MIN_PASSWORD = 15;
     public static final int MAX_PASSWORD = 128;
-    public static final Pattern OTP = Pattern.compile("[0-9]{6}");
+    public static final int OTP_LENGTH = 6;
+    public static final int OTP_VALID_MINUTES = 10;
+    public static final Pattern OTP = Pattern.compile("[0-9]{" + OTP_LENGTH + "}");
 
     // SQL Server error codes for a duplicate unique key
     public static final Set<Integer> DUPLICATE_KEY_ERRORS = Set.of(2601, 2627);
@@ -44,7 +46,7 @@ public final class Constants {
             Map.entry("WAITING_CONTRACT_APPROVAL", "Chờ duyệt hợp đồng"),
             Map.entry("CONTRACT_CHANGES", "Cần chỉnh sửa hợp đồng"),
             Map.entry("WAITING_CONFIRMATION", "Chờ người thân xác nhận"),
-            Map.entry("CONFIRMED", "Đã xác nhận · chờ check-in"),
+            Map.entry("CONFIRMED", "Đã xác nhận · chờ tiếp nhận vào ở"),
             Map.entry("ADMITTED", "Đã tiếp nhận"),
             Map.entry("CANCELLED", "Đã hủy"));
     /** Statuses a manager cannot see because staff have not verified the documents yet. */
