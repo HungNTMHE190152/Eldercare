@@ -101,12 +101,16 @@ public final class ProfileServlet extends HttpServlet {
         String name = Validation.trimmed(request.getParameter("name"));
         String email = Validation.trimmed(request.getParameter("email")).toLowerCase(Locale.ROOT);
         String phone = Validation.trimmed(request.getParameter("phone"));
+        String citizenId = Validation.trimmed(request.getParameter("citizenId"));
         String current = Validation.raw(request.getParameter("emailPassword"));
         if (name.isEmpty() || name.length() > Constants.MAX_NAME || !Validation.isEmail(email)
                 || phone.length() > Constants.MAX_PHONE || current.length() > Constants.MAX_PASSWORD) {
             throw new IllegalArgumentException(Message.PROFILE_INVALID);
         }
-        if (!accounts.updateProfile(id, name, email, phone, current)) {
+        if (!citizenId.isEmpty() && !Constants.CCCD.matcher(citizenId).matches()) {
+            throw new IllegalArgumentException(Message.CCCD_INVALID);
+        }
+        if (!accounts.updateProfile(id, name, email, phone, citizenId, current)) {
             throw new IllegalArgumentException(Message.PROFILE_CHANGED);
         }
         return Message.PROFILE_UPDATED;

@@ -88,10 +88,10 @@ Khi triển khai Tomcat riêng, đặt `ELDERCARE_SMTP_HOST`, `ELDERCARE_SMTP_FR
 7. **Nhân viên Tiếp nhận** xem số phải thu, đã xác minh và còn thiếu trong hồ sơ. Máy chủ chỉ cho check-in trong thời gian lưu trú đã xác nhận và khi số tiền của các giao dịch thành công, đã xác minh đủ khoản ban đầu. Hệ thống kích hoạt hồ sơ cư dân, đánh dấu giường đang sử dụng và thông báo Quản lý tạo lịch khám ban đầu.
 ### Cấu hình thanh toán SePay
 
-Nạp migration tùy chọn để lưu nhật ký đối soát Webhook/IPN (hệ thống vẫn hoạt động bình thường với `dbo.Payments` nếu chưa chạy script):
+Nạp script gộp cho luồng Tiếp nhận (CCCD, ở chung phòng, 9 loại phòng, 8 dịch vụ, cột SePay trên `dbo.Payments` — giữ nguyên 29 bảng gốc):
 
 ```powershell
-sqlcmd -S '.\SQLEXPRESS' -E -C -b -d ElderCareDB_V3_Simple -i scripts/sepay-payments.sql
+sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d ElderCareDB_V3_Simple -i scripts/admission-setup.sql
 ```
 
 Điền thông tin vào file `.env` (tự nạp khi chạy `scripts/run-local.ps1`):

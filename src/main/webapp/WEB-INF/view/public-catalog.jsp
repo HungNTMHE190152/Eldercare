@@ -2,8 +2,8 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
-<c:set var="roomNames" value="${{'SINGLE':'Phòng đơn','DOUBLE':'Phòng đôi'}}"/>
-<c:set var="qualities" value="${{'STANDARD':'Tiêu chuẩn','PREMIUM':'Cao cấp'}}"/>
+<c:set var="roomNames" value="${{'SINGLE':'Phòng đơn','DOUBLE':'Phòng đôi','TRIPLE':'Phòng 3 giường','QUAD':'Phòng 4 giường','STANDARD':'Phòng tiêu chuẩn','DELUXE':'Phòng cao cấp','LUXURY':'Phòng hạng sang'}}"/>
+<c:set var="qualities" value="${{'STANDARD':'Tiêu chuẩn (Standard)','PREMIUM':'Cao cấp (Deluxe)','DELUXE':'Cao cấp (Deluxe)','LUXURY':'Hạng sang (Luxury)'}}"/>
 <!doctype html>
 <html lang="vi">
 <head>

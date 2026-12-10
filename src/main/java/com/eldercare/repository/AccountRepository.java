@@ -146,8 +146,9 @@ public final class AccountRepository {
 
     public Map<String, Object> profile(Connection connection, int id) throws SQLException {
         return Jdbc.one(connection, """
-                SELECT FullName AS name, Email AS email, Phone AS phone, Position AS position,
-                       Specialization AS specialization FROM dbo.Users WHERE UserID=? AND Status='ACTIVE'
+                SELECT FullName AS name, Email AS email, Phone AS phone, CitizenId AS citizenId,
+                       Position AS position, Specialization AS specialization
+                FROM dbo.Users WHERE UserID=? AND Status='ACTIVE'
                 """, id);
     }
 
@@ -159,12 +160,13 @@ public final class AccountRepository {
     }
 
     /** Updates the profile only if email and password hash are still the ones read before. */
-    public int updateProfile(Connection connection, int id, String name, String email, String phone,
+    public int updateProfile(Connection connection, int id, String name, String email, String phone, String citizenId,
                              Object previousEmail, Object previousHash) throws SQLException {
         return Jdbc.update(connection, """
-                UPDATE dbo.Users SET FullName=?, Email=?, Phone=?
+                UPDATE dbo.Users SET FullName=?, Email=?, Phone=?, CitizenId=?
                 WHERE UserID=? AND Status='ACTIVE' AND Email=? AND PasswordHash=?
-                """, name, email, phone.isEmpty() ? null : phone, id, previousEmail, previousHash);
+                """, name, email, phone.isEmpty() ? null : phone,
+                citizenId == null || citizenId.isEmpty() ? null : citizenId, id, previousEmail, previousHash);
     }
 
     /** Replaces the password hash only if it is still the one read before. */

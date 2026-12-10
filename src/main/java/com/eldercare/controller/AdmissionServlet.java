@@ -12,7 +12,6 @@ import com.eldercare.service.AccountService;
 import com.eldercare.service.AdmissionPaymentService;
 import com.eldercare.service.AdmissionService;
 import com.eldercare.utils.AdmissionDocuments;
-import com.eldercare.utils.PageWindow;
 import com.eldercare.utils.SepayClient;
 import com.eldercare.utils.SepayConfig;
 import com.eldercare.utils.Validation;
@@ -33,8 +32,11 @@ import java.nio.file.Files;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -55,6 +57,7 @@ import java.util.Set;
 public final class AdmissionServlet extends HttpServlet {
     private static final int MAX_NOTE = 500;
     private static final int MAX_CONTRACT_TERMS = 12000;
+    private static final String ADMISSION_NOTICE_KEY = "admissionNotice";
     private static final String SEPAY_NOTICE_KEY = "sepayNotice";
     private static final String SEPAY_ERROR_KEY = "sepayError";
     private static final String SEPAY_PG_ORDER_PREFIX = "sepayPgOrder_";
@@ -86,9 +89,6 @@ public final class AdmissionServlet extends HttpServlet {
                 return;
             }
             var account = signedIn.get();
-            if (!account.isAdmissionsOperator()) {
-                throw new SecurityException();
-            }
             request.setAttribute("account", account);
             request.setAttribute("role", account.role().name());
             request.setAttribute("csrf", session.getAttribute(SessionKeys.CSRF));
@@ -96,14 +96,58 @@ public final class AdmissionServlet extends HttpServlet {
             String path = Objects.toString(request.getPathInfo(), "/");
             boolean post = "POST".equals(request.getMethod());
 
-            if ("/".equals(path) && !post) {
-                var requests = admissions.list(account);
-                if (account.role() == Role.FAMILY) {
-                    paginate(request, requests, "/admissions", null);
-                    request.setAttribute("notifications", admissions.notifications(account.id()));
-                } else {
-                    showQueue(request, account.role(), requests);
+            if ("/notifications/read".equals(path) && post) {
+                if (!validToken(request, response)) {
+                    return;
                 }
+                admissions.markNotificationsRead(account.id());
+                String accept = Objects.toString(request.getHeader("Accept"), "");
+                if (accept.contains("application/json") || "fetch".equals(request.getHeader("X-Requested-With"))) {
+                    response.setContentType("application/json; charset=UTF-8");
+                    response.getWriter().write("{\"unread\":0}");
+                } else {
+                    View.redirect(request, response, account.isCashier() ? "/admissions/payments" : "/admissions");
+                }
+                return;
+            }
+
+            if (!account.isAdmissionsOperator()) {
+                throw new SecurityException();
+            }
+
+            if ("/".equals(path) && !post) {
+                loadHeaderNotifications(request, account);
+                if (session.getAttribute(ADMISSION_NOTICE_KEY) != null) {
+                    request.setAttribute("notice", session.getAttribute(ADMISSION_NOTICE_KEY));
+                    session.removeAttribute(ADMISSION_NOTICE_KEY);
+                }
+                String query = Validation.trimmed(request.getParameter("q"));
+                if (query.length() > 150) {
+                    query = query.substring(0, 150);
+                }
+                String statusFilter = Validation.trimmed(request.getParameter("status"));
+                String roomFilter = Validation.trimmed(request.getParameter("room"));
+                String sort = Validation.trimmed(request.getParameter("sort"));
+                if (!Set.of("newest", "oldest", "start_asc", "name_asc").contains(sort)) {
+                    sort = "newest";
+                }
+                int page = parsePositiveInt(request.getParameter("page"), 1);
+                int pageSize = parsePageSize(request.getParameter("size"));
+                request.setAttribute("q", query);
+                request.setAttribute("statusFilter", statusFilter);
+                request.setAttribute("roomFilter", roomFilter);
+                request.setAttribute("sort", sort);
+
+                var requests = admissions.list(account);
+                populateListMetadata(request, account.role(), requests);
+                List<Map<String, Object>> filtered;
+                if (account.role() == Role.FAMILY) {
+                    filtered = filterAndSort(requests, query, statusFilter, roomFilter, sort);
+                    request.setAttribute("totalBeforeFilter", requests.size());
+                } else {
+                    filtered = showQueue(request, account.role(), requests, query, statusFilter, roomFilter, sort);
+                }
+                paginate(request, filtered, page, pageSize);
                 View.display(request, response, "admissions");
             } else if ("/inventory".equals(path)) {
                 if (account.role() != Role.MANAGER) {
@@ -127,11 +171,9 @@ public final class AdmissionServlet extends HttpServlet {
                         formError(request, response, exception);
                     }
                 }
+                loadHeaderNotifications(request, account);
                 request.setAttribute("roomTypes", admissions.catalog().get("roomTypes"));
-                var beds = PageWindow.of(admissions.inventory(), request.getParameter("page"), 15);
-                request.setAttribute("beds", beds.getItems());
-                request.setAttribute("pagination", beds);
-                request.setAttribute("paginationPath", "/admissions/inventory");
+                request.setAttribute("beds", admissions.inventory());
                 View.display(request, response, "admission-inventory");
             } else if ("/new".equals(path)) {
                 if (account.role() != Role.FAMILY) {
@@ -140,19 +182,25 @@ public final class AdmissionServlet extends HttpServlet {
                 if (post) {
                     create(request, response, account);
                 } else {
-                    showForm(request, response);
+                    loadHeaderNotifications(request, account);
+                    showForm(request, response, account);
                 }
             } else if (path.matches("/[1-9][0-9]{0,9}")) {
                 int requestId = number(path.substring(1));
                 if (post) {
                     advance(request, response, account, requestId);
                 } else {
+                    loadHeaderNotifications(request, account);
                     showDetail(request, response, account, requestId);
                 }
             } else if (!post && path.matches("/[1-9][0-9]{0,9}/(proof|medical)")) {
                 String[] segments = path.split("/");
-                download(response, admissions.detail(account, number(segments[1])).get(segments[2]), segments[2], request.getMethod());
+                boolean asAttachment = "1".equals(request.getParameter("download"));
+                download(response, admissions.detail(account, number(segments[1])).get(segments[2]), segments[2], request.getMethod(), asAttachment);
             } else if (path.matches("/[1-9][0-9]{0,9}/sepay")) {
+                if (!post) {
+                    loadHeaderNotifications(request, account);
+                }
                 handleSepay(request, response, account, number(path.split("/")[1]), post);
             } else if (!post && path.matches("/[1-9][0-9]{0,9}/payment-status")) {
                 int requestId = number(path.split("/")[1]);
@@ -174,16 +222,65 @@ public final class AdmissionServlet extends HttpServlet {
         }
     }
 
+    private void loadHeaderNotifications(HttpServletRequest request, Account account) throws SQLException {
+        var tray = admissions.notificationTray(account);
+        request.setAttribute("headerNotifications", tray.get("items"));
+        request.setAttribute("unreadNotifications", tray.get("unread"));
+    }
+
+    private static final List<String> STATUS_ORDER = List.of(
+            "PENDING", "NEEDS_DOCUMENTS", "UNDER_REVIEW", "APPROVED", "ROOM_SELECTED",
+            "WAITING_CONTRACT_APPROVAL", "CONTRACT_CHANGES", "WAITING_CONFIRMATION",
+            "CONFIRMED", "ADMITTED", "REJECTED", "CANCELLED");
+
+    private static void populateListMetadata(HttpServletRequest request, Role role, List<Map<String, Object>> requests) {
+        int processing = 0;
+        int attention = 0;
+        int admitted = 0;
+        var roomOptions = new LinkedHashMap<String, String>();
+        for (var row : requests) {
+            String st = Objects.toString(row.get("status"), "");
+            if ("ADMITTED".equals(st)) {
+                admitted++;
+            } else if (Set.of("NEEDS_DOCUMENTS", "CONTRACT_CHANGES", "REJECTED", "CANCELLED").contains(st)) {
+                attention++;
+            } else {
+                processing++;
+            }
+            String rt = Objects.toString(row.get("roomType"), "");
+            if (!rt.isBlank()) {
+                roomOptions.putIfAbsent(rt, Objects.toString(row.get("roomTypeVi"), rt));
+            }
+        }
+        var statusOptions = new LinkedHashMap<String, String>();
+        for (String code : STATUS_ORDER) {
+            if (role == Role.MANAGER && Constants.UNVERIFIED_ADMISSIONS.contains(code)) {
+                continue;
+            }
+            String label = Constants.ADMISSION_STATUS_LABELS.get(code);
+            if (label != null) {
+                statusOptions.put(code, label);
+            }
+        }
+        request.setAttribute("kpiTotal", requests.size());
+        request.setAttribute("kpiProcessing", processing);
+        request.setAttribute("kpiAttention", attention);
+        request.setAttribute("kpiAdmitted", admitted);
+        request.setAttribute("roomTypeOptions", roomOptions);
+        request.setAttribute("statusOptions", statusOptions);
+    }
+
     /** Splits the list into work queues: what this role has to act on now. */
-    private static void showQueue(HttpServletRequest request, Role role, List<Map<String, Object>> requests) {
+    private static List<Map<String, Object>> showQueue(HttpServletRequest request, Role role, List<Map<String, Object>> requests,
+                                                       String query, String statusFilter, String roomFilter, String sort) {
         var queues = role == Role.STAFF ? List.of(
                 new Queue("review", "Chờ xác minh", Set.of("PENDING")),
                 new Queue("room", "Chờ giữ giường", Set.of("APPROVED")),
-                new Queue("contract", "Cần lập hoặc sửa hợp đồng", Set.of("ROOM_SELECTED", "CONTRACT_CHANGES")),
+                new Queue("contract", "Lập / sửa hợp đồng", Set.of("ROOM_SELECTED", "CONTRACT_CHANGES")),
                 new Queue("checkin", "Chờ tiếp nhận vào ở", Set.of("CONFIRMED"))) : List.of(
                 new Queue("review", "Chờ duyệt lưu trú", Set.of("UNDER_REVIEW")),
                 new Queue("contract", "Chờ duyệt hợp đồng", Set.of("WAITING_CONTRACT_APPROVAL")));
-        String selected = Objects.toString(request.getParameter("queue"), "work");
+        String selected = Objects.toString(request.getParameter("queue"), statusFilter.isBlank() ? "work" : "all");
         var work = requests.stream().filter(row -> queues.stream().anyMatch(queue -> queue.matches(row))).toList();
         var tabs = new ArrayList<Map<String, Object>>();
         tabs.add(Map.of("id", "work", "label", "Cần xử lý", "count", work.size()));
@@ -201,17 +298,124 @@ public final class AdmissionServlet extends HttpServlet {
         String selectedQueue = known ? selected : "work";
         request.setAttribute("queues", tabs);
         request.setAttribute("selectedQueue", selectedQueue);
-        paginate(request, visible, "/admissions", selectedQueue);
+        request.setAttribute("totalBeforeFilter", visible.size());
+        return filterAndSort(visible, query, statusFilter, roomFilter, sort);
     }
 
-    private static void paginate(HttpServletRequest request, List<Map<String, Object>> rows, String path, String queue) {
-        var page = PageWindow.of(rows, request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
-        request.setAttribute("requests", page.getItems());
-        request.setAttribute("pagination", page);
-        request.setAttribute("paginationPath", path);
-        if (queue != null) {
-            request.setAttribute("paginationQueue", queue);
+    private static final int DEFAULT_PAGE_SIZE = 10;
+    private static final Set<Integer> ALLOWED_PAGE_SIZES = Set.of(5, 10, 20, 50);
+
+    private static int parsePositiveInt(String raw, int fallback) {
+        String text = Validation.trimmed(raw);
+        if (!text.matches("[1-9][0-9]{0,6}")) {
+            return fallback;
         }
+        return Integer.parseInt(text);
+    }
+
+    private static int parsePageSize(String raw) {
+        int parsed = parsePositiveInt(raw, DEFAULT_PAGE_SIZE);
+        return ALLOWED_PAGE_SIZES.contains(parsed) ? parsed : DEFAULT_PAGE_SIZE;
+    }
+
+    private static void paginate(HttpServletRequest request, List<Map<String, Object>> filtered, int page, int pageSize) {
+        int totalFiltered = filtered.size();
+        int totalPages = Math.max(1, (totalFiltered + pageSize - 1) / pageSize);
+        int currentPage = Math.max(1, Math.min(page, totalPages));
+        int fromIndex = (currentPage - 1) * pageSize;
+        int toIndex = Math.min(fromIndex + pageSize, totalFiltered);
+        List<Map<String, Object>> pageRows = totalFiltered == 0 ? List.of() : filtered.subList(fromIndex, toIndex);
+
+        request.setAttribute("requests", pageRows);
+        request.setAttribute("currentPage", currentPage);
+        request.setAttribute("pageSize", pageSize);
+        request.setAttribute("totalPages", totalPages);
+        request.setAttribute("totalFiltered", totalFiltered);
+        request.setAttribute("pageFrom", totalFiltered == 0 ? 0 : fromIndex + 1);
+        request.setAttribute("pageTo", toIndex);
+        request.setAttribute("pageNumbers", buildPageNumbers(currentPage, totalPages));
+    }
+
+    /** Returns page numbers to show, using 0 as an ellipsis marker when there are many pages. */
+    public static List<Integer> buildPageNumbers(int currentPage, int totalPages) {
+        var pages = new ArrayList<Integer>();
+        if (totalPages <= 7) {
+            for (int i = 1; i <= totalPages; i++) {
+                pages.add(i);
+            }
+            return pages;
+        }
+        pages.add(1);
+        int start = Math.max(2, currentPage - 1);
+        int end = Math.min(totalPages - 1, currentPage + 1);
+        if (currentPage <= 3) {
+            end = 4;
+        } else if (currentPage >= totalPages - 2) {
+            start = totalPages - 3;
+        }
+        if (start > 2) {
+            pages.add(0);
+        }
+        for (int i = start; i <= end; i++) {
+            pages.add(i);
+        }
+        if (end < totalPages - 1) {
+            pages.add(0);
+        }
+        pages.add(totalPages);
+        return pages;
+    }
+
+    private static List<Map<String, Object>> filterAndSort(List<Map<String, Object>> rows, String query,
+                                                           String statusFilter, String roomFilter, String sort) {
+        String needle = query == null ? "" : query.toLowerCase(Locale.ROOT);
+        String numericNeedle = needle.startsWith("#") ? needle.substring(1) : needle;
+        var filtered = new ArrayList<Map<String, Object>>();
+        for (var row : rows) {
+            if (statusFilter != null && !statusFilter.isBlank()) {
+                String rowStatus = Objects.toString(row.get("status"), "");
+                if ("IN_PROGRESS".equals(statusFilter)) {
+                    if (Set.of("ADMITTED", "REJECTED", "CANCELLED", "NEEDS_DOCUMENTS", "CONTRACT_CHANGES").contains(rowStatus)) {
+                        continue;
+                    }
+                } else if ("ATTENTION".equals(statusFilter)) {
+                    if (!Set.of("NEEDS_DOCUMENTS", "CONTRACT_CHANGES", "REJECTED", "CANCELLED").contains(rowStatus)) {
+                        continue;
+                    }
+                } else if (!statusFilter.equals(rowStatus)) {
+                    continue;
+                }
+            }
+            if (roomFilter != null && !roomFilter.isBlank()
+                    && !roomFilter.equals(Objects.toString(row.get("roomType"), ""))) {
+                continue;
+            }
+            if (!needle.isBlank()) {
+                String idText = Objects.toString(row.get("id"), "");
+                String elderly = Objects.toString(row.get("elderly"), "").toLowerCase(Locale.ROOT);
+                String elderlyCccd = Objects.toString(row.get("elderlyCccd"), "").toLowerCase(Locale.ROOT);
+                String family = Objects.toString(row.get("family"), "").toLowerCase(Locale.ROOT);
+                String familyCccd = Objects.toString(row.get("familyCccd"), "").toLowerCase(Locale.ROOT);
+                String roomType = Objects.toString(row.get("roomType"), "").toLowerCase(Locale.ROOT);
+                String roomTypeVi = Objects.toString(row.get("roomTypeVi"), "").toLowerCase(Locale.ROOT);
+                boolean hit = idText.equals(numericNeedle) || ("#" + idText).contains(needle)
+                        || elderly.contains(needle) || elderlyCccd.contains(needle)
+                        || family.contains(needle) || familyCccd.contains(needle)
+                        || roomType.contains(needle) || roomTypeVi.contains(needle);
+                if (!hit) {
+                    continue;
+                }
+            }
+            filtered.add(row);
+        }
+        Comparator<Map<String, Object>> cmp = switch (sort) {
+            case "oldest" -> Comparator.comparingInt(r -> ((Number) r.get("id")).intValue());
+            case "start_asc" -> Comparator.comparing(r -> Objects.toString(r.get("starts"), ""));
+            case "name_asc" -> Comparator.comparing(r -> Objects.toString(r.get("elderly"), "").toLowerCase(Locale.ROOT));
+            default -> Comparator.comparingInt((Map<String, Object> r) -> ((Number) r.get("id")).intValue()).reversed();
+        };
+        filtered.sort(cmp);
+        return filtered;
     }
 
     private record Queue(String id, String label, Set<String> statuses) {
@@ -244,19 +448,28 @@ public final class AdmissionServlet extends HttpServlet {
                     services.add(number(value));
                 }
             }
+            String elderlyCccd = cccd(request, "elderlyCccd");
+            String familyCccd = cccd(request, "familyCccd");
+            if (elderlyCccd.equals(familyCccd)) {
+                throw new IllegalArgumentException(Message.CCCD_DUPLICATE_SAME);
+            }
+            String rawCompanion = Validation.trimmed(request.getParameter("companionId"));
+            Integer companionId = rawCompanion.isEmpty() ? null : number(rawCompanion);
             proof = documents.save(request.getPart("proof"), true);
             medical = documents.save(request.getPart("medical"), false);
             int id = admissions.create(account, new AdmissionEnrollment(
-                    field(request, "name", 150, true), birth, gender, field(request, "address", 500, true),
+                    field(request, "name", 150, true), elderlyCccd, birth, gender, field(request, "address", 500, true),
                     field(request, "history", 4000, false), field(request, "allergies", 2000, false),
-                    field(request, "relationship", 50, true), field(request, "authority", 255, false),
+                    field(request, "relationship", 50, true), familyCccd, field(request, "authority", 255, false),
                     starts, ends, field(request, "care", 4000, false), number(request.getParameter("roomType")),
-                    services, proof, medical));
+                    companionId, services, proof, medical));
             committed = true;
+            request.getSession().setAttribute(ADMISSION_NOTICE_KEY, Message.FLASH_ADMISSION_CREATED);
             redirect(request, response, id);
         } catch (IllegalArgumentException | IllegalStateException exception) {
             formError(request, response, exception);
-            showForm(request, response);
+            loadHeaderNotifications(request, account);
+            showForm(request, response, account);
         } finally {
             if (!committed) {
                 discard(proof, medical);
@@ -276,10 +489,10 @@ public final class AdmissionServlet extends HttpServlet {
         try {
             String action = field(request, "action", 25, true);
             boolean draft = "draft".equals(action);
-            if (Set.of("reserve", "confirm", "checkIn").contains(action) && !"yes".equals(request.getParameter("agreed"))) {
+            if (Set.of("reserve", "confirm", "checkIn", "checkOut", "cancel", "releaseBed").contains(action) && !"yes".equals(request.getParameter("agreed"))) {
                 throw new IllegalArgumentException(Message.CONFIRMATION_REQUIRED);
             }
-            boolean noteRequired = draft || Set.of("requestDocuments", "reject", "reviseContract").contains(action);
+            boolean noteRequired = draft || Set.of("requestDocuments", "reject", "reviseContract", "checkOut", "cancel", "releaseBed").contains(action);
             int noteMax = draft ? MAX_CONTRACT_TERMS : MAX_NOTE;
             String noteMessage = draft ? Message.CONTRACT_TERMS_REQUIRED.formatted(noteMax)
                     : noteRequired ? Message.ADMISSION_NOTE_REQUIRED.formatted(noteMax) : Message.ADMISSION_FIELD_INVALID;
@@ -295,9 +508,11 @@ public final class AdmissionServlet extends HttpServlet {
             var replacedFiles = admissions.advance(account, id, new AdmissionChange(action, note, bed, proof, medical));
             committed = true;
             discard(replacedFiles.toArray(String[]::new));
+            request.getSession().setAttribute(ADMISSION_NOTICE_KEY, flashMessageForAction(action));
             redirect(request, response, id);
         } catch (IllegalArgumentException | IllegalStateException exception) {
             formError(request, response, exception);
+            loadHeaderNotifications(request, account);
             showDetail(request, response, account, id);
         } finally {
             if (!committed) {
@@ -310,6 +525,10 @@ public final class AdmissionServlet extends HttpServlet {
             throws IOException, ServletException {
         Object expected = request.getAttribute("csrf");
         try {
+            String contentType = request.getContentType();
+            if (contentType != null && contentType.toLowerCase(Locale.ROOT).startsWith("multipart/")) {
+                request.getParts();
+            }
             if (expected != null && expected.equals(request.getParameter(SessionKeys.CSRF))) {
                 return true;
             }
@@ -320,22 +539,52 @@ public final class AdmissionServlet extends HttpServlet {
         } catch (IllegalStateException exception) {
             View.displayError(response, 413, Message.PDF_ONLY.formatted(AdmissionDocuments.MAX_MEGABYTES));
             return false;
+        } catch (ServletException exception) {
+            View.displayError(response, 400, Message.ADMISSION_FIELD_INVALID);
+            return false;
         }
         View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
         return false;
     }
 
-    private void showForm(HttpServletRequest request, HttpServletResponse response)
+    private void showForm(HttpServletRequest request, HttpServletResponse response, Account account)
             throws SQLException, IOException, ServletException {
         admissions.catalog().forEach(request::setAttribute);
         request.setAttribute("today", LocalDate.now(CenterTime.ZONE).toString());
+        request.setAttribute("defaultFamilyCccd", admissions.familyCitizenId(account.id()));
+        request.setAttribute("companionCandidates", admissions.companionCandidates(account.id()));
         View.display(request, response, "admission-new");
     }
 
     private void showDetail(HttpServletRequest request, HttpServletResponse response, Account account, int id)
             throws SQLException, IOException, ServletException {
+        var session = request.getSession(false);
+        if (session != null && session.getAttribute(ADMISSION_NOTICE_KEY) != null) {
+            request.setAttribute("notice", session.getAttribute(ADMISSION_NOTICE_KEY));
+            session.removeAttribute(ADMISSION_NOTICE_KEY);
+        }
         request.setAttribute("entry", admissions.detail(account, id));
         View.display(request, response, "admission-detail");
+    }
+
+    private static String flashMessageForAction(String action) {
+        return switch (action) {
+            case "supplement" -> Message.FLASH_ADMISSION_SUPPLEMENTED;
+            case "verify" -> Message.FLASH_ADMISSION_VERIFIED;
+            case "requestDocuments" -> Message.FLASH_ADMISSION_DOCS_REQUESTED;
+            case "approve" -> Message.FLASH_ADMISSION_APPROVED;
+            case "reject" -> Message.FLASH_ADMISSION_REJECTED;
+            case "reserve" -> Message.FLASH_BED_RESERVED;
+            case "draft" -> Message.FLASH_CONTRACT_DRAFTED;
+            case "approveContract" -> Message.FLASH_CONTRACT_APPROVED;
+            case "reviseContract" -> Message.FLASH_CONTRACT_REVISED;
+            case "confirm" -> Message.FLASH_CONTRACT_CONFIRMED;
+            case "checkIn" -> Message.FLASH_CHECKED_IN;
+            case "cancel" -> Message.FLASH_ADMISSION_CANCELLED;
+            case "releaseBed" -> Message.FLASH_BED_RELEASED;
+            case "checkOut" -> Message.FLASH_CHECKED_OUT;
+            default -> "";
+        };
     }
 
     private void handleSepay(HttpServletRequest request, HttpServletResponse response, Account account, int id, boolean post)
@@ -457,7 +706,7 @@ public final class AdmissionServlet extends HttpServlet {
         View.display(request, response, "admission-sepay");
     }
 
-    private void download(HttpServletResponse response, Object key, String kind, String method) throws IOException {
+    private void download(HttpServletResponse response, Object key, String kind, String method, boolean asAttachment) throws IOException {
         var path = documents.path((String) key);
         if (path == null || !Files.isRegularFile(path)) {
             View.displayError(response, 404);
@@ -465,7 +714,9 @@ public final class AdmissionServlet extends HttpServlet {
         }
         response.setContentType("application/pdf");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        response.setHeader("Content-Disposition", "attachment; filename=\"" + kind + ".pdf\"");
+        response.setHeader("X-Frame-Options", "SAMEORIGIN");
+        String disposition = asAttachment ? "attachment" : "inline";
+        response.setHeader("Content-Disposition", disposition + "; filename=\"" + kind + ".pdf\"");
         response.setContentLengthLong(Files.size(path));
         if (!"HEAD".equals(method)) {
             Files.copy(path, response.getOutputStream());
@@ -484,6 +735,14 @@ public final class AdmissionServlet extends HttpServlet {
 
     private static String field(HttpServletRequest request, String name, int max, boolean required) {
         return Validation.text(request.getParameter(name), max, required, Message.ADMISSION_FIELD_INVALID);
+    }
+
+    private static String cccd(HttpServletRequest request, String name) {
+        String value = Validation.trimmed(request.getParameter(name));
+        if (!Constants.CCCD.matcher(value).matches()) {
+            throw new IllegalArgumentException(Message.CCCD_INVALID);
+        }
+        return value;
     }
 
     private static LocalDate date(HttpServletRequest request, String name) {
