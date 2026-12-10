@@ -1,27 +1,39 @@
 package com.eldercare.controller;
 
-import com.eldercare.repository.AdmissionPayments;
-import com.eldercare.model.Account;
-import com.eldercare.repository.Accounts;
+import com.eldercare.constants.Constants;
+import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
+import com.eldercare.model.Account;
+import com.eldercare.service.AccountService;
+import com.eldercare.service.AdmissionPaymentService;
+import com.eldercare.utils.SepayClient;
+import com.eldercare.utils.SepayConfig;
+import com.eldercare.utils.Validation;
+import com.eldercare.view.View;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
-import java.util.Set;
 
+/**
+ * Cashier page before check-in: issue the first invoice, record verified payments, and reconcile SePay.
+ */
 @WebServlet("/admissions/payments/*")
 public final class AdmissionPaymentServlet extends HttpServlet {
-    private final Accounts accounts = new Accounts();
-    private final AdmissionPayments payments = new AdmissionPayments();
+    private static final String SYNC_NOTICE_KEY = "paymentSyncNotice";
+    private final AccountService accounts = new AccountService();
+    private final AdmissionPaymentService payments = new AdmissionPaymentService();
+    private final SepayClient sepayClient = new SepayClient();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -39,18 +51,18 @@ public final class AdmissionPaymentServlet extends HttpServlet {
         response.setHeader("Cache-Control", "no-store");
         var session = request.getSession(false);
         if (session == null || !(session.getAttribute(SessionKeys.USER_ID) instanceof Integer id)) {
-            response.sendRedirect(request.getContextPath() + "/login");
+            View.redirect(request, response, "/login");
             return;
         }
         try {
             var account = accounts.findActive(id);
             if (account.isEmpty()) {
                 session.invalidate();
-                response.sendRedirect(request.getContextPath() + "/login");
+                View.redirect(request, response, "/login");
                 return;
             }
             if (!account.get().isCashier()) {
-                response.sendError(403);
+                View.displayError(response, 403);
                 return;
             }
             Object csrf = session.getAttribute(SessionKeys.CSRF);
@@ -60,67 +72,87 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 request.setAttribute("requests", payments.queue());
             } else {
                 if (!path.matches("/[1-9][0-9]{0,8}")) {
-                    response.sendError(404);
+                    View.displayError(response, 404);
                     return;
                 }
                 int admission = Integer.parseInt(path.substring(1));
                 if (post) {
                     if (csrf == null || !csrf.equals(request.getParameter("csrf"))) {
-                        response.sendError(403);
+                        View.displayError(response, 403);
                         return;
                     }
                     try {
-                        process(request, account.get(), admission);
-                        response.sendRedirect(request.getContextPath() + "/admissions/payments/" + admission);
+                        process(request, session, account.get(), admission);
+                        View.redirect(request, response, "/admissions/payments/" + admission);
                         return;
                     } catch (IllegalStateException | IllegalArgumentException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
                         request.setAttribute("error", exception.getMessage());
                     }
+                } else {
+                    request.setAttribute("notice", session.getAttribute(SYNC_NOTICE_KEY));
+                    session.removeAttribute(SYNC_NOTICE_KEY);
                 }
-                request.setAttribute("entry", payments.detail(admission));
+                var entry = payments.detail(admission, SepayConfig.fromEnvironment());
+                if (!post && "json".equals(request.getParameter("format"))) {
+                    @SuppressWarnings("unchecked")
+                    var invoice = (Map<String, Object>) entry.get("invoice");
+                    response.setContentType("application/json; charset=UTF-8");
+                    SepayClient.mapper().writeValue(response.getWriter(), AdmissionPaymentService.statusSnapshot(invoice));
+                    return;
+                }
+                request.setAttribute("entry", entry);
             }
-            request.getRequestDispatcher("/WEB-INF/view/admission-payments.jsp").forward(request, response);
+            View.display(request, response, "admission-payments");
         } catch (NoSuchElementException exception) {
-            response.sendError(404);
+            View.displayError(response, 404);
         } catch (SQLException exception) {
             log("Initial admission payment operation failed", exception);
-            response.sendError(503, "Hệ thống đối soát tạm thời không khả dụng.");
+            View.displayError(response, 503, Message.PAYMENT_UNAVAILABLE);
         }
     }
 
-    private void process(HttpServletRequest request, Account account, int id) throws SQLException {
-        String action = field(request, "action");
+    private void process(HttpServletRequest request, HttpSession session, Account account, int id) throws SQLException {
+        String action = Validation.trimmed(request.getParameter("action"));
         if ("issue".equals(action)) {
-            BigDecimal room = amount(request, "room");
-            BigDecimal care = amount(request, "care");
-            if (room.add(care).signum() == 0) {
-                throw new IllegalArgumentException("Tổng khoản phải thu ban đầu phải lớn hơn 0.");
-            }
-            payments.issue(account, id, room, care);
+            payments.issue(account, id, amount(request, "room"), amount(request, "care"));
         } else if ("record".equals(action)) {
             BigDecimal amount = amount(request, "amount");
-            String method = field(request, "method");
-            String reference = field(request, "reference");
-            if (!Set.of("CASH", "BANK_TRANSFER").contains(method) || amount.signum() == 0
-                    || reference.isBlank() || reference.length() > 100 || !"yes".equals(field(request, "verified"))) {
-                throw new IllegalArgumentException("Nhập số tiền, phương thức, mã giao dịch hoặc số phiếu thu và xác nhận đã đối soát.");
+            String method = Validation.trimmed(request.getParameter("method"));
+            String reference = Validation.trimmed(request.getParameter("reference"));
+            if (!Constants.PAYMENT_METHODS.contains(method) || amount.signum() == 0
+                    || reference.isBlank() || reference.length() > 100
+                    || !"yes".equals(Validation.trimmed(request.getParameter("verified")))) {
+                throw new IllegalArgumentException(Message.PAYMENT_FORM_INVALID);
             }
             payments.record(account, id, amount, method, reference);
+        } else if ("syncSepay".equals(action)) {
+            try {
+                var config = SepayConfig.fromEnvironment();
+                var detail = payments.detail(id, config);
+                @SuppressWarnings("unchecked")
+                var invoice = (Map<String, Object>) detail.get("invoice");
+                String paymentCode = invoice != null ? Objects.toString(invoice.get("paymentCode"), "") : "";
+                var summary = payments.syncFromSepayApi(config, sepayClient, paymentCode.isBlank() ? null : paymentCode);
+                session.setAttribute(SYNC_NOTICE_KEY, "Đã kiểm tra " + summary.checked()
+                        + " giao dịch SePay: ghi nhận mới " + summary.recorded() + " khoản.");
+            } catch (IOException | InterruptedException exception) {
+                if (exception instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+                throw new IllegalStateException("Không thể đồng bộ giao dịch SePay: " + exception.getMessage());
+            }
         } else {
-            throw new IllegalArgumentException("Thao tác không hợp lệ.");
+            throw new IllegalArgumentException(Message.INVALID_ACTION);
         }
     }
 
+    /** A whole VND amount without separators. */
     private static BigDecimal amount(HttpServletRequest request, String field) {
-        String value = field(request, field);
-        if (!value.matches("[0-9]{1,12}")) {
-            throw new IllegalArgumentException("Nhập số tiền nguyên theo VND, không dùng dấu phân cách.");
+        String value = Validation.trimmed(request.getParameter(field));
+        if (!Constants.AMOUNT.matcher(value).matches()) {
+            throw new IllegalArgumentException(Message.AMOUNT_INVALID);
         }
         return new BigDecimal(value);
-    }
-
-    private static String field(HttpServletRequest request, String name) {
-        return Objects.toString(request.getParameter(name), "").strip();
     }
 }

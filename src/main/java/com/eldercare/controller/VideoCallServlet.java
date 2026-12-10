@@ -1,13 +1,16 @@
 package com.eldercare.controller;
 
 import com.eldercare.constants.CenterTime;
+import com.eldercare.constants.Constants;
 import com.eldercare.constants.SessionKeys;
 import com.eldercare.dto.VideoCallProposal;
 import com.eldercare.dto.VideoCallRequest;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
-import com.eldercare.repository.Accounts;
-import com.eldercare.repository.VideoCallStore;
+import com.eldercare.service.AccountService;
+import com.eldercare.service.VideoCallService;
+import com.eldercare.utils.Validation;
+import com.eldercare.view.View;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.annotation.WebServlet;
@@ -19,7 +22,6 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -27,6 +29,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
+/**
+ * Scheduled video call pages (SW05).
+ * <ul>
+ *   <li>/video-calls: role-scoped list, queue filters, reminders and family request form</li>
+ *   <li>/video-calls/{id}: 5-step workflow detail, availability check, consent and live call room</li>
+ * </ul>
+ */
 @WebServlet("/video-calls/*")
 public final class VideoCallServlet extends HttpServlet {
     private static final DateTimeFormatter INPUT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
@@ -43,8 +52,8 @@ public final class VideoCallServlet extends HttpServlet {
             Map.entry("missed", "Đã cập nhật trạng thái cuộc gọi thành Bỏ lỡ (MISSED)."),
             Map.entry("cancelled", "Đã hủy lịch gọi video và thông báo đến các bên liên quan."));
 
-    private final Accounts accounts = new Accounts();
-    private final VideoCallStore store = new VideoCallStore();
+    private final AccountService accounts = new AccountService();
+    private final VideoCallService service = new VideoCallService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
@@ -62,14 +71,14 @@ public final class VideoCallServlet extends HttpServlet {
         response.setHeader("Cache-Control", "no-store");
         var session = request.getSession(false);
         if (session == null || !(session.getAttribute(SessionKeys.USER_ID) instanceof Integer userId)) {
-            response.sendRedirect(request.getContextPath() + "/login");
+            View.redirect(request, response, "/login");
             return;
         }
         try {
             var signedIn = accounts.findActive(userId);
             if (signedIn.isEmpty()) {
                 session.invalidate();
-                response.sendRedirect(request.getContextPath() + "/login");
+                View.redirect(request, response, "/login");
                 return;
             }
             Account account = signedIn.get();
@@ -77,13 +86,13 @@ public final class VideoCallServlet extends HttpServlet {
 
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post && (csrf == null || !csrf.equals(request.getParameter("csrf")))) {
-                response.sendError(403);
+                View.displayError(response, 403);
                 return;
             }
             request.setAttribute("account", account);
             request.setAttribute("role", account.role().name());
             request.setAttribute("csrf", csrf);
-            request.setAttribute("statuses", VideoCallStore.STATUS_LABELS);
+            request.setAttribute("statuses", Constants.VIDEO_CALL_STATUS_LABELS);
             request.setAttribute("nowInput", INPUT_TIME.format(LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0)));
             String noticeKey = request.getParameter("notice");
             if (noticeKey != null && NOTICES.containsKey(noticeKey)) {
@@ -95,8 +104,8 @@ public final class VideoCallServlet extends HttpServlet {
                 if (post) {
                     permit(account.role() == Role.FAMILY);
                     try {
-                        int id = store.createRequest(account, readCreateRequest(request));
-                        response.sendRedirect(request.getContextPath() + "/video-calls/" + id + "?notice=requested");
+                        int id = service.createRequest(account, readCreateRequest(request));
+                        View.redirect(request, response, "/video-calls/" + id + "?notice=requested");
                         return;
                     } catch (IllegalArgumentException | IllegalStateException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
@@ -104,39 +113,39 @@ public final class VideoCallServlet extends HttpServlet {
                     }
                 }
                 showList(request, account);
-                request.getRequestDispatcher("/WEB-INF/view/video-calls.jsp").forward(request, response);
+                View.display(request, response, "video-calls");
             } else if (path.matches("/[1-9][0-9]{0,9}")) {
-                int id = number(path.substring(1));
+                int id = Validation.positiveId(path.substring(1), "Mã định danh không hợp lệ.");
                 if (post) {
                     try {
                         String notice = processAction(request, account, id);
-                        response.sendRedirect(request.getContextPath() + "/video-calls/" + id + "?notice=" + notice);
+                        View.redirect(request, response, "/video-calls/" + id + "?notice=" + notice);
                         return;
                     } catch (IllegalArgumentException | IllegalStateException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
                         request.setAttribute("error", exception.getMessage());
                     }
                 }
-                store.detail(account, id).forEach(request::setAttribute);
-                request.getRequestDispatcher("/WEB-INF/view/video-call-detail.jsp").forward(request, response);
+                service.detail(account, id).forEach(request::setAttribute);
+                View.display(request, response, "video-call-detail");
             } else {
-                response.sendError(404);
+                View.displayError(response, 404);
             }
         } catch (SecurityException exception) {
-            response.sendError(403, "Bạn không có quyền truy cập chức năng lịch gọi video.");
+            View.displayError(response, 403, "Bạn không có quyền truy cập chức năng lịch gọi video.");
         } catch (NoSuchElementException exception) {
-            response.sendError(404, "Không tìm thấy lịch gọi video.");
+            View.displayError(response, 404, "Không tìm thấy lịch gọi video.");
         } catch (IllegalArgumentException exception) {
-            response.sendError(400, exception.getMessage());
+            View.displayError(response, 400, exception.getMessage());
         } catch (SQLException exception) {
             log("Video call operation failed", exception);
-            response.sendError(503, "Hệ thống lịch gọi video tạm thời không khả dụng.");
+            View.displayError(response, 503, "Hệ thống lịch gọi video tạm thời không khả dụng.");
         }
     }
 
     @SuppressWarnings("unchecked")
     private void showList(HttpServletRequest request, Account account) throws SQLException {
-        var data = store.overview(account);
+        var data = service.overview(account);
         var allCalls = (List<Map<String, Object>>) data.get("calls");
         data.forEach(request::setAttribute);
 
@@ -173,7 +182,7 @@ public final class VideoCallServlet extends HttpServlet {
     }
 
     private VideoCallRequest readCreateRequest(HttpServletRequest request) {
-        int elderlyId = number(request.getParameter("elderlyId"));
+        int elderlyId = Validation.positiveId(Validation.trimmed(request.getParameter("elderlyId")), "Mã định danh không hợp lệ.");
         int duration = parseDuration(request.getParameter("duration"), 30);
         String purpose = field(request, "purpose", 255, true);
         String preferredNote = field(request, "preferredNote", 500, false);
@@ -184,65 +193,58 @@ public final class VideoCallServlet extends HttpServlet {
         String action = field(request, "action", 30, true);
         return switch (action) {
             case "propose" -> {
-                LocalDateTime at = parseDateTime(field(request, "scheduledAt", 20, true));
+                LocalDateTime at = Validation.dateTime(field(request, "scheduledAt", 20, true),
+                        "Ngày giờ đề xuất không hợp lệ.");
                 int duration = parseDuration(request.getParameter("duration"), 30);
                 String note = field(request, "note", 1000, false);
-                store.propose(account, id, new VideoCallProposal(at, duration, note));
+                service.propose(account, id, new VideoCallProposal(at, duration, note));
                 yield "proposed";
             }
             case "confirm" -> {
-                store.confirmSchedule(account, id);
+                service.confirmSchedule(account, id);
                 yield "confirmed";
             }
             case "decline_schedule" -> {
                 String reason = field(request, "reason", 1000, true);
-                store.declineSchedule(account, id, reason);
+                service.declineSchedule(account, id, reason);
                 yield "declined_schedule";
             }
             case "remind" -> {
-                store.sendManualReminder(account, id);
+                service.sendManualReminder(account, id);
                 yield "reminded";
             }
             case "prepare" -> {
                 String note = field(request, "note", 500, false);
-                store.prepareDevice(account, id, note);
+                service.prepareDevice(account, id, note);
                 yield "prepared";
             }
             case "agree" -> {
-                store.respondConsent(account, id, true, null);
+                service.respondConsent(account, id, true, null);
                 yield "started";
             }
             case "refuse" -> {
                 String reason = field(request, "reason", 500, false);
-                store.respondConsent(account, id, false, reason);
+                service.respondConsent(account, id, false, reason);
                 yield "refused";
             }
             case "complete" -> {
                 String note = field(request, "note", 1000, false);
-                store.completeCall(account, id, note);
+                service.completeCall(account, id, note);
                 yield "completed";
             }
             case "miss" -> {
                 String reason = field(request, "reason", 500, false);
-                store.markMissed(account, id, reason);
+                service.markMissed(account, id, reason);
                 yield "missed";
             }
             case "cancel" -> {
                 boolean requiredReason = account.isVideoCallStaff();
                 String reason = field(request, "reason", 500, requiredReason);
-                store.cancelCall(account, id, reason);
+                service.cancelCall(account, id, reason);
                 yield "cancelled";
             }
             default -> throw new IllegalArgumentException("Thao tác không hợp lệ.");
         };
-    }
-
-    private static LocalDateTime parseDateTime(String raw) {
-        try {
-            return LocalDateTime.parse(raw);
-        } catch (DateTimeParseException exception) {
-            throw new IllegalArgumentException("Ngày giờ đề xuất không hợp lệ.");
-        }
     }
 
     private static int parseDuration(String raw, int fallback) {
@@ -261,23 +263,8 @@ public final class VideoCallServlet extends HttpServlet {
     }
 
     private static String field(HttpServletRequest request, String key, int max, boolean required) {
-        String value = Objects.toString(request.getParameter(key), "").strip();
-        if (value.length() > max || required && value.isBlank()) {
-            throw new IllegalArgumentException("Kiểm tra lại các trường bắt buộc và độ dài nội dung.");
-        }
-        return value.isEmpty() ? null : value;
-    }
-
-    private static int number(String value) {
-        try {
-            int id = Integer.parseInt(Objects.toString(value, "").trim());
-            if (id > 0) {
-                return id;
-            }
-        } catch (NumberFormatException ignored) {
-            // Invalid identifiers receive a consistent error.
-        }
-        throw new IllegalArgumentException("Mã định danh không hợp lệ.");
+        return Validation.text(request.getParameter(key), max, required,
+                "Kiểm tra lại các trường bắt buộc và độ dài nội dung.");
     }
 
     private static void permit(boolean allowed) {
@@ -286,4 +273,3 @@ public final class VideoCallServlet extends HttpServlet {
         }
     }
 }
-
