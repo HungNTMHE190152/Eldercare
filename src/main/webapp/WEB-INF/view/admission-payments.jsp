@@ -12,6 +12,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
+    <%@ include file="app-sidebar.jspf" %>
     <header class="site-header">
         <div class="shell header-inner">
             <%@ include file="brand.jspf" %>
@@ -38,11 +39,11 @@
                         <c:otherwise>
                             <div class="workflow-table-wrap">
                                 <table class="workflow-table">
-                                    <thead><tr><th scope="col">Hồ sơ</th><th scope="col">Người thân</th><th scope="col">Ngày tiếp nhận</th><th scope="col">Hợp đồng</th><th scope="col">Thanh toán</th></tr></thead>
+                                    <thead><tr><th scope="col">Hồ sơ</th><th scope="col">Người thân</th><th scope="col">Ngày tiếp nhận</th><th scope="col">Hợp đồng</th><th scope="col">Thanh toán</th><th scope="col">Thao tác</th></tr></thead>
                                     <tbody>
                                         <c:forEach items="${requests}" var="item">
                                             <tr>
-                                                <th scope="row"><a href="${pageContext.request.contextPath}/admissions/payments/${item.id}">#${item.id} · <c:out value="${item.elderly}"/></a></th>
+                                                <th scope="row">#${item.id} · <c:out value="${item.elderly}"/></th>
                                                 <td><c:out value="${item.family}"/></td>
                                                 <td>${item.starts}</td>
                                                 <td><c:out value="${item.contractCode}"/></td>
@@ -54,11 +55,13 @@
                                                         <c:otherwise>Còn thiếu <fmt:formatNumber value="${item.total - item.verified}"/> ₫</c:otherwise>
                                                     </c:choose>
                                                 </td>
+                                                <td><a class="button button-outline button-compact" href="${pageContext.request.contextPath}/admissions/payments/${item.id}">Xem hồ sơ <span aria-hidden="true">→</span></a></td>
                                             </tr>
                                         </c:forEach>
                                     </tbody>
                                 </table>
                             </div>
+                            <%@ include file="pagination.jspf" %>
                         </c:otherwise>
                     </c:choose>
                 </div>

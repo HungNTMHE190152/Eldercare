@@ -9,6 +9,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
+    <%@ include file="app-sidebar.jspf" %>
     <header class="site-header">
         <div class="shell header-inner">
         <%@ include file="brand.jspf" %>
@@ -42,8 +43,8 @@
                 <c:if test="${account.cashier}">
                     <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/admissions/payments">Đối soát tiền trước check-in <span aria-hidden="true">↗</span></a></div>
                 </c:if>
-                <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}">
-                    <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc chăm sóc được giao' : 'Kế hoạch chăm sóc'} <span aria-hidden="true">↗</span></a></div>
+                <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'ELDERLY' or account.role == 'DOCTOR' or account.careWorker}">
+                    <div class="actions"><a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc và nhật ký chăm sóc' : account.role == 'MANAGER' ? 'Điều phối chăm sóc và duyệt nhật ký' : 'Nhật ký chăm sóc cư dân'} <span aria-hidden="true">↗</span></a></div>
                 </c:if>
             </div>
             <span class="portal-decoration" aria-hidden="true">✣</span>

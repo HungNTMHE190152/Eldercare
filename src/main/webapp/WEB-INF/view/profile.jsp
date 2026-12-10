@@ -9,6 +9,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
+<%@ include file="app-sidebar.jspf" %>
 <header class="site-header">
     <div class="shell header-inner">
         <%@ include file="brand.jspf" %>

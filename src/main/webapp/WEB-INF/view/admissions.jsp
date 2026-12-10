@@ -39,19 +39,21 @@
             <c:otherwise>
                 <div class="workflow-table-wrap">
                     <table class="workflow-table">
-                        <thead><tr><th scope="col">Hồ sơ</th><th scope="col">Dự kiến lưu trú</th><th scope="col">Loại phòng</th><th scope="col">Trạng thái</th></tr></thead>
+                        <thead><tr><th scope="col">Hồ sơ</th><th scope="col">Dự kiến lưu trú</th><th scope="col">Loại phòng</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
                         <tbody>
                             <c:forEach items="${requests}" var="entry">
                                 <tr>
-                                    <th scope="row"><a href="${pageContext.request.contextPath}/admissions/${entry.id}"><c:out value="${entry.elderly}"/> · #${entry.id}</a><br><small><c:out value="${entry.family}"/></small></th>
+                                    <th scope="row"><c:out value="${entry.elderly}"/> · #${entry.id}<br><small><c:out value="${entry.family}"/></small></th>
                                     <td>${entry.starts} → ${entry.ends}</td>
                                     <td><c:out value="${entry.roomType}"/></td>
                                     <td><span class="workflow-status"><c:out value="${statuses[entry.status]}" default="${entry.status}"/></span></td>
+                                    <td><a class="button button-outline button-compact" href="${pageContext.request.contextPath}/admissions/${entry.id}">Xem hồ sơ <span aria-hidden="true">→</span></a></td>
                                 </tr>
                             </c:forEach>
                         </tbody>
                     </table>
                 </div>
+                    <%@ include file="pagination.jspf" %>
             </c:otherwise>
         </c:choose>
         <c:if test="${not empty notifications}">

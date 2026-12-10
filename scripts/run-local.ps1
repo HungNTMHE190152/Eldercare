@@ -2,7 +2,8 @@ param(
     [string]$TomcatHome = 'C:\Program Files\Apache Software Foundation\Tomcat 10.1',
     [ValidateRange(1, 65535)][int]$Port = 8080,
     [switch]$SkipBuild,
-    [switch]$Restart
+    [switch]$Restart,
+    [string]$MavenHome
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,6 +25,24 @@ if (Test-Path -LiteralPath $dotEnv) {
             [Environment]::SetEnvironmentVariable($name, $value, 'Process')
         }
     }
+}
+
+if (-not $env:ELDERCARE_DB_HOST) {
+    $env:ELDERCARE_DB_HOST = '127.0.0.1'
+}
+if (-not $env:ELDERCARE_DB_NAME) {
+    $env:ELDERCARE_DB_NAME = 'ElderCareDB_V3_Simple'
+}
+if (-not $env:ELDERCARE_DB_PORT -and -not $env:ELDERCARE_DB_INSTANCE) {
+    $env:ELDERCARE_DB_PORT = '1433'
+}
+if (-not (Test-Path Env:ELDERCARE_DB_TRUST_CERT)) {
+    $env:ELDERCARE_DB_TRUST_CERT = 'true'
+}
+$dbUserConfigured = -not [string]::IsNullOrWhiteSpace($env:ELDERCARE_DB_USER)
+$dbPasswordConfigured = -not [string]::IsNullOrEmpty($env:ELDERCARE_DB_PASSWORD)
+if ($dbUserConfigured -ne $dbPasswordConfigured) {
+    throw 'Set both ELDERCARE_DB_USER and ELDERCARE_DB_PASSWORD, or leave both unset to use Windows Authentication.'
 }
 
 if (-not $PSBoundParameters.ContainsKey('TomcatHome')) {
@@ -60,13 +79,31 @@ try {
     if (-not $SkipBuild) {
         $maven = (Get-Command mvn.cmd -ErrorAction SilentlyContinue).Source
         if (-not $maven) {
-            $maven = @(
-                'C:\Program Files\NetBeans-25\netbeans\java\maven\bin\mvn.cmd',
-                'C:\Program Files\NetBeans-17\netbeans\java\maven\bin\mvn.cmd'
-            ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+            $mavenInstallDirs = @()
+            if ($MavenHome) { $mavenInstallDirs += $MavenHome }
+            if ($env:MAVEN_HOME) { $mavenInstallDirs += $env:MAVEN_HOME }
+
+            $userMavenRoot = Join-Path $env:USERPROFILE '.m2\tools'
+            if (Test-Path -LiteralPath $userMavenRoot) {
+                $mavenInstallDirs += Get-ChildItem -LiteralPath $userMavenRoot -Directory -Filter 'apache-maven-*' -ErrorAction SilentlyContinue |
+                    Sort-Object Name -Descending |
+                    Select-Object -ExpandProperty FullName
+            }
+
+            $mavenInstallDirs += @(
+                'C:\Program Files\NetBeans-25\netbeans\java\maven',
+                'C:\Program Files\NetBeans-17\netbeans\java\maven'
+            )
+            foreach ($mavenInstallDir in $mavenInstallDirs) {
+                $candidateMaven = Join-Path $mavenInstallDir 'bin\mvn.cmd'
+                if (Test-Path -LiteralPath $candidateMaven) {
+                    $maven = $candidateMaven
+                    break
+                }
+            }
         }
         if (-not $maven -or -not (Test-Path -LiteralPath $maven)) {
-            throw 'Add Maven to PATH before running this script.'
+            throw 'Maven was not found. Add mvn.cmd to PATH, set MAVEN_HOME, or pass -MavenHome <Maven folder>.'
         }
         & $maven package
         if ($LASTEXITCODE -ne 0) { throw 'Maven package failed.' }
@@ -129,15 +166,6 @@ try {
             Move-Item -LiteralPath "$dllPath.download" -Destination $dllPath -Force
         }
         $env:PATH = "$authDir;$env:PATH"
-    }
-    if (-not $env:ELDERCARE_DB_HOST -and -not (Get-Service 'MSSQL$MSSQLSERVER01' -ErrorAction SilentlyContinue) -and (Get-Service 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue)) {
-        $env:ELDERCARE_DB_HOST = 'localhost'
-        if (-not $env:ELDERCARE_DB_INSTANCE) {
-            $env:ELDERCARE_DB_INSTANCE = 'SQLEXPRESS'
-        }
-    }
-    if (-not (Test-Path Env:ELDERCARE_DB_TRUST_CERT)) {
-        $env:ELDERCARE_DB_TRUST_CERT = 'true'
     }
     if (-not $env:ELDERCARE_ADMISSION_FILES) {
         $env:ELDERCARE_ADMISSION_FILES = Join-Path $project 'data\admission'

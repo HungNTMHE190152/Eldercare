@@ -48,6 +48,7 @@
                             </tr></c:forEach></tbody>
                         </table>
                     </div>
+                    <%@ include file="pagination.jspf" %>
                 </c:otherwise>
             </c:choose>
         </section>

@@ -8,6 +8,7 @@ import com.eldercare.service.AccountService;
 import com.eldercare.service.AdmissionPaymentService;
 import com.eldercare.utils.SepayClient;
 import com.eldercare.utils.SepayConfig;
+import com.eldercare.utils.PageWindow;
 import com.eldercare.utils.Validation;
 import com.eldercare.view.View;
 
@@ -66,10 +67,15 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 return;
             }
             Object csrf = session.getAttribute(SessionKeys.CSRF);
+            request.setAttribute("account", account.get());
+            request.setAttribute("role", account.get().role().name());
             request.setAttribute("csrf", csrf);
             String path = Objects.toString(request.getPathInfo(), "/");
             if (!post && "/".equals(path)) {
-                request.setAttribute("requests", payments.queue());
+                var page = PageWindow.of(payments.queue(), request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
+                request.setAttribute("requests", page.getItems());
+                request.setAttribute("pagination", page);
+                request.setAttribute("paginationPath", "/admissions/payments");
             } else {
                 if (!path.matches("/[1-9][0-9]{0,8}")) {
                     View.displayError(response, 404);

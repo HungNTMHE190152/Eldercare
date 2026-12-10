@@ -1,0 +1,57 @@
+<%@ page pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<c:set var="navRole" value="${not empty role ? role : account.role}"/>
+<c:set var="requestPath" value="${pageContext.request.requestURI}"/>
+<aside class="app-sidebar" aria-label="Điều hướng chính">
+    <div class="app-sidebar-heading">
+        <span class="eyebrow">ElderCare</span>
+        <c:if test="${not empty account.fullName}"><strong><c:out value="${account.fullName}"/></strong></c:if>
+    </div>
+    <nav class="app-sidebar-nav" aria-label="Các trang">
+        <a href="${pageContext.request.contextPath}/portal" <c:if test="${fn:contains(requestPath, '/portal')}">aria-current="page"</c:if>>Tổng quan</a>
+        <c:if test="${navRole == 'MANAGER'}">
+            <span class="app-sidebar-label">Chăm sóc</span>
+            <a href="${pageContext.request.contextPath}/care?view=overview" <c:if test="${fn:contains(requestPath, '/care') and careView == 'overview'}">aria-current="page"</c:if>>Tổng quan chăm sóc</a>
+            <a href="${pageContext.request.contextPath}/care?view=residents" <c:if test="${fn:contains(requestPath, '/care') and careView == 'residents'}">aria-current="page"</c:if>>Cư dân</a>
+            <a href="${pageContext.request.contextPath}/care?view=plans" <c:if test="${fn:contains(requestPath, '/care') and careView == 'plans'}">aria-current="page"</c:if>>Kế hoạch chăm sóc</a>
+            <a href="${pageContext.request.contextPath}/care?view=tasks" <c:if test="${fn:contains(requestPath, '/care') and careView == 'tasks'}">aria-current="page"</c:if>>Theo dõi công việc</a>
+            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký cư dân</a>
+        </c:if>
+        <c:if test="${navRole == 'DOCTOR'}">
+            <span class="app-sidebar-label">Chăm sóc</span>
+            <a href="${pageContext.request.contextPath}/care?view=exams" <c:if test="${fn:contains(requestPath, '/care')}">aria-current="page"</c:if>>Lịch khám</a>
+        </c:if>
+        <c:if test="${navRole == 'STAFF' and account.careWorker}">
+            <span class="app-sidebar-label">Công việc</span>
+            <a href="${pageContext.request.contextPath}/care?view=tasks" <c:if test="${fn:contains(requestPath, '/care') and careView == 'tasks'}">aria-current="page"</c:if>>Việc được giao</a>
+            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký hằng ngày</a>
+        </c:if>
+        <c:if test="${navRole == 'FAMILY'}">
+            <span class="app-sidebar-label">Gia đình</span>
+            <a href="${pageContext.request.contextPath}/care?view=plans" <c:if test="${fn:contains(requestPath, '/care') and careView == 'plans'}">aria-current="page"</c:if>>Kế hoạch chăm sóc</a>
+            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký cư dân</a>
+            <a href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
+            <a href="${pageContext.request.contextPath}/admissions/new">Đăng ký lưu trú</a>
+        </c:if>
+        <c:if test="${navRole == 'ELDERLY'}">
+            <span class="app-sidebar-label">Cá nhân</span>
+            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care')}">aria-current="page"</c:if>>Nhật ký của tôi</a>
+        </c:if>
+        <c:if test="${navRole == 'MANAGER' or (navRole == 'STAFF' and account.admissionsOperator)}">
+            <span class="app-sidebar-label">Tiếp nhận</span>
+            <a href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
+            <c:if test="${navRole == 'MANAGER'}"><a href="${pageContext.request.contextPath}/admissions/inventory">Phòng và giường</a></c:if>
+        </c:if>
+        <c:if test="${account.cashier}">
+            <span class="app-sidebar-label">Thu ngân</span>
+            <a href="${pageContext.request.contextPath}/admissions/payments" <c:if test="${fn:contains(requestPath, '/payments')}">aria-current="page"</c:if>>Đối soát thanh toán</a>
+        </c:if>
+        <c:if test="${navRole == 'ADMINISTRATOR'}">
+            <span class="app-sidebar-label">Quản trị</span>
+            <a href="${pageContext.request.contextPath}/admin/users" <c:if test="${fn:contains(requestPath, '/admin/users')}">aria-current="page"</c:if>>Quản lý tài khoản</a>
+        </c:if>
+        <span class="app-sidebar-label">Tài khoản</span>
+        <a href="${pageContext.request.contextPath}/profile" <c:if test="${fn:contains(requestPath, '/profile')}">aria-current="page"</c:if>>Hồ sơ của tôi</a>
+    </nav>
+</aside>

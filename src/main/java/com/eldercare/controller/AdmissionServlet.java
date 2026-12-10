@@ -12,6 +12,7 @@ import com.eldercare.service.AccountService;
 import com.eldercare.service.AdmissionPaymentService;
 import com.eldercare.service.AdmissionService;
 import com.eldercare.utils.AdmissionDocuments;
+import com.eldercare.utils.PageWindow;
 import com.eldercare.utils.SepayClient;
 import com.eldercare.utils.SepayConfig;
 import com.eldercare.utils.Validation;
@@ -96,7 +97,7 @@ public final class AdmissionServlet extends HttpServlet {
             if ("/".equals(path) && !post) {
                 var requests = admissions.list(account);
                 if (account.role() == Role.FAMILY) {
-                    request.setAttribute("requests", requests);
+                    paginate(request, requests, "/admissions", null);
                     request.setAttribute("notifications", admissions.notifications(account.id()));
                 } else {
                     showQueue(request, account.role(), requests);
@@ -125,7 +126,10 @@ public final class AdmissionServlet extends HttpServlet {
                     }
                 }
                 request.setAttribute("roomTypes", admissions.catalog().get("roomTypes"));
-                request.setAttribute("beds", admissions.inventory());
+                var beds = PageWindow.of(admissions.inventory(), request.getParameter("page"), 15);
+                request.setAttribute("beds", beds.getItems());
+                request.setAttribute("pagination", beds);
+                request.setAttribute("paginationPath", "/admissions/inventory");
                 View.display(request, response, "admission-inventory");
             } else if ("/new".equals(path)) {
                 if (account.role() != Role.FAMILY) {
@@ -192,9 +196,20 @@ public final class AdmissionServlet extends HttpServlet {
                 known = true;
             }
         }
+        String selectedQueue = known ? selected : "work";
         request.setAttribute("queues", tabs);
-        request.setAttribute("selectedQueue", known ? selected : "work");
-        request.setAttribute("requests", visible);
+        request.setAttribute("selectedQueue", selectedQueue);
+        paginate(request, visible, "/admissions", selectedQueue);
+    }
+
+    private static void paginate(HttpServletRequest request, List<Map<String, Object>> rows, String path, String queue) {
+        var page = PageWindow.of(rows, request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
+        request.setAttribute("requests", page.getItems());
+        request.setAttribute("pagination", page);
+        request.setAttribute("paginationPath", path);
+        if (queue != null) {
+            request.setAttribute("paginationQueue", queue);
+        }
     }
 
     private record Queue(String id, String label, Set<String> statuses) {

@@ -5,6 +5,7 @@ import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
 import com.eldercare.model.Role;
 import com.eldercare.service.AccountService;
+import com.eldercare.utils.PageWindow;
 import com.eldercare.utils.Validation;
 import com.eldercare.view.View;
 
@@ -76,7 +77,14 @@ public final class AdminUsersServlet extends HttpServlet {
                 session.removeAttribute("adminUsersNotice");
             }
             String search = Validation.trimmed(request.getParameter("q"));
-            request.setAttribute("accounts", accounts.managedUsers(search.substring(0, Math.min(search.length(), Constants.MAX_EMAIL))));
+            request.setAttribute("account", account.get());
+            request.setAttribute("role", account.get().role().name());
+            var userRows = accounts.managedUsers(search.substring(0, Math.min(search.length(), Constants.MAX_EMAIL)));
+            var usersPage = PageWindow.of(userRows, request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
+            request.setAttribute("accounts", usersPage.getItems());
+            request.setAttribute("pagination", usersPage);
+            request.setAttribute("paginationPath", "/admin/users");
+            request.setAttribute("paginationSearch", search);
             request.setAttribute("csrf", token);
             request.setAttribute("positions", Constants.POSITIONS);
             request.setAttribute("positionLabels", Constants.POSITION_LABELS);
