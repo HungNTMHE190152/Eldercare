@@ -42,6 +42,21 @@ public final class AccountRepository {
         }
     }
 
+    public Optional<AccountCredential> findCredentialById(Connection connection, int id) throws SQLException {
+        String query = "SELECT u.UserID, u.FullName, r.RoleName, u.Position, u.PasswordHash "
+                + ACTIVE_USERS + " AND u.UserID = ?";
+        try (var statement = connection.prepareStatement(query)) {
+            statement.setInt(1, id);
+            try (var rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                String hash = rows.getNString("PasswordHash");
+                return read(rows).map(account -> new AccountCredential(account, hash));
+            }
+        }
+    }
+
     public Optional<Account> findActiveById(Connection connection, int id) throws SQLException {
         try (var statement = connection.prepareStatement("SELECT u.UserID, u.FullName, r.RoleName, u.Position "
                 + ACTIVE_USERS + " AND u.UserID = ?")) {
@@ -146,8 +161,15 @@ public final class AccountRepository {
 
     public Map<String, Object> profile(Connection connection, int id) throws SQLException {
         return Jdbc.one(connection, """
-                SELECT FullName AS name, Email AS email, Phone AS phone, Position AS position,
-                       Specialization AS specialization FROM dbo.Users WHERE UserID=? AND Status='ACTIVE'
+                SELECT u.FullName AS name,u.Email AS email,u.Phone AS phone,u.Position AS position,u.Specialization AS specialization,
+                       u.CreatedAt AS created,r.ElderlyID AS residentId,r.DateOfBirth AS birth,r.Gender AS gender,
+                       r.Address AS address
+                FROM dbo.Users u
+                LEFT JOIN dbo.Roles roles ON u.RoleID=roles.RoleID
+                OUTER APPLY (SELECT TOP (1) e.ElderlyID,e.DateOfBirth,e.Gender,e.Address FROM dbo.ElderlyProfiles e
+                             WHERE e.UserID=u.UserID AND roles.RoleName='Elderly'
+                             ORDER BY CASE WHEN e.Status='ACTIVE' THEN 0 ELSE 1 END,e.ElderlyID DESC) r
+                WHERE u.UserID=? AND u.Status='ACTIVE'
                 """, id);
     }
 
@@ -160,11 +182,13 @@ public final class AccountRepository {
 
     /** Updates the profile only if email and password hash are still the ones read before. */
     public int updateProfile(Connection connection, int id, String name, String email, String phone,
-                             Object previousEmail, Object previousHash) throws SQLException {
+                             String specialty, Object previousEmail, Object previousHash) throws SQLException {
         return Jdbc.update(connection, """
-                UPDATE dbo.Users SET FullName=?, Email=?, Phone=?
-                WHERE UserID=? AND Status='ACTIVE' AND Email=? AND PasswordHash=?
-                """, name, email, phone.isEmpty() ? null : phone, id, previousEmail, previousHash);
+                UPDATE u SET FullName=?, Email=?, Phone=?,
+                    Specialization=CASE WHEN r.RoleName='Doctor' AND ? IS NOT NULL THEN NULLIF(?, N'') ELSE u.Specialization END
+                FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
+                WHERE u.UserID=? AND u.Status='ACTIVE' AND u.Email=? AND u.PasswordHash=?
+                """, name, email, phone.isEmpty() ? null : phone, specialty, specialty, id, previousEmail, previousHash);
     }
 
     /** Replaces the password hash only if it is still the one read before. */

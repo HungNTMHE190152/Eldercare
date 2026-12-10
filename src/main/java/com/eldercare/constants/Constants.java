@@ -60,6 +60,7 @@ public final class Constants {
     public static final Map<String, String> CARE_PLAN_STATUS_LABELS = Map.of(
             "DRAFT", "Bản nháp", "WAITING_FEEDBACK", "Chờ gia đình phản hồi",
             "REVISION_REQUIRED", "Gia đình đã góp ý", "FAMILY_ACCEPTED", "Gia đình không có thêm góp ý",
-            "CONFIRMED", "Đã xác nhận · chờ phân công", "ACTIVE", "Đang thực hiện", "SUPERSEDED", "Phiên bản trước");
+            "CONFIRMED", "Đã xác nhận · chờ phân công", "ACTIVE", "Đang thực hiện", "SUPERSEDED", "Phiên bản trước",
+            "COMPLETED", "Đã hoàn tất", "CANCELLED", "Đã hủy");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
 }

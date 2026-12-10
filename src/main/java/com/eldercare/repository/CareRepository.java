@@ -23,8 +23,11 @@ public final class CareRepository {
     private static final String PLAN = """
             SELECT p.CarePlanID AS id, p.ElderlyID AS resident, p.PlanName AS title, p.Description AS description,
                    p.StartDate AS starts, p.EndDate AS ends, p.Status AS status, p.FamilyFeedback AS feedback,
-                   p.PreviousPlanID AS previousId, p.ConfirmedAt AS confirmedAt, e.FullName AS elderly
+                   p.PreviousPlanID AS previousId,p.ConfirmedAt AS confirmedAt,p.FeedbackAt AS feedbackAt,
+                   author.FullName AS author,reviewer.FullName AS confirmer,e.FullName AS elderly
             FROM dbo.CarePlans p JOIN dbo.ElderlyProfiles e ON e.ElderlyID = p.ElderlyID
+            JOIN dbo.Users author ON author.UserID=p.CreatedBy
+            LEFT JOIN dbo.Users reviewer ON reviewer.UserID=p.ConfirmedBy
             """;
     /** Restricts plans to residents the family member is verified for. Takes the family user ID. */
     private static final String VERIFIED_FAMILY = """
@@ -32,13 +35,16 @@ public final class CareRepository {
                     AND f.FamilyUserID = ? AND f.VerificationStatus = 'VERIFIED')
             """;
     private static final String TASKS = """
-            SELECT t.TaskName AS title, t.TaskType AS type, t.Description AS description, t.ScheduledTime AS scheduled,
+            SELECT t.TaskID AS id,t.TaskName AS title,t.TaskType AS type,t.Description AS description,t.ScheduledTime AS scheduled,
                    t.Status AS status, e.FullName AS elderly, u.FullName AS staff, s.ShiftName AS shift,
-                   CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber) AS location
+                   p.PlanName AS planTitle,s.WorkDate AS shiftDate,CONVERT(varchar(5),s.StartTime,108) AS shiftStart,
+                   CONVERT(varchar(5),s.EndTime,108) AS shiftEnd,leader.FullName AS assignedBy,
+                   CASE WHEN l.FloorID IS NOT NULL THEN CONCAT(l.BuildingName,N' · Tầng ',l.FloorNumber) END AS location
             FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID = t.CarePlanID
             JOIN dbo.ElderlyProfiles e ON e.ElderlyID = p.ElderlyID
             JOIN dbo.ShiftAssignments s ON s.AssignmentID = t.AssignmentID
             JOIN dbo.Users u ON u.UserID = t.AssignedEmployeeID
+            JOIN dbo.Users leader ON leader.UserID = s.AssignedBy
             LEFT JOIN dbo.FacilityLocations l ON l.FloorID = s.FloorID
             """;
 
@@ -133,6 +139,11 @@ public final class CareRepository {
                 """, id);
     }
 
+    public boolean isActiveResident(Connection connection, int resident) throws SQLException {
+        return !one(connection, "SELECT ElderlyID FROM dbo.ElderlyProfiles WHERE ElderlyID=? AND Status='ACTIVE'",
+                resident).isEmpty();
+    }
+
     public int insertPlan(Connection connection, int manager, int resident, Integer previous, CarePlanDraft draft,
                           String status) throws SQLException {
         return insert(connection, """
@@ -165,7 +176,8 @@ public final class CareRepository {
     /** Resident, needs and location, preferring the active stay. Empty map when there is no stay. */
     public Map<String, Object> residentSummary(Connection connection, int id) throws SQLException {
         return one(connection, """
-                SELECT TOP (1) e.ElderlyID AS id,e.FullName AS name,e.MedicalHistory AS history,e.Allergies AS allergies,
+                SELECT TOP (1) e.ElderlyID AS id,e.FullName AS name,e.DateOfBirth AS birth,e.Gender AS gender,
+                       e.MedicalHistory AS history,e.Allergies AS allergies,rm.RoomNumber AS room,b.BedNumber AS bed,
                        a.CareRequirements AS needs, r.RequestID AS admission, r.StartDate AS residentSince,
                        r.PlannedEndDate AS stayEnds, l.BuildingName AS building,l.FloorNumber AS floor
                 FROM dbo.ElderlyProfiles e JOIN dbo.ResidencyRecords r ON r.ElderlyID=e.ElderlyID
@@ -187,7 +199,8 @@ public final class CareRepository {
     public Map<String, Object> latestRecommendation(Connection connection, int resident) throws SQLException {
         return one(connection, """
                 SELECT TOP (1) m.CareRecommendation AS recommendation, m.ExaminationDate AS examined,
-                       m.Diagnosis AS findings, u.FullName AS doctor FROM dbo.MedicalRecords m
+                       m.Diagnosis AS findings,m.Symptoms AS symptoms,m.TreatmentPlan AS treatment,
+                       u.FullName AS doctor FROM dbo.MedicalRecords m
                 LEFT JOIN dbo.Users u ON u.UserID=m.DoctorID
                 WHERE m.ElderlyID=? AND m.Status='COMPLETED' AND m.CareRecommendation IS NOT NULL
                 ORDER BY m.ExaminationDate DESC,m.MedicalRecordID DESC

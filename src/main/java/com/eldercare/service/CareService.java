@@ -229,6 +229,9 @@ public final class CareService {
             var plan = required(care.lockPlan(connection, id));
             String state = (String) plan.get("status");
             int resident = (Integer) plan.get("resident");
+            if (!care.isActiveResident(connection, resident)) {
+                throw new IllegalStateException("Cư dân đã kết thúc lưu trú.");
+            }
             if (actor.role() == Role.FAMILY) {
                 required(care.findFamilyPlan(connection, id, actor.id()));
                 requireState(state, "WAITING_FEEDBACK");
