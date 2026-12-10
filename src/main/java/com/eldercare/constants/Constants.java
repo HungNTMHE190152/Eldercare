@@ -62,5 +62,22 @@ public final class Constants {
             "REVISION_REQUIRED", "Gia đình đã góp ý", "FAMILY_ACCEPTED", "Gia đình không có thêm góp ý",
             "CONFIRMED", "Đã xác nhận · chờ phân công", "ACTIVE", "Đang thực hiện", "SUPERSEDED", "Phiên bản trước",
             "COMPLETED", "Đã hoàn tất", "CANCELLED", "Đã hủy");
+    public static final Map<String, String> CARE_TASK_STATUS_LABELS = Map.of(
+            "PENDING", "Chưa thực hiện", "IN_PROGRESS", "Đang thực hiện", "COMPLETED", "Đã hoàn thành",
+            "NOT_COMPLETED", "Chưa hoàn thành", "CANCELLED", "Đã hủy");
+    public static final Map<String, String> CARE_TASK_TYPE_LABELS = Map.of(
+            "DAILY_CARE", "Chăm sóc hằng ngày", "NURSING", "Điều dưỡng");
+    public static final List<String> CARE_CATEGORIES = List.of(
+            "MEAL", "PERSONAL_CARE", "MOBILITY", "EXERCISE", "RECREATION", "REST",
+            "MEDICATION", "HEALTH", "MENTAL", "OTHER");
+    public static final Map<String, String> CARE_CATEGORY_LABELS = Map.ofEntries(
+            Map.entry("MEAL", "Ăn uống"), Map.entry("PERSONAL_CARE", "Vệ sinh cá nhân"),
+            Map.entry("MOBILITY", "Di chuyển"), Map.entry("EXERCISE", "Tập thể dục"),
+            Map.entry("RECREATION", "Sinh hoạt và giải trí"), Map.entry("REST", "Nghỉ ngơi"),
+            Map.entry("MEDICATION", "Sử dụng thuốc"), Map.entry("HEALTH", "Tình trạng sức khỏe"),
+            Map.entry("MENTAL", "Tình trạng tinh thần"), Map.entry("OTHER", "Khác"));
+    public static final Map<String, String> DAILY_DIARY_STATUS_LABELS = Map.of(
+            "DRAFT", "Đang tổng hợp", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
+            "REVISION_REQUIRED", "Cần bổ sung", "APPROVED", "Đã phê duyệt", "PUBLISHED", "Đã công bố");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
 }

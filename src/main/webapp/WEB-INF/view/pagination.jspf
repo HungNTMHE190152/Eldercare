@@ -1,0 +1,32 @@
+<%@ page pageEncoding="UTF-8" %>
+<%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<c:if test="${not empty pagination}">
+    <nav class="pagination" aria-label="Phân trang">
+        <p>Hiển thị ${pagination.firstItem}–${pagination.lastItem} trong ${pagination.totalItems} kết quả</p>
+        <div class="pagination-controls">
+            <c:if test="${pagination.hasPrevious}">
+                <c:url var="previousPageUrl" value="${paginationPath}">
+                    <c:param name="page" value="${pagination.previousPage}"/>
+                    <c:if test="${not empty paginationView}"><c:param name="view" value="${paginationView}"/></c:if>
+                    <c:if test="${not empty paginationQueue}"><c:param name="queue" value="${paginationQueue}"/></c:if>
+                    <c:if test="${not empty paginationSearch}"><c:param name="q" value="${paginationSearch}"/></c:if>
+                    <c:if test="${not empty paginationStatus}"><c:param name="status" value="${paginationStatus}"/></c:if>
+                </c:url>
+                <a class="button button-outline button-compact" rel="prev" href="${previousPageUrl}">← Trước</a>
+            </c:if>
+            <c:if test="${not pagination.hasPrevious}"><span class="button button-outline button-compact" aria-disabled="true">← Trước</span></c:if>
+            <span class="pagination-current" aria-current="page">Trang ${pagination.currentPage} / ${pagination.totalPages}</span>
+            <c:if test="${pagination.hasNext}">
+                <c:url var="nextPageUrl" value="${paginationPath}">
+                    <c:param name="page" value="${pagination.nextPage}"/>
+                    <c:if test="${not empty paginationView}"><c:param name="view" value="${paginationView}"/></c:if>
+                    <c:if test="${not empty paginationQueue}"><c:param name="queue" value="${paginationQueue}"/></c:if>
+                    <c:if test="${not empty paginationSearch}"><c:param name="q" value="${paginationSearch}"/></c:if>
+                    <c:if test="${not empty paginationStatus}"><c:param name="status" value="${paginationStatus}"/></c:if>
+                </c:url>
+                <a class="button button-outline button-compact" rel="next" href="${nextPageUrl}">Tiếp →</a>
+            </c:if>
+            <c:if test="${not pagination.hasNext}"><span class="button button-outline button-compact" aria-disabled="true">Tiếp →</span></c:if>
+        </div>
+    </nav>
+</c:if>

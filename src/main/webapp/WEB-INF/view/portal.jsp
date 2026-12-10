@@ -27,13 +27,13 @@
                 <p class="eyebrow">Khu vực <c:out value="${account.areaLabel}" /></p>
                 <h1 id="portal-title">Xin chào, <c:out value="${account.fullName}" />.</h1>
                 <p><c:out value="${account.description}" /></p>
-                <c:if test="${account.admissionsOperator or account.role == 'ADMINISTRATOR' or account.cashier or account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}">
+                <c:if test="${account.admissionsOperator or account.role == 'ADMINISTRATOR' or account.cashier or account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'ELDERLY' or account.role == 'DOCTOR' or account.careWorker}">
                     <div class="actions">
                         <c:if test="${account.admissionsOperator}">
                             <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
                         </c:if>
-                        <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'DOCTOR' or account.careWorker}">
-                            <a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc chăm sóc được giao' : 'Kế hoạch chăm sóc'}</a>
+                        <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'ELDERLY' or account.role == 'DOCTOR' or account.careWorker}">
+                            <a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc chăm sóc được giao' : account.role == 'ELDERLY' ? 'Nhật ký của tôi' : 'Kế hoạch chăm sóc'}</a>
                         </c:if>
                         <c:if test="${account.role == 'ADMINISTRATOR'}">
                             <a class="button portal-cta" href="${pageContext.request.contextPath}/admin/users">Quản lý tài khoản</a>
