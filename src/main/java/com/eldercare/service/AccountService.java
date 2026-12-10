@@ -126,10 +126,11 @@ public final class AccountService {
     }
 
     /**
-     * Saves name, email and phone. Changing the email requires the current password.
+     * Saves name, email, phone and citizen ID. Changing the email requires the current password.
      * Returns false when the account changed in the meantime.
      */
-    public boolean updateProfile(int id, String name, String email, String phone, String specialty, String currentPassword)
+    public boolean updateProfile(int id, String name, String email, String phone, String specialty,
+                                 String citizenId, String currentPassword)
             throws SQLException {
         try (var connection = Database.connect()) {
             var current = accounts.credential(connection, id);
@@ -140,7 +141,7 @@ public final class AccountService {
                     && !Passwords.matches(currentPassword, (String) current.get("hash"))) {
                 throw new IllegalArgumentException(Message.EMAIL_CHANGE_NEEDS_PASSWORD);
             }
-            return accounts.updateProfile(connection, id, name, email, phone, specialty,
+            return accounts.updateProfile(connection, id, name, email, phone, specialty, citizenId,
                     current.get("email"), current.get("hash")) == 1;
         } catch (SQLException exception) {
             if (Jdbc.isDuplicateKey(exception)) {

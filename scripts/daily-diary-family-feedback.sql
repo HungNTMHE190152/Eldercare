@@ -1,19 +1,44 @@
-/* Add verified-family comments to already published daily resident diaries. Safe to rerun. */
-IF OBJECT_ID('dbo.DailyResidentDiaryFeedback', 'U') IS NULL
+/* Keep feedback in the diary row so the workflow uses one fewer table. */
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+IF COL_LENGTH('dbo.DailyResidentDiaries', 'FamilyFeedbackJson') IS NULL
 BEGIN
-    CREATE TABLE dbo.DailyResidentDiaryFeedback (
-        FeedbackID INT IDENTITY(1,1) NOT NULL CONSTRAINT PK_DailyResidentDiaryFeedback PRIMARY KEY,
-        DiaryID INT NOT NULL,
-        FamilyUserID INT NOT NULL,
-        FeedbackText NVARCHAR(4000) NOT NULL,
-        SubmittedAt DATETIME2 NOT NULL CONSTRAINT DF_DailyResidentDiaryFeedback_SubmittedAt DEFAULT (SYSDATETIME()),
-        UpdatedAt DATETIME2 NULL,
-        CONSTRAINT UQ_DailyResidentDiaryFeedback_DiaryFamily UNIQUE (DiaryID, FamilyUserID),
-        CONSTRAINT CK_DailyResidentDiaryFeedback_NotBlank CHECK (LEN(LTRIM(RTRIM(FeedbackText))) > 0),
-        CONSTRAINT FK_DailyResidentDiaryFeedback_Diary
-            FOREIGN KEY (DiaryID) REFERENCES dbo.DailyResidentDiaries(DiaryID),
-        CONSTRAINT FK_DailyResidentDiaryFeedback_FamilyUser
-            FOREIGN KEY (FamilyUserID) REFERENCES dbo.Users(UserID)
-    );
+    ALTER TABLE dbo.DailyResidentDiaries
+        ADD FamilyFeedbackJson NVARCHAR(MAX) NOT NULL
+            CONSTRAINT DF_DailyResidentDiaries_FamilyFeedbackJson DEFAULT (N'[]') WITH VALUES;
 END;
+GO
+
+/* Preserve every family's existing comment before removing the old feedback table. */
+IF OBJECT_ID('dbo.DailyResidentDiaryFeedback', 'U') IS NOT NULL
+BEGIN
+    UPDATE d
+    SET FamilyFeedbackJson = COALESCE((
+        SELECT f.FamilyUserID, f.FeedbackText, f.SubmittedAt, f.UpdatedAt
+        FROM dbo.DailyResidentDiaryFeedback f
+        WHERE f.DiaryID = d.DiaryID
+        ORDER BY f.FamilyUserID
+        FOR JSON PATH
+    ), N'[]')
+    FROM dbo.DailyResidentDiaries d
+    WHERE EXISTS (
+        SELECT 1 FROM dbo.DailyResidentDiaryFeedback f WHERE f.DiaryID = d.DiaryID
+    );
+
+    DROP TABLE dbo.DailyResidentDiaryFeedback;
+END;
+
+IF NOT EXISTS (
+    SELECT 1 FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID('dbo.DailyResidentDiaries')
+      AND name = 'CK_DailyResidentDiaries_FamilyFeedbackJson'
+)
+BEGIN
+    ALTER TABLE dbo.DailyResidentDiaries
+        ADD CONSTRAINT CK_DailyResidentDiaries_FamilyFeedbackJson
+            CHECK (ISJSON(FamilyFeedbackJson) = 1);
+END;
+
+COMMIT TRANSACTION;
 GO

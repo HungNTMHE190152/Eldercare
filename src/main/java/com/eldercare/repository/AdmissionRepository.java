@@ -19,13 +19,20 @@ import static com.eldercare.utils.Jdbc.update;
  */
 public final class AdmissionRepository {
     private static final String SUMMARY = """
-            SELECT a.RequestID AS id, a.Status AS status, e.FullName AS elderly,
+            SELECT a.RequestID AS id, a.Status AS status, e.FullName AS elderly, e.CitizenId AS elderlyCccd,
                    a.ExpectedAdmissionDate AS starts, a.ExpectedEndDate AS ends, u.FullName AS family,
-                   CONCAT(CASE t.RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE t.RoomType END, N' · ', CASE t.Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE t.Quality END) AS roomType
+                   COALESCE(f.FamilyCitizenId, u.CitizenId) AS familyCccd,
+                   CONCAT(t.RoomType, ' / ', t.Quality) AS roomType, t.DisplayName AS roomTypeName,
+                   rr.Status AS stayStatus, rr.ReservedUntil AS reservedUntil
             FROM dbo.AdmissionRequests a
             JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
             JOIN dbo.Users u ON u.UserID = a.FamilyUserID
+            LEFT JOIN dbo.FamilyRelationships f ON f.ElderlyID = a.ElderlyID AND f.FamilyUserID = a.FamilyUserID
             JOIN dbo.RoomTypes t ON t.RoomTypeID = a.RoomTypeID
+            OUTER APPLY (
+                SELECT TOP (1) Status, ReservedUntil FROM dbo.ResidencyRecords
+                WHERE RequestID = a.RequestID ORDER BY ResidencyID DESC
+            ) rr
             WHERE a.RequestType = 'ADMISSION'
             """;
     private static final String NEWEST_FIRST = " ORDER BY a.RequestID DESC";
@@ -46,23 +53,65 @@ public final class AdmissionRepository {
 
     public List<Map<String, Object>> roomTypes(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT RoomTypeID AS id, CONCAT(CASE RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE RoomType END, N' · ', CASE Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE Quality END) AS label, MonthlyPrice AS price
-                FROM dbo.RoomTypes ORDER BY Capacity, MonthlyPrice
+                SELECT t.RoomTypeID AS id, t.RoomType AS code, t.Quality AS quality,
+                       CONCAT(t.RoomType, ' / ', t.Quality) AS label,
+                       t.DisplayName AS displayName, t.SuggestedBeds AS suggestedBeds,
+                       t.Description AS description, t.Capacity AS capacity, t.MonthlyPrice AS price,
+                       (SELECT COUNT(*) FROM dbo.Rooms r JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+                        WHERE r.RoomTypeID = t.RoomTypeID AND l.Status = 'ACTIVE' AND r.Status <> 'INACTIVE') AS roomCount,
+                       (SELECT COUNT(*) FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+                        JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+                        WHERE r.RoomTypeID = t.RoomTypeID AND r.Status = 'AVAILABLE' AND l.Status = 'ACTIVE'
+                          AND b.Status = 'AVAILABLE'
+                          AND NOT EXISTS (SELECT 1 FROM dbo.ResidencyRecords rr WHERE rr.BedID = b.BedID
+                                          AND rr.Status IN ('RESERVED','ACTIVE','OCCUPIED'))) AS availableBeds,
+                       (SELECT COUNT(*) FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+                        JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+                        WHERE r.RoomTypeID = t.RoomTypeID AND l.Status = 'ACTIVE') AS totalBeds
+                FROM dbo.RoomTypes t
+                ORDER BY CASE UPPER(t.Quality) WHEN 'STANDARD' THEN 1 WHEN 'DELUXE' THEN 2 WHEN 'LUXURY' THEN 3 ELSE 4 END,
+                         t.Capacity ASC, t.MonthlyPrice DESC
                 """);
+    }
+
+    public Object earliestPlannedEndDate(Connection connection, Object roomTypeId) throws SQLException {
+        return one(connection, """
+                SELECT MIN(rr.PlannedEndDate) AS nextFree
+                FROM dbo.ResidencyRecords rr
+                JOIN dbo.Beds b ON b.BedID = rr.BedID
+                JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+                WHERE r.RoomTypeID = ? AND rr.Status IN ('RESERVED','ACTIVE','OCCUPIED')
+                """, roomTypeId).get("nextFree");
     }
 
     public List<Map<String, Object>> activeServices(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT ServiceID AS id, ServiceName AS label, MonthlyPrice AS price
-                FROM dbo.Services WHERE IsActive = 1 ORDER BY ServiceName
+                SELECT ServiceID AS id, ServiceName AS label, Description AS description, MonthlyPrice AS price
+                FROM dbo.Services WHERE IsActive = 1 ORDER BY ServiceID
                 """);
     }
 
     public List<Map<String, Object>> notifications(Connection connection, int user) throws SQLException {
         return rows(connection, """
-                SELECT TOP (8) Title AS title, Content AS content, CreatedAt AS created
+                SELECT TOP (15) NotificationID AS id, Title AS title, Content AS content,
+                       IsRead AS isRead, CreatedAt AS created
                 FROM dbo.Notifications WHERE UserID = ? AND NotificationType = 'ADMISSION'
                 ORDER BY NotificationID DESC
+                """, user);
+    }
+
+    public int unreadNotificationCount(Connection connection, int user) throws SQLException {
+        var row = one(connection, """
+                SELECT COUNT(*) AS cnt FROM dbo.Notifications
+                WHERE UserID = ? AND NotificationType = 'ADMISSION' AND IsRead = 0
+                """, user);
+        return row.get("cnt") instanceof Number n ? n.intValue() : 0;
+    }
+
+    public void markAllNotificationsRead(Connection connection, int user) throws SQLException {
+        update(connection, """
+                UPDATE dbo.Notifications SET IsRead = 1
+                WHERE UserID = ? AND NotificationType = 'ADMISSION' AND IsRead = 0
                 """, user);
     }
 
@@ -71,10 +120,21 @@ public final class AdmissionRepository {
     public List<Map<String, Object>> bedInventory(Connection connection) throws SQLException {
         return rows(connection, """
                 SELECT l.BuildingName AS building, l.FloorNumber AS floor, r.RoomNumber AS room,
-                       b.BedNumber AS bed, CONCAT(CASE t.RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE t.RoomType END, N' · ', CASE t.Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE t.Quality END) AS roomType, b.Status AS status
+                       b.BedNumber AS bed, CONCAT(t.RoomType, ' / ', t.Quality) AS roomType,
+                       t.Quality AS quality, t.DisplayName AS roomTypeName, b.Status AS status,
+                       occ.requestId AS requestId, occ.occupantName AS occupantName,
+                       occ.occupantGender AS occupantGender, occ.plannedEnd AS plannedEnd
                 FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
                 JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
                 JOIN dbo.RoomTypes t ON t.RoomTypeID = r.RoomTypeID
+                OUTER APPLY (
+                    SELECT TOP (1) rr.RequestID AS requestId, ep.FullName AS occupantName,
+                           ep.Gender AS occupantGender, rr.PlannedEndDate AS plannedEnd
+                    FROM dbo.ResidencyRecords rr
+                    JOIN dbo.ElderlyProfiles ep ON ep.ElderlyID = rr.ElderlyID
+                    WHERE rr.BedID = b.BedID AND rr.Status IN ('RESERVED', 'ACTIVE', 'OCCUPIED')
+                    ORDER BY rr.ResidencyID DESC
+                ) occ
                 ORDER BY l.BuildingName, l.FloorNumber, r.RoomNumber, b.BedNumber
                 """);
     }
@@ -130,19 +190,133 @@ public final class AdmissionRepository {
         update(connection, "INSERT INTO dbo.Beds (RoomID, BedNumber) VALUES (?, ?)", roomId, bed);
     }
 
-    /** Free beds of the room type that no stay is holding. */
-    public List<Map<String, Object>> availableBeds(Connection connection, Object roomTypeId) throws SQLException {
+    /** Active/pending requests of this family that can share a room with a new admission (e.g., married couple). */
+    public List<Map<String, Object>> familyCompanionCandidates(Connection connection, int familyUserId) throws SQLException {
         return rows(connection, """
-                SELECT b.BedID AS id, CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber,
-                       N' · Phòng ', r.RoomNumber, N' · Giường ', b.BedNumber) AS label
-                FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+                SELECT a.RequestID AS id, e.FullName AS elderly, a.Status AS status,
+                       t.RoomTypeID AS roomTypeId,
+                       COALESCE(t.DisplayName, CONCAT(t.RoomType, ' / ', t.Quality)) AS roomTypeName,
+                       l.BuildingName AS building, l.FloorNumber AS floor, r.RoomNumber AS room, b.BedNumber AS bed
+                FROM dbo.AdmissionRequests a
+                JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
+                JOIN dbo.RoomTypes t ON t.RoomTypeID = a.RoomTypeID
+                LEFT JOIN dbo.Beds b ON b.BedID = a.RequestedBedID
+                LEFT JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+                LEFT JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+                OUTER APPLY (
+                    SELECT TOP (1) Status FROM dbo.ResidencyRecords
+                    WHERE RequestID = a.RequestID ORDER BY ResidencyID DESC
+                ) rr
+                WHERE a.RequestType = 'ADMISSION' AND a.FamilyUserID = ?
+                  AND a.Status NOT IN ('REJECTED', 'CANCELLED')
+                  AND COALESCE(rr.Status, '') <> 'COMPLETED'
+                ORDER BY a.RequestID DESC
+                """, familyUserId);
+    }
+
+    public boolean isValidCompanionRequest(Connection connection, int familyUserId, int companionId) throws SQLException {
+        return !one(connection, """
+                SELECT a.RequestID AS id
+                FROM dbo.AdmissionRequests a
+                OUTER APPLY (
+                    SELECT TOP (1) Status FROM dbo.ResidencyRecords
+                    WHERE RequestID = a.RequestID ORDER BY ResidencyID DESC
+                ) rr
+                WHERE a.RequestID = ? AND a.FamilyUserID = ? AND a.RequestType = 'ADMISSION'
+                  AND a.Status NOT IN ('REJECTED', 'CANCELLED')
+                  AND COALESCE(rr.Status, '') <> 'COMPLETED'
+                """, companionId, familyUserId).isEmpty();
+    }
+
+    /** Free beds of the room type, excluding mixed-gender stranger rooms and prioritizing companion/family/empty rooms. */
+    public List<Map<String, Object>> availableBeds(Connection connection, Object roomTypeId,
+                                                   int familyUserId, int currentRequestId,
+                                                   Integer companionRequestId, String elderlyGender)
+            throws SQLException {
+        int compId = companionRequestId == null ? -1 : companionRequestId;
+        String gender = elderlyGender == null ? "" : elderlyGender.trim();
+        return rows(connection, """
+                SELECT b.BedID AS id, r.RoomID AS roomId,
+                       l.BuildingName AS building, l.FloorNumber AS floor,
+                       r.RoomNumber AS roomNumber, b.BedNumber AS bedNumber,
+                       t.Capacity AS roomCapacity,
+                       CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber,
+                              N' · Phòng ', r.RoomNumber, N' · Giường ', b.BedNumber) AS label,
+                       COALESCE(occ.sameFamily, 0) AS sameFamilyCount,
+                       COALESCE(occ.companionMatch, 0) AS isCompanionRoom,
+                       COALESCE(occ.otherFamily, 0) AS otherFamilyCount,
+                       occ.occupants AS occupants
+                FROM dbo.Beds b
+                JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+                JOIN dbo.RoomTypes t ON t.RoomTypeID = r.RoomTypeID
                 JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+                OUTER APPLY (
+                    SELECT
+                        SUM(CASE WHEN ar.FamilyUserID = ? THEN 1 ELSE 0 END) AS sameFamily,
+                        SUM(CASE WHEN ar.RequestID = ? OR ar.CompanionRequestID = ? THEN 1 ELSE 0 END) AS companionMatch,
+                        SUM(CASE WHEN ar.FamilyUserID <> ? THEN 1 ELSE 0 END) AS otherFamily,
+                        SUM(CASE WHEN ar.FamilyUserID <> ? AND ep.Gender IN (N'Nam', N'Nữ')
+                                      AND ? IN (N'Nam', N'Nữ') AND ep.Gender <> ? THEN 1 ELSE 0 END) AS genderConflict,
+                        STRING_AGG(CONCAT(ep.FullName, N' (', ep.Gender, N')'), N', ') AS occupants
+                    FROM dbo.ResidencyRecords rr2
+                    JOIN dbo.Beds b2 ON b2.BedID = rr2.BedID
+                    JOIN dbo.AdmissionRequests ar ON ar.RequestID = rr2.RequestID
+                    JOIN dbo.ElderlyProfiles ep ON ep.ElderlyID = rr2.ElderlyID
+                    WHERE b2.RoomID = r.RoomID AND rr2.Status IN ('RESERVED','ACTIVE','OCCUPIED')
+                ) occ
                 WHERE r.RoomTypeID = ? AND r.Status = 'AVAILABLE' AND l.Status = 'ACTIVE'
-                  AND b.Status = 'AVAILABLE' AND NOT EXISTS (
+                  AND b.Status = 'AVAILABLE'
+                  AND COALESCE(occ.genderConflict, 0) = 0
+                  AND NOT EXISTS (
                       SELECT 1 FROM dbo.ResidencyRecords rr WHERE rr.BedID = b.BedID
                       AND rr.Status IN ('RESERVED','ACTIVE','OCCUPIED'))
-                ORDER BY l.BuildingName, l.FloorNumber, r.RoomNumber, b.BedNumber
-                """, roomTypeId);
+                ORDER BY COALESCE(occ.companionMatch, 0) DESC,
+                         COALESCE(occ.sameFamily, 0) DESC,
+                         COALESCE(occ.otherFamily, 0) ASC,
+                         l.BuildingName, l.FloorNumber, r.RoomNumber, b.BedNumber
+                """, familyUserId, compId, currentRequestId, familyUserId, familyUserId, gender, gender, roomTypeId);
+    }
+
+    /** True if the room of this bed currently holds a non-family resident of a different binary gender. */
+    public boolean hasForeignGenderConflict(Connection connection, int bedId, int familyUserId, String elderlyGender)
+            throws SQLException {
+        String gender = elderlyGender == null ? "" : elderlyGender.trim();
+        if (!"Nam".equals(gender) && !"Nữ".equals(gender)) {
+            return false;
+        }
+        return !one(connection, """
+                SELECT TOP (1) rr.ResidencyID AS id
+                FROM dbo.Beds target
+                JOIN dbo.Beds b2 ON b2.RoomID = target.RoomID
+                JOIN dbo.ResidencyRecords rr ON rr.BedID = b2.BedID
+                JOIN dbo.AdmissionRequests ar ON ar.RequestID = rr.RequestID
+                JOIN dbo.ElderlyProfiles ep ON ep.ElderlyID = rr.ElderlyID
+                WHERE target.BedID = ?
+                  AND rr.Status IN ('RESERVED','ACTIVE','OCCUPIED')
+                  AND ar.FamilyUserID <> ?
+                  AND ep.Gender IN (N'Nam', N'Nữ')
+                  AND ep.Gender <> ?
+                """, bedId, familyUserId, gender).isEmpty();
+    }
+
+    /** True if an elderly person with this CCCD already has an open admission or active stay. */
+    public boolean hasActiveElderlyCitizenId(Connection connection, String cccd) throws SQLException {
+        if (cccd == null || cccd.isBlank()) {
+            return false;
+        }
+        return !one(connection, """
+                SELECT TOP (1) a.RequestID AS id
+                FROM dbo.AdmissionRequests a
+                JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
+                OUTER APPLY (
+                    SELECT TOP (1) Status FROM dbo.ResidencyRecords
+                    WHERE RequestID = a.RequestID ORDER BY ResidencyID DESC
+                ) rr
+                WHERE a.RequestType = 'ADMISSION'
+                  AND e.CitizenId = ?
+                  AND a.Status NOT IN ('REJECTED', 'CANCELLED')
+                  AND COALESCE(rr.Status, '') <> 'COMPLETED'
+                """, cccd.trim()).isEmpty();
     }
 
     /** Marks the bed RESERVED if it is still free and of the right room type. Returns rows changed. */
@@ -162,6 +336,15 @@ public final class AdmissionRepository {
         return update(connection, "UPDATE dbo.Beds SET Status = 'OCCUPIED' WHERE BedID = ? AND Status = 'RESERVED'", bedId);
     }
 
+    public String bedLocationLabel(Connection connection, int bedId) throws SQLException {
+        return (String) one(connection, """
+                SELECT CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber, N' · Phòng ', r.RoomNumber, N' · Giường ', b.BedNumber) AS label
+                FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+                JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+                WHERE b.BedID = ?
+                """, bedId).get("label");
+    }
+
     // ---- One request ----
 
     /** Key columns of a request, optionally locked until commit. Empty map when it does not exist. */
@@ -169,29 +352,54 @@ public final class AdmissionRepository {
         return one(connection, """
                 SELECT RequestID AS id, FamilyUserID AS familyId, ElderlyID AS elderlyId, Status AS status,
                        ExpectedAdmissionDate AS starts, ExpectedEndDate AS ends, RoomTypeID AS roomTypeId,
-                       RequestedBedID AS bedId, MedicalDocumentPath AS medical
+                       RequestedBedID AS bedId, CompanionRequestID AS companionId, MedicalDocumentPath AS medical
                 FROM dbo.AdmissionRequests
                 """ + (lock ? " WITH (UPDLOCK, HOLDLOCK)" : "") + " WHERE RequestID = ? AND RequestType = 'ADMISSION'", id);
     }
 
-    /** Elderly person, family member, room type and reserved bed of a request. */
+    /** Elderly person, family member, room type, reserved bed and optional co-rooming companion of a request. */
     public Map<String, Object> details(Connection connection, int id) throws SQLException {
         return one(connection, """
-                SELECT e.FullName AS elderly, e.DateOfBirth AS birth, e.Gender AS gender, e.Address AS address,
+                SELECT e.FullName AS elderly, e.CitizenId AS elderlyCccd, e.DateOfBirth AS birth, e.Gender AS gender, e.Address AS address,
                        e.MedicalHistory AS history, e.Allergies AS allergies, a.CareRequirements AS care,
-                       a.ReviewNote AS reviewNote, f.RelationshipType AS relationship,
+                       a.ReviewNote AS reviewNote, a.RequestDate AS requestedAt, a.ReviewedAt AS reviewedAt,
+                       rev.FullName AS reviewedByName, f.RelationshipType AS relationship,
+                       COALESCE(f.FamilyCitizenId, u.CitizenId) AS familyCccd,
                        f.RepresentativeAuthority AS authority, f.VerificationDocumentPath AS proof,
-                       a.MedicalDocumentPath AS medical, u.FullName AS family, u.Email AS email, u.Phone AS phone,
-                       CONCAT(CASE t.RoomType WHEN 'SINGLE' THEN N'Phòng đơn' WHEN 'DOUBLE' THEN N'Phòng đôi' ELSE t.RoomType END, N' · ', CASE t.Quality WHEN 'STANDARD' THEN N'Tiêu chuẩn' WHEN 'PREMIUM' THEN N'Cao cấp' ELSE t.Quality END) AS roomType, b.BedNumber AS bed, r.RoomNumber AS room,
-                       l.BuildingName AS building, l.FloorNumber AS floor
+                       f.VerificationStatus AS verificationStatus, f.VerifiedAt AS verifiedAt,
+                       ver.FullName AS verifiedByName, a.MedicalDocumentPath AS medical,
+                       u.FullName AS family, u.Email AS email, u.Phone AS phone,
+                       CONCAT(t.RoomType,' / ',t.Quality) AS roomType, t.DisplayName AS roomTypeName,
+                       t.SuggestedBeds AS suggestedBeds, t.Description AS roomDescription, t.MonthlyPrice AS roomMonthlyPrice,
+                       (SELECT COALESCE(SUM(rs.AgreedMonthlyPrice), 0) FROM dbo.RequestServices rs WHERE rs.RequestID = a.RequestID) AS careMonthlyPrice,
+                       b.BedNumber AS bed, r.RoomNumber AS room,
+                       l.BuildingName AS building, l.FloorNumber AS floor,
+                       comp.companionRefId AS companionRefId, comp.companionElderly AS companionElderly,
+                       comp.companionLocation AS companionLocation
                 FROM dbo.AdmissionRequests a
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
                 JOIN dbo.FamilyRelationships f ON f.ElderlyID = a.ElderlyID AND f.FamilyUserID = a.FamilyUserID
                 JOIN dbo.Users u ON u.UserID = a.FamilyUserID
                 JOIN dbo.RoomTypes t ON t.RoomTypeID = a.RoomTypeID
+                LEFT JOIN dbo.Users ver ON ver.UserID = f.VerifiedBy
+                LEFT JOIN dbo.Users rev ON rev.UserID = a.ReviewedBy
                 LEFT JOIN dbo.Beds b ON b.BedID = a.RequestedBedID
                 LEFT JOIN dbo.Rooms r ON r.RoomID = b.RoomID
                 LEFT JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+                OUTER APPLY (
+                    SELECT TOP (1) ca.RequestID AS companionRefId, ce.FullName AS companionElderly,
+                           CASE WHEN cb.BedID IS NOT NULL
+                                THEN CONCAT(cl.BuildingName, N' · Tầng ', cl.FloorNumber, N' · Phòng ', cr.RoomNumber, N' · Giường ', cb.BedNumber)
+                                ELSE NULL END AS companionLocation
+                    FROM dbo.AdmissionRequests ca
+                    JOIN dbo.ElderlyProfiles ce ON ce.ElderlyID = ca.ElderlyID
+                    LEFT JOIN dbo.Beds cb ON cb.BedID = ca.RequestedBedID
+                    LEFT JOIN dbo.Rooms cr ON cr.RoomID = cb.RoomID
+                    LEFT JOIN dbo.FacilityLocations cl ON cl.FloorID = cr.FloorID
+                    WHERE (ca.RequestID = a.CompanionRequestID OR ca.CompanionRequestID = a.RequestID)
+                      AND ca.Status NOT IN ('REJECTED', 'CANCELLED')
+                    ORDER BY ca.RequestID DESC
+                ) comp
                 WHERE a.RequestID = ?
                 """, id);
     }
@@ -206,8 +414,9 @@ public final class AdmissionRepository {
 
     public Map<String, Object> latestContract(Connection connection, int id) throws SQLException {
         return one(connection, """
-                SELECT TOP (1) ContractCode AS code, RoomFee AS roomFee, CareFee AS careFee,
-                       Terms AS terms, ApprovalNote AS note, ConfirmedAt AS confirmedAt
+                SELECT TOP (1) ContractCode AS code, Status AS contractStatus, StartDate AS startDate,
+                       EndDate AS endDate, RoomFee AS roomFee, CareFee AS careFee,
+                       Terms AS terms, ApprovalNote AS note, ApprovedAt AS approvedAt, ConfirmedAt AS confirmedAt
                 FROM dbo.Contracts WHERE RequestID = ? ORDER BY ContractID DESC
                 """, id);
     }
@@ -223,25 +432,35 @@ public final class AdmissionRepository {
 
     public int insertElderly(Connection connection, AdmissionEnrollment form) throws SQLException {
         return insert(connection, """
-                INSERT INTO dbo.ElderlyProfiles (FullName, DateOfBirth, Gender, Address, MedicalHistory, Allergies)
-                OUTPUT inserted.ElderlyID VALUES (?, ?, ?, ?, ?, ?)
-                """, form.name(), form.birth(), form.gender(), form.address(), form.history(), form.allergies());
+                INSERT INTO dbo.ElderlyProfiles (FullName, CitizenId, DateOfBirth, Gender, Address, MedicalHistory, Allergies)
+                OUTPUT inserted.ElderlyID VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, form.name(), form.elderlyCccd(), form.birth(), form.gender(), form.address(), form.history(), form.allergies());
     }
 
     public void insertFamilyRelationship(Connection connection, int family, int elderly, AdmissionEnrollment form)
             throws SQLException {
         update(connection, """
-                INSERT INTO dbo.FamilyRelationships (FamilyUserID, ElderlyID, RelationshipType, IsPrimaryContact,
-                    VerificationDocumentPath, RepresentativeAuthority) VALUES (?, ?, ?, 1, ?, ?)
-                """, family, elderly, form.relationship(), form.proof(), form.authority());
+                INSERT INTO dbo.FamilyRelationships (FamilyUserID, ElderlyID, RelationshipType, FamilyCitizenId, IsPrimaryContact,
+                    VerificationDocumentPath, RepresentativeAuthority) VALUES (?, ?, ?, ?, 1, ?, ?)
+                """, family, elderly, form.relationship(), form.familyCccd(), form.proof(), form.authority());
+    }
+
+    public String userCitizenId(Connection connection, int userId) throws SQLException {
+        Object val = one(connection, "SELECT CitizenId AS cccd FROM dbo.Users WHERE UserID = ?", userId).get("cccd");
+        return val instanceof String s ? s : "";
+    }
+
+    public void updateUserCitizenId(Connection connection, int userId, String cccd) throws SQLException {
+        update(connection, "UPDATE dbo.Users SET CitizenId = ? WHERE UserID = ?", cccd, userId);
     }
 
     public int insertRequest(Connection connection, int elderly, int family, AdmissionEnrollment form) throws SQLException {
         return insert(connection, """
                 INSERT INTO dbo.AdmissionRequests (ElderlyID, FamilyUserID, ExpectedAdmissionDate, ExpectedEndDate,
-                    CareRequirements, RoomTypeID, RegisteredBy, MedicalDocumentPath)
-                OUTPUT inserted.RequestID VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """, elderly, family, form.starts(), form.ends(), form.care(), form.roomType(), family, form.medical());
+                    CareRequirements, RoomTypeID, CompanionRequestID, RegisteredBy, MedicalDocumentPath)
+                OUTPUT inserted.RequestID VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, elderly, family, form.starts(), form.ends(), form.care(), form.roomType(),
+                form.companionRequestId(), family, form.medical());
     }
 
     /** Adds an active service at its current price. Returns rows inserted (0 if the service is inactive). */
@@ -264,7 +483,8 @@ public final class AdmissionRepository {
     public void replaceVerificationDocument(Connection connection, int family, int elderly, String proof)
             throws SQLException {
         update(connection, """
-                UPDATE dbo.FamilyRelationships SET VerificationStatus = 'PENDING', VerificationDocumentPath = ?
+                UPDATE dbo.FamilyRelationships
+                SET VerificationStatus = 'PENDING', VerifiedBy = NULL, VerifiedAt = NULL, VerificationDocumentPath = ?
                 WHERE FamilyUserID = ? AND ElderlyID = ?
                 """, proof, family, elderly);
     }
@@ -298,30 +518,96 @@ public final class AdmissionRepository {
     // ---- Stay ----
 
     public void insertReservedStay(Connection connection, Object elderly, int id, int bed, int staff,
-                                   Object starts, Object ends) throws SQLException {
+                                   Object starts, Object ends, LocalDateTime reservedUntil) throws SQLException {
         update(connection, """
-                INSERT INTO dbo.ResidencyRecords (ElderlyID, RequestID, BedID, AssignedBy, StartDate, PlannedEndDate)
-                VALUES (?, ?, ?, ?, ?, ?)
-                """, elderly, id, bed, staff, starts, ends);
+                INSERT INTO dbo.ResidencyRecords (ElderlyID, RequestID, BedID, AssignedBy, StartDate, PlannedEndDate, ReservedUntil)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, elderly, id, bed, staff, starts, ends, reservedUntil);
     }
 
-    public void setRequestedBed(Connection connection, int id, int bed) throws SQLException {
+    public void setRequestedBed(Connection connection, int id, Integer bed) throws SQLException {
         update(connection, "UPDATE dbo.AdmissionRequests SET RequestedBedID = ? WHERE RequestID = ?", bed, id);
     }
 
     public int activateStay(Connection connection, int id, LocalDateTime checkedIn) throws SQLException {
         return update(connection, """
-                UPDATE dbo.ResidencyRecords SET Status = 'ACTIVE', CheckedInAt = ?, StartDate = ?
+                UPDATE dbo.ResidencyRecords SET Status = 'ACTIVE', CheckedInAt = ?, StartDate = ?, ReservedUntil = NULL
                 WHERE RequestID = ? AND Status = 'RESERVED'
                 """, checkedIn, checkedIn, id);
     }
 
+    public Map<String, Object> latestStay(Connection connection, int id) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) ResidencyID AS id, BedID AS bedId, Status AS status,
+                       ReservedUntil AS reservedUntil, CheckedInAt AS checkedInAt,
+                       CheckedOutAt AS checkedOutAt, EndReason AS endReason
+                FROM dbo.ResidencyRecords WHERE RequestID = ? ORDER BY ResidencyID DESC
+                """, id);
+    }
+
+    public Map<String, Object> lockActiveStay(Connection connection, int id) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) ResidencyID AS id, BedID AS bedId
+                FROM dbo.ResidencyRecords WITH (UPDLOCK, HOLDLOCK)
+                WHERE RequestID = ? AND Status = 'ACTIVE' ORDER BY ResidencyID DESC
+                """, id);
+    }
+
+    public int completeStay(Connection connection, Object residencyId, LocalDateTime now, String reason) throws SQLException {
+        return update(connection, """
+                UPDATE dbo.ResidencyRecords
+                SET Status = 'COMPLETED', CheckedOutAt = ?,
+                    EndDate = CASE WHEN ? >= StartDate THEN ? ELSE StartDate END,
+                    EndReason = ?
+                WHERE ResidencyID = ? AND Status = 'ACTIVE'
+                """, now, now, now, reason, residencyId);
+    }
+
+    public void cancelReservedStay(Connection connection, int id, String reason) throws SQLException {
+        update(connection, """
+                UPDATE dbo.ResidencyRecords SET Status = 'CANCELLED', EndReason = ?
+                WHERE RequestID = ? AND Status = 'RESERVED'
+                """, reason, id);
+    }
+
+    public void releaseBed(Connection connection, Object bedId, String expectedStatus) throws SQLException {
+        if (bedId == null) {
+            return;
+        }
+        update(connection, "UPDATE dbo.Beds SET Status = 'AVAILABLE' WHERE BedID = ? AND Status = ?", bedId, expectedStatus);
+    }
+
     public void activateElderly(Connection connection, Object elderlyId) throws SQLException {
-        update(connection, "UPDATE dbo.ElderlyProfiles SET Status = 'ACTIVE' WHERE ElderlyID = ?", elderlyId);
+        setElderlyStatus(connection, elderlyId, "ACTIVE");
+    }
+
+    public void setElderlyStatus(Connection connection, Object elderlyId, String status) throws SQLException {
+        update(connection, "UPDATE dbo.ElderlyProfiles SET Status = ? WHERE ElderlyID = ?", status, elderlyId);
+    }
+
+    public void cancelContracts(Connection connection, int id) throws SQLException {
+        update(connection, "UPDATE dbo.Contracts SET Status = 'CANCELLED' WHERE RequestID = ? AND Status <> 'CANCELLED'", id);
+    }
+
+    public void completeContracts(Connection connection, int id) throws SQLException {
+        update(connection, "UPDATE dbo.Contracts SET Status = 'COMPLETED' WHERE RequestID = ? AND Status = 'CONFIRMED'", id);
+    }
+
+    public void cancelUnpaidInvoices(Connection connection, int id) throws SQLException {
+        update(connection, """
+                UPDATE i SET Status = 'CANCELLED'
+                FROM dbo.Invoices i JOIN dbo.Contracts c ON c.ContractID = i.ContractID
+                WHERE c.RequestID = ? AND i.Status IN ('UNPAID', 'OVERDUE')
+                """, id);
     }
 
     public Object elderlyName(Connection connection, Object elderlyId) throws SQLException {
         return one(connection, "SELECT FullName AS name FROM dbo.ElderlyProfiles WHERE ElderlyID = ?", elderlyId).get("name");
+    }
+
+    public String elderlyGender(Connection connection, Object elderlyId) throws SQLException {
+        Object g = one(connection, "SELECT Gender AS gender FROM dbo.ElderlyProfiles WHERE ElderlyID = ?", elderlyId).get("gender");
+        return g instanceof String s ? s : "";
     }
 
     /** Sends an examination notification to every active manager. */
@@ -378,5 +664,32 @@ public final class AdmissionRepository {
         update(connection, """
                 INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType) VALUES (?, ?, ?, 'ADMISSION')
                 """, user, title, content);
+    }
+
+    public void notifyStaffRole(Connection connection, String roleName, String position, String title, String content)
+            throws SQLException {
+        if (position == null) {
+            update(connection, """
+                    INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
+                    SELECT u.UserID, ?, ?, 'ADMISSION'
+                    FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                    WHERE u.Status = 'ACTIVE' AND r.RoleName = ?
+                    """, title, content, roleName);
+        } else if ("Receptionist".equals(position)) {
+            update(connection, """
+                    INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
+                    SELECT u.UserID, ?, ?, 'ADMISSION'
+                    FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                    WHERE u.Status = 'ACTIVE' AND r.RoleName = ?
+                      AND (u.Position IS NULL OR u.Position = 'Receptionist')
+                    """, title, content, roleName);
+        } else {
+            update(connection, """
+                    INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
+                    SELECT u.UserID, ?, ?, 'ADMISSION'
+                    FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                    WHERE u.Status = 'ACTIVE' AND r.RoleName = ? AND u.Position = ?
+                    """, title, content, roleName, position);
+        }
     }
 }

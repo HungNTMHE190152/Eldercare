@@ -161,7 +161,7 @@ public final class AccountRepository {
 
     public Map<String, Object> profile(Connection connection, int id) throws SQLException {
         return Jdbc.one(connection, """
-                SELECT u.FullName AS name,u.Email AS email,u.Phone AS phone,u.Position AS position,u.Specialization AS specialization,
+                SELECT u.FullName AS name,u.Email AS email,u.Phone AS phone,u.CitizenId AS citizenId,u.Position AS position,u.Specialization AS specialization,
                        u.CreatedAt AS created,r.ElderlyID AS residentId,r.DateOfBirth AS birth,r.Gender AS gender,
                        r.Address AS address
                 FROM dbo.Users u
@@ -182,13 +182,16 @@ public final class AccountRepository {
 
     /** Updates the profile only if email and password hash are still the ones read before. */
     public int updateProfile(Connection connection, int id, String name, String email, String phone,
-                             String specialty, Object previousEmail, Object previousHash) throws SQLException {
+                             String specialty, String citizenId, Object previousEmail, Object previousHash)
+            throws SQLException {
         return Jdbc.update(connection, """
-                UPDATE u SET FullName=?, Email=?, Phone=?,
+                UPDATE u SET FullName=?, Email=?, Phone=?, CitizenId=?,
                     Specialization=CASE WHEN r.RoleName='Doctor' AND ? IS NOT NULL THEN NULLIF(?, N'') ELSE u.Specialization END
                 FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
                 WHERE u.UserID=? AND u.Status='ACTIVE' AND u.Email=? AND u.PasswordHash=?
-                """, name, email, phone.isEmpty() ? null : phone, specialty, specialty, id, previousEmail, previousHash);
+                """, name, email, phone.isEmpty() ? null : phone,
+                citizenId == null || citizenId.isEmpty() ? null : citizenId,
+                specialty, specialty, id, previousEmail, previousHash);
     }
 
     /** Replaces the password hash only if it is still the one read before. */
