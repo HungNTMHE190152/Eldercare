@@ -20,7 +20,7 @@ import java.sql.SQLException;
  * role (navUser), and its unread notification count (unreadCount).
  */
 @WebFilter(urlPatterns = {"/portal/*", "/care/*", "/notifications", "/medications/*", "/profile",
-        "/admissions/*", "/admin/*"})
+        "/admissions/*", "/admin/*", "/equipment/*", "/residents/*"})
 public final class NotificationCountFilter implements Filter {
     private final AccountService accounts = new AccountService();
     private final NotificationService notifications = new NotificationService();

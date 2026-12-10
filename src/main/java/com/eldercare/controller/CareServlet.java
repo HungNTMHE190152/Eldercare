@@ -169,6 +169,51 @@ public final class CareServlet extends HttpServlet {
                     }
                     paginate(request, rows, listName, "/care", (String) request.getAttribute("careView"));
                 }
+            } else if (!post && "/residents".equals(path)) {
+                permit(account.role() == Role.MANAGER);
+                View.redirect(request, response, "/care?view=residents");
+                return;
+            } else if (path.matches("/plan/[1-9][0-9]{0,9}/tasks")) {
+                permit(account.role() == Role.MANAGER);
+                int id = number(path.split("/")[2]);
+                request.setAttribute("taskPage", true);
+                if (post) {
+                    try {
+                        if (!Set.of("assign", "editTask", "cancelTask").contains(field(request, "action", 20, true))) {
+                            throw new IllegalArgumentException(Message.INVALID_ACTION);
+                        }
+                        View.redirect(request, response, "/care/" + process(request, account, "plan", id));
+                        return;
+                    } catch (IllegalStateException | IllegalArgumentException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                    }
+                }
+                care.planAssignments(id).forEach(request::setAttribute);
+            } else if ("/assignments".equals(path)) {
+                permit(account.role() == Role.MANAGER);
+                assignmentBoard(request, response, account, post);
+                return;
+            } else if (path.matches("/plan/[1-9][0-9]{0,9}/history")) {
+                permit(account.role() == Role.MANAGER || account.role() == Role.FAMILY);
+                int id = number(path.split("/")[2]);
+                if (post) {
+                    permit(account.role() == Role.MANAGER);
+                    try {
+                        if (!"copyDraft".equals(request.getParameter("action"))) {
+                            throw new IllegalArgumentException(Message.INVALID_ACTION);
+                        }
+                        int copied = care.copyAsDraft(account, id, draft(request, true));
+                        View.redirect(request, response, "/care/plan/" + copied + "?updated=copyDraft");
+                        return;
+                    } catch (IllegalArgumentException | IllegalStateException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                    }
+                }
+                care.history(account, id).forEach(request::setAttribute);
+                View.display(request, response, "care-history");
+                return;
             } else if ("/exams".equals(path)) {
                 permit(account.role() == Role.MANAGER);
                 if (post) {
@@ -247,6 +292,40 @@ public final class CareServlet extends HttpServlet {
         }
     }
 
+    private void assignmentBoard(HttpServletRequest request, HttpServletResponse response, Account manager, boolean post)
+            throws IOException, ServletException, SQLException {
+        LocalDate day = LocalDate.now(CenterTime.ZONE);
+        try {
+            if (request.getParameter("day") != null) {
+                day = Validation.date(field(request, "day", 10, true), "Ngày ca làm không hợp lệ.");
+            }
+            if (post) {
+                int task = number(request.getParameter("task"));
+                int plan = number(request.getParameter("plan"));
+                if ("cancelTask".equals(request.getParameter("action"))) {
+                    requireTaskCancellation(request);
+                    care.cancelTask(plan, task);
+                    View.redirect(request, response, "/care/assignments?day=" + day + "&cancelled=" + task + "#task-" + task);
+                    return;
+                }
+                LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
+                String shift = field(request, "shift", 12, true);
+                care.reassign(manager, plan, task,
+                        number(request.getParameter("employee")), shift, at);
+                LocalDate workDay = "Night".equals(shift) && at.getHour() < 6
+                        ? at.toLocalDate().minusDays(1) : at.toLocalDate();
+                View.redirect(request, response, "/care/assignments?day=" + workDay + "&saved=" + task + "#task-" + task);
+                return;
+            }
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+            request.setAttribute("error", exception.getMessage());
+        }
+        request.setAttribute("boardDay", day.toString());
+        care.shiftBoard(day).forEach(request::setAttribute);
+        View.display(request, response, "care-assignments");
+    }
+
     /** Runs the posted action and returns the page to open next, relative to /care/. */
     private String process(HttpServletRequest request, Account account, String page, int id) throws SQLException {
         if ("resident".equals(page)) {
@@ -294,6 +373,30 @@ public final class CareServlet extends HttpServlet {
             return null;
         }
         String action = field(request, "action", 20, true);
+        if ("editDraft".equals(action)) {
+            permit(account.role() == Role.MANAGER);
+            care.editDraft(id, draft(request, true, true));
+            return "plan/" + id + "?updated=editDraft";
+        }
+        if ("deleteDraft".equals(action)) {
+            permit(account.role() == Role.MANAGER);
+            if (!"yes".equals(request.getParameter("agreed"))) {
+                throw new IllegalArgumentException("Cần xác nhận trước khi xóa bản nháp.");
+            }
+            return "resident/" + care.deleteDraft(id) + "?updated=deleteDraft";
+        }
+        if ("editTask".equals(action) || "cancelTask".equals(action)) {
+            permit(account.role() == Role.MANAGER);
+            int task = number(request.getParameter("task"));
+            if ("editTask".equals(action)) {
+                care.editTask(id, task, field(request, "taskTitle", 150, true),
+                        field(request, "taskDescription", 4000, false));
+            } else {
+                requireTaskCancellation(request);
+                care.cancelTask(id, task);
+            }
+            return "plan/" + id + "/tasks?updated=" + action + "#care-tasks";
+        }
         if ("assign".equals(action)) {
             permit(account.role() == Role.MANAGER);
             String type = field(request, "type", 30, true);
@@ -304,12 +407,18 @@ public final class CareServlet extends HttpServlet {
             care.assign(account, id, new CareTaskAssignment(number(request.getParameter("employee")),
                     field(request, "title", 150, true), type, field(request, "category", 30, true),
                     field(request, "description", 4000, false), field(request, "shift", 12, true), at));
-            return "plan/" + id;
+            return "plan/" + id + "/tasks?updated=assign#care-tasks";
         }
         return "plan/" + care.transition(account, id, action,
                 "feedback".equals(action) ? Validation.text(request.getParameter("feedback"), MAX_FEEDBACK, true,
                         Message.CARE_FEEDBACK_REQUIRED.formatted(MAX_FEEDBACK)) : null,
                 "revise".equals(action) ? draft(request, false) : null);
+    }
+
+    private static void requireTaskCancellation(HttpServletRequest request) {
+        if (!"yes".equals(request.getParameter("agreed"))) {
+            throw new IllegalArgumentException("Cần xác nhận trước khi hủy công việc.");
+        }
     }
 
     /** Manager's examination actions: create, update (time or doctor) or cancel. Returns the action done. */
@@ -380,12 +489,16 @@ public final class CareServlet extends HttpServlet {
 
     /** Plan title and description, plus dates when a new plan is created. Dates cannot be in the past. */
     private static CarePlanDraft draft(HttpServletRequest request, boolean withDates) {
+        return draft(request, withDates, false);
+    }
+
+    private static CarePlanDraft draft(HttpServletRequest request, boolean withDates, boolean allowExistingDates) {
         LocalDate starts = null;
         LocalDate ends = null;
         if (withDates) {
             starts = Validation.date(field(request, "starts", 10, true), Message.PLAN_DATES_INVALID);
             ends = Validation.date(field(request, "ends", 10, true), Message.PLAN_DATES_INVALID);
-            if (starts.isBefore(LocalDate.now(CenterTime.ZONE)) || ends.isBefore(starts)) {
+            if ((!allowExistingDates && starts.isBefore(LocalDate.now(CenterTime.ZONE))) || ends.isBefore(starts)) {
                 throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
             }
         }

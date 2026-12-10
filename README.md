@@ -47,7 +47,8 @@ Yêu cầu đi theo thứ tự `controller → service → repository → SQL Se
 
 ## Tài khoản và phân quyền
 
-- Sau đăng nhập, mọi vai trò có thể mở **Hồ sơ của tôi** để cập nhật tên, email và số điện thoại hoặc đổi mật khẩu. Đổi email yêu cầu mật khẩu hiện tại. Vai trò, chức vụ và chuyên khoa được hiển thị theo dữ liệu tài khoản.
+- Sau đăng nhập, thanh điều hướng hiển thị các chức năng theo quyền của tài khoản.
+- **Hồ sơ của tôi** cho phép cập nhật họ tên, email, số điện thoại hoặc đổi mật khẩu. Đổi email yêu cầu mật khẩu hiện tại.
 - Ở trang đăng nhập, **Quên mật khẩu?** gửi OTP gồm 6 số. Mã dùng một lần, hết hạn sau 10 phút, tối đa 5 lần thử sai. Nhập mã và mật khẩu mới trong trình duyệt đã yêu cầu. Sau khi đặt lại, phiên đăng nhập dùng mật khẩu cũ hết hiệu lực khi truy cập lại khu vực tài khoản.
 
 ### Gửi OTP đặt lại mật khẩu
@@ -131,6 +132,31 @@ Lệnh dùng Windows Authentication của người đang mở terminal. Đăng n
 3. **Người thân** mở **Kế hoạch chăm sóc** để gửi góp ý hoặc xác nhận không có thêm góp ý. Nếu có góp ý, Quản lý tạo phiên bản sửa và gửi lại. Khi gia đình không còn góp ý, Quản lý xác nhận kế hoạch cuối cùng.
 4. **Quản lý** phân từng công việc theo ca, thời điểm và chức vụ. Khu vực lấy theo phòng hiện tại của cư dân. Hệ thống kiểm tra tài khoản, kỳ lưu trú, khung giờ, khu vực, ca chồng lấn và công việc cùng thời điểm. Với ca đêm, công việc sau nửa đêm thuộc ca bắt đầu ngày hôm trước.
 5. **Staff – Chăm sóc** hoặc **Staff – Điều dưỡng** nhận thông báo trong hệ thống và xem phân công ở **Công việc chăm sóc được giao**. Admin tạo các tài khoản với chức vụ tương ứng.
+
+## Equipment Management
+
+Chạy migration trên database hiện tại để hỗ trợ phân bổ thiết bị theo tầng.
+
+```powershell
+sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/equipment-management.sql
+```
+
+- **Manager** mở **Thiết bị** để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng.
+- **Staff** có thể xem danh mục và chi tiết thiết bị.
+
+## Resident Management
+
+Chạy migration để bổ sung thông tin xử lý và lịch sử yêu cầu vào database dự án.
+
+```powershell
+sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/resident-management.sql
+```
+
+- Sau check-in, **Người thân**, **Manager** và **Staff – Tiếp nhận** mở `/eldercare/residents`. Một hồ sơ có một yêu cầu đang xử lý tại một thời điểm, và Người thân chỉ xem được cư dân đã xác minh quan hệ.
+- **Gia hạn.** Người thân đề nghị ngày hết hạn mới. Manager xét duyệt, sau đó Staff ghi nhận thủ tục hoặc mã phụ lục. Hệ thống cập nhật ngày hết hạn hợp đồng và thời gian lưu trú.
+- **Chuyển phòng.** Người thân hoặc Staff đề nghị loại phòng. Sau khi Manager duyệt, Staff chọn giường trống phù hợp. Hệ thống kiểm tra lại, đổi trạng thái hai giường và lưu cả vị trí cũ lẫn mới. Phí hợp đồng hiện hành được giữ khi chuyển phòng.
+- **Kết thúc lưu trú.** Người thân gửi yêu cầu hoặc hệ thống tự mở yêu cầu khi đến ngày hết hạn hợp đồng. Manager xét duyệt và Staff kiểm tra bàn giao, giấy tờ cùng số dư của các hóa đơn đã phát hành. Check-out đóng hồ sơ và giải phóng giường khi các nghĩa vụ đã được xác nhận và không còn hóa đơn phải thu.
+- Kết quả xét duyệt và hoàn tất xuất hiện trong mục **Thông báo cho gia đình**. Job nền kiểm tra hợp đồng hết hạn mỗi 5 phút khi Tomcat chạy. Một kỳ hợp đồng chỉ tự mở một yêu cầu hết hạn.
 
 ## Daily Care and Resident Diary
 

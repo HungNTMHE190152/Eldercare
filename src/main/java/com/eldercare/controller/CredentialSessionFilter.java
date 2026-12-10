@@ -18,7 +18,7 @@ import java.sql.SQLException;
 /**
  * Signs out sessions whose password was changed or reset after they signed in.
  */
-@WebFilter(urlPatterns = {"/portal/*", "/admin/*", "/admissions/*", "/care/*", "/notifications", "/medications/*", "/profile", "/login", "/register"})
+@WebFilter(urlPatterns = {"/portal/*", "/admin/*", "/admissions/*", "/care/*", "/notifications", "/medications/*", "/equipment/*", "/residents/*", "/profile", "/login", "/register"})
 public final class CredentialSessionFilter implements Filter {
     private final AccountService accounts = new AccountService();
 
@@ -29,7 +29,7 @@ public final class CredentialSessionFilter implements Filter {
         if (session != null && session.getAttribute(SessionKeys.USER_ID) instanceof Integer id) {
             try {
                 if (!(session.getAttribute(SessionKeys.PASSWORD_STAMP) instanceof String stamp)
-                        || !accounts.sessionIsCurrent(id, stamp)) {
+                        || accounts.sessionAccount(id, stamp).isEmpty()) {
                     session.invalidate();
                 }
             } catch (SQLException exception) {
