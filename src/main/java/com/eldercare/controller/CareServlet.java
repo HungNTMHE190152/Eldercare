@@ -51,6 +51,7 @@ import java.util.TreeSet;
 public final class CareServlet extends HttpServlet {
     /** Medicine lines on the exam form. */
     private static final int MAX_MEDICINES = 8;
+    private static final int MAX_FEEDBACK = 4000;
     private final AccountService accounts = new AccountService();
     private final CareService care = new CareService();
     private final ExamService exams = new ExamService();
@@ -85,7 +86,7 @@ public final class CareServlet extends HttpServlet {
             permit(Set.of(Role.MANAGER, Role.DOCTOR, Role.FAMILY).contains(account.role()) || account.isCareWorker());
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post && (csrf == null || !csrf.equals(request.getParameter("csrf")))) {
-                View.displayError(response, 403);
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                 return;
             }
             request.setAttribute("csrf", csrf);
@@ -178,7 +179,8 @@ public final class CareServlet extends HttpServlet {
             return "plan/" + id;
         }
         return "plan/" + care.transition(account, id, action,
-                "feedback".equals(action) ? field(request, "feedback", 4000, true) : null,
+                "feedback".equals(action) ? Validation.text(request.getParameter("feedback"), MAX_FEEDBACK, true,
+                        Message.CARE_FEEDBACK_REQUIRED.formatted(MAX_FEEDBACK)) : null,
                 "revise".equals(action) ? draft(request, false) : null);
     }
 

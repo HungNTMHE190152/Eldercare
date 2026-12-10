@@ -50,9 +50,22 @@ public final class CareRepository {
 
     public List<Map<String, Object>> activeResidents(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT DISTINCT e.ElderlyID AS id, e.FullName AS name
-                FROM dbo.ElderlyProfiles e JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID
-                WHERE e.Status = 'ACTIVE' AND r.Status = 'ACTIVE' ORDER BY e.FullName
+                SELECT e.ElderlyID AS id, e.FullName AS name, room.name AS room,
+                       CASE WHEN EXISTS (SELECT 1 FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
+                            AND m.Status = 'COMPLETED' AND m.CareRecommendation IS NOT NULL) THEN 1 ELSE 0 END AS hasRecommendation,
+                       planRow.CarePlanID AS planId, planRow.Status AS planStatus
+                FROM dbo.ElderlyProfiles e
+                OUTER APPLY (SELECT TOP (1) CONCAT(l.BuildingName, N' · ', rm.RoomNumber) AS name
+                             FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
+                             JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
+                             WHERE r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE' ORDER BY r.ResidencyID DESC) room
+                OUTER APPLY (SELECT TOP (1) p.CarePlanID, p.Status FROM dbo.CarePlans p
+                             WHERE p.ElderlyID = e.ElderlyID
+                               AND p.Status IN ('DRAFT','WAITING_FEEDBACK','REVISION_REQUIRED','FAMILY_ACCEPTED','CONFIRMED','ACTIVE')
+                             ORDER BY p.CarePlanID DESC) planRow
+                WHERE e.Status = 'ACTIVE'
+                  AND EXISTS (SELECT 1 FROM dbo.ResidencyRecords r WHERE r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE')
+                ORDER BY e.FullName
                 """);
     }
 
@@ -166,7 +179,7 @@ public final class CareRepository {
     public List<Map<String, Object>> health(Connection connection, int resident) throws SQLException {
         return rows(connection, """
                 SELECT TOP (10) MeasuredAt AS measured, HeartRate AS heart, SystolicBP AS systolic,
-                       DiastolicBP AS diastolic, SpO2 AS spo, Temperature AS temperature
+                       DiastolicBP AS diastolic, SpO2 AS spo, Temperature AS temperature, BloodGlucose AS glucose
                 FROM dbo.HealthRecords WHERE ElderlyID=? ORDER BY MeasuredAt DESC
                 """, resident);
     }
@@ -229,20 +242,23 @@ public final class CareRepository {
                        m.ExaminationType AS type,m.Symptoms AS symptoms,m.Diagnosis AS findings,
                        m.TreatmentPlan AS treatment,m.CareRecommendation AS recommendation,m.ExaminationDate AS examined,
                        e.FullName AS elderly,e.DateOfBirth AS birth,e.Gender AS gender,
-                       e.MedicalHistory AS history,e.Allergies AS allergies
+                       e.MedicalHistory AS history,e.Allergies AS allergies,
+                       (SELECT TOP (1) r.PlannedEndDate FROM dbo.ResidencyRecords r
+                        WHERE r.ElderlyID=e.ElderlyID AND r.Status='ACTIVE') AS stayEnds
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
                 WHERE m.MedicalRecordID=? AND e.Status='ACTIVE' AND m.DoctorID=?
                 """, id, doctor);
     }
 
     /** Measurements taken in the 24 hours before the exam time, newest first. */
-    public List<Map<String, Object>> healthBefore(Connection connection, int resident, LocalDateTime at) throws SQLException {
+    public List<Map<String, Object>> healthBetween(Connection connection, int resident, LocalDateTime from, LocalDateTime at)
+            throws SQLException {
         return rows(connection, """
                 SELECT MeasuredAt AS measured, HeartRate AS heart, SystolicBP AS systolic, DiastolicBP AS diastolic,
                        SpO2 AS spo, Temperature AS temperature, BloodGlucose AS glucose
-                FROM dbo.HealthRecords WHERE ElderlyID=? AND MeasuredAt>DATEADD(HOUR,-24,?) AND MeasuredAt<=?
+                FROM dbo.HealthRecords WHERE ElderlyID=? AND MeasuredAt>? AND MeasuredAt<=?
                 ORDER BY MeasuredAt DESC
-                """, resident, at, at);
+                """, resident, from, at);
     }
 
     /** The last completed exam before this one, or an empty map. */

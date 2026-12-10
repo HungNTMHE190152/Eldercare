@@ -2,7 +2,6 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
-<c:set var="serviceNames" value="${{'Basic Daily Care':'Hỗ trợ sinh hoạt hằng ngày','Nursing Care':'Chăm sóc điều dưỡng','Physical Rehabilitation':'Hỗ trợ phục hồi thể chất','Special Nutrition':'Dinh dưỡng theo nhu cầu'}}"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -44,11 +43,12 @@
                     <c:when test="${empty catalog.services}"><p class="notice">Chưa có dịch vụ được mở đăng ký.</p></c:when>
                     <c:otherwise><div class="care-grid">
                         <c:forEach items="${catalog.services}" var="service"><article class="care-card public-card">
-                            <h3><c:out value="${serviceNames[service.name]}" default="${service.name}"/></h3>
+                            <h3><c:out value="${service.name}"/></h3>
                             <c:if test="${not empty service.description}"><p><c:out value="${service.description}"/></p></c:if>
                             <p class="public-price"><strong><fmt:formatNumber value="${service.price}"/> ₫</strong> / tháng</p>
                         </article></c:forEach>
-                    </div></c:otherwise>
+                    </div>
+                    <p>Có thể chọn nhiều dịch vụ cùng lúc. Giá dịch vụ chưa gồm tiền phòng.</p></c:otherwise>
                 </c:choose>
             </div>
         </section>

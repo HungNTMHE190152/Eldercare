@@ -15,6 +15,8 @@ import static com.eldercare.utils.Jdbc.update;
  * SQL for scheduling health examinations (MedicalRecords) and their notifications.
  */
 public final class ExamRepository {
+    /** How far back, in days, the list of finished exams goes. */
+    private static final int RECENT_DAYS = 30;
     private static final String EXAM = """
             SELECT m.MedicalRecordID AS id, m.ElderlyID AS resident, e.FullName AS elderly, m.ExaminationType AS type,
                    m.ScheduledAt AS scheduled, m.DoctorID AS doctorId, u.FullName AS doctor, m.Status AS status
@@ -71,12 +73,12 @@ public final class ExamRepository {
         return rows(connection, EXAM + " WHERE m.Status = 'SCHEDULED' AND e.Status = 'ACTIVE' ORDER BY m.ScheduledAt");
     }
 
-    /** Exams that ended in the last 30 days. */
+    /** Exams that ended in the last {@value #RECENT_DAYS} days, at most {@value #RECENT_DAYS} of them. */
     public List<Map<String, Object>> recent(Connection connection) throws SQLException {
-        return rows(connection, "SELECT TOP (30) * FROM (" + EXAM + """
-                WHERE m.Status IN ('COMPLETED','MISSED','CANCELLED') AND m.ScheduledAt >= DATEADD(DAY, -30, GETDATE())
+        return rows(connection, "SELECT TOP (?) * FROM (" + EXAM + """
+                WHERE m.Status IN ('COMPLETED','MISSED','CANCELLED') AND m.ScheduledAt >= DATEADD(DAY, ?, GETDATE())
                 ) x ORDER BY x.scheduled DESC
-                """);
+                """, RECENT_DAYS, -RECENT_DAYS);
     }
 
     // ---- Checks for one exam ----
@@ -116,12 +118,14 @@ public final class ExamRepository {
                 """, doctor).isEmpty();
     }
 
-    /** True when the doctor has another pending exam at exactly this time. */
-    public boolean doctorBusy(Connection connection, int doctor, LocalDateTime at, int exceptExam) throws SQLException {
+    /** True when the doctor has another pending exam starting less than {@code minutes} before or after this time. */
+    public boolean doctorBusy(Connection connection, int doctor, LocalDateTime at, int minutes, int exceptExam)
+            throws SQLException {
         return !one(connection, """
                 SELECT TOP (1) MedicalRecordID FROM dbo.MedicalRecords
-                WHERE DoctorID = ? AND ScheduledAt = ? AND Status = 'SCHEDULED' AND MedicalRecordID <> ?
-                """, doctor, at, exceptExam).isEmpty();
+                WHERE DoctorID = ? AND ABS(DATEDIFF(MINUTE, ScheduledAt, ?)) < ? AND Status = 'SCHEDULED'
+                  AND MedicalRecordID <> ?
+                """, doctor, at, minutes, exceptExam).isEmpty();
     }
 
     // ---- Changes ----

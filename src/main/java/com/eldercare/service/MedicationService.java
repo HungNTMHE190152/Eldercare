@@ -8,8 +8,13 @@ import com.eldercare.model.Role;
 import com.eldercare.repository.MedicationRepository;
 import com.eldercare.utils.Database;
 
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -51,6 +56,13 @@ public final class MedicationService {
     public static final int MISSED_AFTER_HOURS = 2;
     public static final int REFUSALS_TO_REPORT = 3;
     public static final int LOW_STOCK_DAYS = 3;
+    public static final int MAX_TIMES_PER_DAY = 6;
+    /** A dose shows as due this many minutes before its time, and as late this many minutes after. */
+    public static final int DOSE_WINDOW_MINUTES = 30;
+    /** A dose can be recorded at most this many hours before its time. */
+    public static final int EARLY_DOSE_HOURS = 1;
+    /** Medicine names suggested in the prescription form, read once from medicines.txt (no table needed). */
+    public static final List<String> SUGGESTED_NAMES = readNames("/medicines.txt");
 
     public static final Map<String, String> ROUTES = labels(
             "ORAL", "Uống", "SUBLINGUAL", "Ngậm dưới lưỡi", "INHALED", "Hít", "EYE", "Nhỏ mắt",
@@ -67,16 +79,20 @@ public final class MedicationService {
     // ---- Doctor: prescribing at the exam ----
 
     /**
-     * Saves the prescriptions written at an exam and stops the ones the doctor no longer wants.
+     * Saves the prescriptions written at an exam and stops the ones the doctor no longer wants. Every medicine must end by the
+     * last day of the stay.
      * Runs inside the exam transaction. Returns one line per new and per stopped medicine, for the family notification.
      */
-    public Prescribed prescribe(Connection connection, int exam, int resident, Object allergies,
+    public Prescribed prescribe(Connection connection, int exam, int resident, Object allergies, LocalDate stayEnds,
                                   List<PrescriptionDraft> drafts, List<Integer> stops, boolean allergyChecked)
             throws SQLException {
         LocalDate today = LocalDate.now(CenterTime.ZONE);
         var warnings = new ArrayList<String>();
         for (var draft : drafts) {
             check(draft, today);
+            if (stayEnds != null && draft.ends().isAfter(stayEnds)) {
+                throw new IllegalArgumentException(Message.MED_AFTER_STAY.formatted(draft.name(), stayEnds.format(DAY)));
+            }
             String allergy = allergyMatch(allergies, draft.name());
             if (allergy != null) {
                 warnings.add(Message.MED_ALLERGY_ITEM.formatted(draft.name(), allergy));
@@ -128,8 +144,8 @@ public final class MedicationService {
         if (!ROUTES.containsKey(draft.route()) || !UNITS.contains(draft.unit())) {
             throw new IllegalArgumentException(Message.MED_FIELD_INVALID.formatted(draft.name()));
         }
-        if (draft.times().isEmpty() || draft.times().size() > 6) {
-            throw new IllegalArgumentException(Message.MED_TIMES_INVALID.formatted(draft.name()));
+        if (draft.times().isEmpty() || draft.times().size() > MAX_TIMES_PER_DAY) {
+            throw new IllegalArgumentException(Message.MED_TIMES_INVALID.formatted(draft.name(), MAX_TIMES_PER_DAY));
         }
         if (draft.starts().isBefore(today) || draft.ends().isBefore(draft.starts())) {
             throw new IllegalArgumentException(Message.MED_DATES_INVALID.formatted(draft.name()));
@@ -204,8 +220,8 @@ public final class MedicationService {
                     LocalDateTime now = now();
                     for (var dose : doses) {
                         LocalDateTime at = ((Timestamp) dose.get("scheduled")).toLocalDateTime();
-                        dose.put("due", !at.isAfter(now.plusMinutes(30)));
-                        dose.put("late", at.isBefore(now.minusMinutes(30)));
+                        dose.put("due", !at.isAfter(now.plusMinutes(DOSE_WINDOW_MINUTES)));
+                        dose.put("late", at.isBefore(now.minusMinutes(DOSE_WINDOW_MINUTES)));
                         dose.put("dosage", number(dose.get("dosage")));
                     }
                     data.put("doses", doses);
@@ -416,8 +432,8 @@ public final class MedicationService {
                 throw new IllegalStateException(Message.MED_DOSE_DONE);
             }
             LocalDateTime at = ((Timestamp) row.get("scheduled")).toLocalDateTime();
-            if (at.isAfter(now().plusHours(1))) {
-                throw new IllegalStateException(Message.MED_DOSE_TOO_EARLY);
+            if (at.isAfter(now().plusHours(EARLY_DOSE_HOURS))) {
+                throw new IllegalStateException(Message.MED_DOSE_TOO_EARLY.formatted(EARLY_DOSE_HOURS));
             }
             int prescription = (Integer) row.get("prescription");
             var item = decorate(List.of(medications.lockPrescription(connection, prescription))).getFirst();
@@ -542,5 +558,15 @@ public final class MedicationService {
             map.put(pairs[index], pairs[index + 1]);
         }
         return java.util.Collections.unmodifiableMap(map);
+    }
+
+    /** Reads one name per line, skipping blank lines and # comments. */
+    private static List<String> readNames(String resource) {
+        try (var reader = new BufferedReader(new InputStreamReader(
+                MedicationService.class.getResourceAsStream(resource), StandardCharsets.UTF_8))) {
+            return reader.lines().map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("#")).toList();
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 }

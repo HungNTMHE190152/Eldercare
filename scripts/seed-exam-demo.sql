@@ -20,14 +20,14 @@ DECLARE @t datetime = CAST(@today AS datetime);
 -- Accounts (reuse the SePay demo accounts when they exist)
 DECLARE @u TABLE (Email nvarchar(254), RoleName nvarchar(50), FullName nvarchar(150), Position nvarchar(30), Specialization nvarchar(150));
 INSERT @u VALUES
- ('admin@eldercare.demo',     'Administrator', N'Quản trị viên Demo', NULL, NULL),
- ('manager@eldercare.demo',   'Manager',       N'Quản lý Demo', NULL, NULL),
+ ('admin@eldercare.demo',     'Administrator', N'Quản trị viên Phan Anh Tú', NULL, NULL),
+ ('manager@eldercare.demo',   'Manager',       N'Quản lý Trần Quốc Bảo', NULL, NULL),
  ('doctor1@eldercare.demo',   'Doctor',        N'BS. Trần Minh Đức', NULL, N'Nội tổng quát'),
  ('doctor2@eldercare.demo',   'Doctor',        N'BS. Phạm Thu Hà', NULL, N'Lão khoa'),
  ('nurse@eldercare.demo',     'Staff',         N'Điều dưỡng Ngô Thị Mai', 'Nurse', NULL),
  ('caregiver@eldercare.demo', 'Staff',         N'Chăm sóc Đỗ Văn Hùng', 'Caregiver', NULL),
- ('reception@eldercare.demo', 'Staff',         N'Tiếp nhận Demo', 'Receptionist', NULL),
- ('cashier@eldercare.demo',   'Staff',         N'Thu ngân Demo', 'Cashier', NULL),
+ ('reception@eldercare.demo', 'Staff',         N'Tiếp nhận Lý Thu Trang', 'Receptionist', NULL),
+ ('cashier@eldercare.demo',   'Staff',         N'Thu ngân Hoàng Mỹ Linh', 'Cashier', NULL),
  ('family@eldercare.demo',    'Family',        N'Nguyễn Thị Lan (Người thân)', NULL, NULL),
  ('family2@eldercare.demo',   'Family',        N'Lê Văn Tuấn (Người thân)', NULL, NULL);
 INSERT dbo.Users (RoleID, FullName, Email, PasswordHash, Position, Specialization, Status)
@@ -96,8 +96,8 @@ BEGIN
 
     INSERT dbo.Contracts (RequestID, CreatedBy, ContractCode, StartDate, EndDate, RoomFee, CareFee, Terms, Status,
         ResidencyID, ConfirmedAt, ApprovedBy, ApprovedAt)
-    VALUES (@req, @reception, 'EC-EXAM-' + @code, CAST(@start AS date), DATEADD(MONTH, 6, CAST(@start AS date)),
-        8000000, 0, N'Hợp đồng mẫu dùng kiểm thử khám sức khỏe.', 'CONFIRMED', @res, @start, @manager, SYSUTCDATETIME());
+    VALUES (@req, @reception, 'HD-2026-' + @code, CAST(@start AS date), DATEADD(MONTH, 6, CAST(@start AS date)),
+        8000000, 0, N'Lưu trú dài hạn, chăm sóc theo kế hoạch hằng tháng.', 'CONFIRMED', @res, @start, @manager, SYSUTCDATETIME());
 
     UPDATE @e SET ElderlyID = @id, RequestID = @req, ResidencyID = @res WHERE Code = @code;
     FETCH NEXT FROM c INTO @code, @family, @room, @days;

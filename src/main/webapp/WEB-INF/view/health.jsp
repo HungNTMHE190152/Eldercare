@@ -1,4 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
+<%@ page import="com.eldercare.service.HealthService" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
@@ -12,19 +13,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<header class="site-header">
-    <div class="shell header-inner">
-        <%@ include file="brand.jspf" %>
-        <nav aria-label="Điều dưỡng">
-            <a href="${ctx}/portal">Khu vực của tôi</a><a href="${ctx}/care">Chăm sóc</a><a href="${ctx}/care/health" aria-current="page">Chỉ số sức khỏe</a><a href="${ctx}/medications">Thuốc</a>
-        </nav>
-        <%@ include file="notify-bell.jspf" %>
-        <form method="post" action="${ctx}/logout">
-            <input type="hidden" name="csrf" value="${csrf}">
-            <button class="button button-outline" type="submit">Đăng xuất</button>
-        </form>
-    </div>
-</header>
+<%@ include file="app-header.jspf" %>
 <main class="shell portal">
     <div class="workflow-toolbar workflow-toolbar-compact">
         <div>
@@ -42,27 +31,26 @@
     </c:if>
     <c:if test="${empty error and not empty param.saved}">
         <p class="notice" role="status">Đã lưu <c:out value="${param.saved}"/> lần đo.
-            <c:if test="${param.alerts > 0}"> Có <c:out value="${param.alerts}"/> cư dân có chỉ số vượt ngưỡng, bác sĩ đã được báo ngay.</c:if></p>
+            <c:if test="${not empty param.alerts and param.alerts != '0'}"> Có <c:out value="${param.alerts}"/> cư dân có chỉ số vượt ngưỡng, bác sĩ đã được báo ngay.</c:if></p>
     </c:if>
 
     <section class="workflow-card workflow-action">
-        <h2>Tải lên file chỉ số</h2>
-        <p>File .csv hoặc .xlsx, tối đa 1 MB và 500 dòng, theo đúng thứ tự cột của file mẫu. Chỉ nhận lần đo trong 24 giờ gần nhất.
-            Nếu có một dòng sai, hệ thống không lưu dòng nào và liệt kê lỗi để bạn sửa file rồi tải lên lại.</p>
+        <h2>Tải lên tệp chỉ số</h2>
+        <p>Dùng tệp mẫu (Excel hoặc CSV), tối đa ${HealthService.MAX_ROWS} dòng và ${HealthService.MAX_MEGABYTES} MB. Chỉ nhận lần đo trong ${HealthService.MAX_AGE_HOURS} giờ gần nhất. Nếu có dòng sai, hệ thống chưa lưu gì và chỉ ra từng lỗi để bạn sửa rồi tải lên lại.</p>
         <form method="post" enctype="multipart/form-data" class="workflow-action-form">
             <input type="hidden" name="csrf" value="${csrf}">
-            <label>File chỉ số<input type="file" name="file" accept=".csv,.xlsx" required></label>
+            <label>Tệp chỉ số<input type="file" name="file" accept=".csv,.xlsx" required></label>
             <div class="actions">
                 <button class="button" name="action" value="upload">Kiểm tra và lưu</button>
-                <a class="quiet-link" href="${ctx}/care/health?template">Tải file mẫu (.csv)</a>
+                <a class="quiet-link" href="${ctx}/care/health?template">Tải tệp mẫu</a>
             </div>
         </form>
         <details>
             <summary>Các cột và giới hạn hợp lệ</summary>
             <ul class="workflow-services">
-                <li>Mã cư dân và Họ tên: lấy từ file mẫu; họ tên phải khớp với mã.</li>
-                <li>Thời điểm đo: dd/MM/yyyy HH:mm, không ở tương lai và không cũ hơn 24 giờ.</li>
-                <li>Nhịp tim 20–250 lần/phút · Huyết áp tâm thu 50–260 và tâm trương 30–160 mmHg (tâm thu lớn hơn tâm trương) · SpO2 50–100 % · Nhiệt độ 30–43 °C · Đường huyết 20–600 mg/dL.</li>
+                <li>Mã cư dân và Họ tên: lấy từ tệp mẫu; họ tên phải khớp với mã.</li>
+                <li>Thời điểm đo: ngày/tháng/năm giờ:phút (ví dụ 09/12/2026 08:30), không ở tương lai và không cũ hơn ${HealthService.MAX_AGE_HOURS} giờ.</li>
+                <li>${HealthService.limits()}. Huyết áp tâm thu phải lớn hơn tâm trương.</li>
                 <li>Có thể để trống chỉ số không đo, nhưng mỗi dòng cần ít nhất một chỉ số. Dòng chưa nhập gì được bỏ qua.</li>
             </ul>
         </details>
@@ -74,7 +62,7 @@
         <div class="workflow-fields">
             <label>Cư dân<select name="resident" required>
                 <option value="">Chọn cư dân</option>
-                <c:forEach items="${residents}" var="resident"><option value="${resident.id}" ${param.resident == resident.id ? 'selected' : ''}><c:out value="${resident.name}"/><c:if test="${not empty resident.room}"> · <c:out value="${resident.room}"/></c:if></option></c:forEach>
+                <c:forEach items="${residents}" var="resident"><option value="${resident.id}" ${param.resident == resident.id.toString() ? 'selected' : ''}><c:out value="${resident.name}"/><c:if test="${not empty resident.room}"> · <c:out value="${resident.room}"/></c:if></option></c:forEach>
             </select></label>
             <label>Thời điểm đo<input type="datetime-local" name="measured" max="${now}" value="<c:out value='${empty param.measured ? now : param.measured}'/>" required></label>
             <label>Nhịp tim (lần/phút)<input name="heart" inputmode="decimal" value="<c:out value='${param.heart}'/>"></label>

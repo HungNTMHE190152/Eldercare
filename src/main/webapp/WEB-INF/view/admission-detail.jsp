@@ -8,14 +8,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Hồ sơ #${entry.id} | ElderCare</title>
+    <title>Hồ sơ lưu trú · <c:out value="${entry.elderly}"/> | ElderCare</title>
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
     <%@ include file="admission-header.jspf" %>
     <main class="shell portal">
         <div class="workflow-toolbar">
-            <div><p class="eyebrow">Hồ sơ lưu trú #${entry.id}</p><h1><c:out value="${entry.elderly}"/></h1></div>
+            <div><p class="eyebrow">Hồ sơ lưu trú<c:if test="${navUser.role != 'FAMILY'}"> #${entry.id}</c:if></p><h1><c:out value="${entry.elderly}"/></h1></div>
             <a class="quiet-link" href="${pageContext.request.contextPath}/admissions">← Danh sách hồ sơ</a>
         </div>
         <p class="workflow-status"><c:out value="${statuses[status]}" default="${status}"/></p>
@@ -26,7 +26,7 @@
             <section class="workflow-card">
                 <h2>Thông tin người cao tuổi</h2>
                 <dl class="workflow-facts">
-                    <dt>Ngày sinh</dt><dd>${entry.birth}</dd>
+                    <dt>Ngày sinh</dt><dd><c:if test="${not empty entry.birth}"><fmt:parseDate parseLocale="en" value="${entry.birth}" pattern="yyyy-MM-dd" var="birthDate" type="date"/><fmt:formatDate value="${birthDate}" pattern="dd/MM/yyyy"/></c:if></dd>
                     <dt>Giới tính</dt><dd><c:out value="${entry.gender}"/></dd>
                     <dt>Địa chỉ</dt><dd><c:out value="${entry.address}" default="—"/></dd>
                     <dt>Tiền sử bệnh</dt><dd><c:out value="${entry.history}" default="—"/></dd>
@@ -49,7 +49,7 @@
             <section class="workflow-card">
                 <h2>Phòng và dịch vụ</h2>
                 <dl class="workflow-facts">
-                    <dt>Dự kiến lưu trú</dt><dd>${entry.starts} → ${entry.ends}</dd>
+                    <dt>Dự kiến lưu trú</dt><dd><c:if test="${not empty entry.starts}"><fmt:parseDate parseLocale="en" value="${entry.starts}" pattern="yyyy-MM-dd" var="detailStartDate" type="date"/><fmt:formatDate value="${detailStartDate}" pattern="dd/MM/yyyy"/></c:if> → <c:if test="${not empty entry.ends}"><fmt:parseDate parseLocale="en" value="${entry.ends}" pattern="yyyy-MM-dd" var="detailEndDate" type="date"/><fmt:formatDate value="${detailEndDate}" pattern="dd/MM/yyyy"/></c:if></dd>
                     <dt>Loại phòng</dt><dd><c:out value="${entry.roomType}"/></dd>
                     <c:if test="${not empty entry.bed}">
                         <dt>Phòng và giường</dt><dd><c:out value="${entry.building}"/> · Tầng ${entry.floor} · Phòng <c:out value="${entry.room}"/> · Giường <c:out value="${entry.bed}"/></dd>
@@ -97,7 +97,7 @@
                                 <dt>Đã xác minh</dt><dd><fmt:formatNumber value="${entry.initialPayment.verified}"/> ₫</dd>
                                 <dt>Còn thiếu</dt><dd><fmt:formatNumber value="${entry.initialPayment.balance > 0 ? entry.initialPayment.balance : 0}"/> ₫</dd>
                             </dl>
-                            <p class="${entry.initialPayment.paid ? 'notice' : 'error'}">${entry.initialPayment.paid ? 'Đã xác minh thanh toán đủ.' : 'Chưa đủ điều kiện thanh toán để check-in.'}</p>
+                            <p class="${entry.initialPayment.paid ? 'notice' : 'error'}">${entry.initialPayment.paid ? 'Đã xác minh thanh toán đủ.' : 'Chưa đủ điều kiện thanh toán để tiếp nhận vào ở.'}</p>
                             <c:if test="${role == 'FAMILY' and entry.initialPayment.collectible and not entry.initialPayment.paid}">
                                 <div class="actions">
                                     <a class="button" href="${pageContext.request.contextPath}/admissions/${entry.id}/sepay">Thanh toán online qua SePay (VietQR)</a>
@@ -191,7 +191,7 @@
             </c:when>
             <c:when test="${role == 'STAFF' and status == 'CONFIRMED'}">
                 <form class="workflow-card workflow-action" method="post">
-                    <h2>Check-in người cao tuổi</h2>
+                    <h2>Tiếp nhận người cao tuổi vào ở</h2>
                     <c:choose>
                         <c:when test="${entry.initialPayment.paid}"><p>Thu ngân đã đối soát đủ tiền. Xác nhận người cao tuổi đã đến để ghi nhận thời điểm tiếp nhận. Quản lý sẽ được thông báo để tạo lịch khám ban đầu.</p></c:when>
                         <c:otherwise><p>Chờ Thu ngân xác minh thanh toán đủ khoản ban đầu. Sau khi được xác minh, tải lại hồ sơ để tiếp tục.</p></c:otherwise>

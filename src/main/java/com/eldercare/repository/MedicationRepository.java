@@ -24,6 +24,8 @@ import static com.eldercare.utils.Jdbc.update;
  * or STOPPED by a doctor. Schedule status: PENDING -> GIVEN, REFUSED or MISSED; CANCELLED when stopped.
  */
 public final class MedicationRepository {
+    /** A finished prescription stays on the family page this many days after its end date. */
+    private static final int FINISHED_VISIBLE_DAYS = 30;
     private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
 
     /** Columns shared by every prescription query. Needs aliases p (Prescriptions), m (MedicalRecords), e (ElderlyProfiles). */
@@ -95,9 +97,9 @@ public final class MedicationRepository {
         return rows(connection, "SELECT " + COLUMNS + FROM + """
                 WHERE EXISTS (SELECT 1 FROM dbo.FamilyRelationships f WHERE f.ElderlyID = m.ElderlyID
                               AND f.FamilyUserID = ? AND f.VerificationStatus = 'VERIFIED')
-                  AND (p.Status <> 'COMPLETED' OR p.EndDate >= DATEADD(DAY, -30, CAST(GETDATE() AS date)))
+                  AND (p.Status <> 'COMPLETED' OR p.EndDate >= DATEADD(DAY, ?, CAST(GETDATE() AS date)))
                 ORDER BY m.ExaminationDate DESC, p.MedicalRecordID DESC, p.PrescriptionID
-                """, user);
+                """, user, -FINISHED_VISIBLE_DAYS);
     }
 
     /** The prescriptions written at one exam, locked for an update. */

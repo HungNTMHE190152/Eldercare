@@ -37,9 +37,12 @@ import static com.eldercare.utils.Jdbc.transaction;
  * </pre>
  */
 public final class HealthService {
-    public static final int MAX_BYTES = 1024 * 1024;
+    public static final int MAX_MEGABYTES = 1;
+    public static final int MAX_BYTES = MAX_MEGABYTES * 1024 * 1024;
     public static final int MAX_ROWS = 500;
     public static final int MAX_AGE_HOURS = 24;
+    /** Measuring devices may run a few minutes fast; a reading this far in the future is still accepted. */
+    private static final int CLOCK_TOLERANCE_MINUTES = 5;
     public static final String MANUAL_SOURCE = "Nhập tay";
 
     /** Measurement columns in file order: key, column name, plausible minimum and maximum. */
@@ -60,6 +63,15 @@ public final class HealthService {
     private static final DateTimeFormatter SHOWN = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private record Field(String key, String label, String unit, int min, int max) {}
+
+    /** The accepted range of every measurement, for the help text on the upload page. */
+    public static String limits() {
+        var parts = new ArrayList<String>();
+        for (Field field : FIELDS) {
+            parts.add("%s %d–%d %s".formatted(field.label(), field.min(), field.max(), field.unit()));
+        }
+        return String.join(" · ", parts);
+    }
 
     private record Reading(int line, int resident, LocalDateTime measured, Map<String, BigDecimal> values) {}
 
@@ -113,7 +125,7 @@ public final class HealthService {
             throw new IllegalArgumentException(Message.HEALTH_FILE_TYPE);
         }
         if (content.length == 0 || content.length > MAX_BYTES) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_SIZE);
+            throw new IllegalArgumentException(Message.HEALTH_FILE_SIZE.formatted(MAX_MEGABYTES));
         }
         List<List<String>> rows;
         try {
@@ -189,7 +201,7 @@ public final class HealthService {
                 LocalDateTime measured = time(cell(row, 2));
                 if (measured == null) {
                     errors.add(where + Message.HEALTH_BAD_TIME.formatted(cell(row, 2)));
-                } else if (measured.isAfter(now.plusMinutes(5))) {
+                } else if (measured.isAfter(now.plusMinutes(CLOCK_TOLERANCE_MINUTES))) {
                     errors.add(where + Message.HEALTH_FUTURE_TIME.formatted(measured.format(SHOWN)));
                 } else if (measured.isBefore(now.minusHours(MAX_AGE_HOURS))) {
                     errors.add(where + Message.HEALTH_OLD_TIME.formatted(measured.format(SHOWN), MAX_AGE_HOURS));

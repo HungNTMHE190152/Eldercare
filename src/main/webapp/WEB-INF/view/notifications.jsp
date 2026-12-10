@@ -11,19 +11,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<header class="site-header">
-    <div class="shell header-inner">
-        <%@ include file="brand.jspf" %>
-        <nav aria-label="Điều hướng chính">
-            <a href="${pageContext.request.contextPath}/portal">Khu vực của tôi</a>
-        </nav>
-        <%@ include file="notify-bell.jspf" %>
-        <form method="post" action="${pageContext.request.contextPath}/logout">
-            <input type="hidden" name="csrf" value="${csrf}">
-            <button class="button button-outline" type="submit">Đăng xuất</button>
-        </form>
-    </div>
-</header>
+<%@ include file="app-header.jspf" %>
 <main class="shell portal">
     <div class="workflow-toolbar workflow-toolbar-compact">
         <div>

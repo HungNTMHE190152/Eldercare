@@ -8,8 +8,10 @@
 --   E3 Phạm Văn Cường  periodic exam yesterday was not done (becomes MISSED), abnormal readings today
 --                      -> Manager books a make-up exam with doctor1, doctor1 examines and sees red values
 --   E4 Hoàng Thị Dung  last periodic exam 28 days ago, due in 2 days without a schedule -> Manager books it;
---                      takes Paracetamol 500mg at 08:00, 14:00, 20:00 (yesterday given, today pending) -> Nurse records doses
--- Medication flow to show live: doctor1 examines An and prescribes -> family confirms -> nurse receives -> nurse gives.
+--                      takes Paracetamol 500mg at 08:00, 14:00, 20:00 brought by the family (yesterday given, today pending)
+--                      -> Nurse records doses
+-- Medication flow to show live: doctor1 examines An and prescribes -> family confirms and
+-- buys the medicine -> nurse receives and checks it -> nurse gives.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
@@ -18,7 +20,7 @@ INSERT @e (Code, ElderlyID, DaysIn)
 SELECT RIGHT(c.ContractCode, 2), r.ElderlyID, v.DaysIn
 FROM dbo.Contracts c JOIN dbo.AdmissionRequests r ON r.RequestID = c.RequestID
 JOIN (VALUES ('E1', 0), ('E2', 35), ('E3', 60), ('E4', 40)) v(Code, DaysIn) ON v.Code = RIGHT(c.ContractCode, 2)
-WHERE c.ContractCode LIKE 'EC-EXAM-E_';
+WHERE (c.ContractCode LIKE 'HD-2026-E_' OR c.ContractCode LIKE 'EC-EXAM-E_');
 IF (SELECT COUNT(*) FROM @e) <> 4
 BEGIN
     RAISERROR('Run scripts/seed-exam-demo.sql first.', 16, 1);

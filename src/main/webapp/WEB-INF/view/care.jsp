@@ -1,4 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
+<%@ page import="com.eldercare.service.CareService, com.eldercare.service.MedicationService" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
@@ -13,26 +14,23 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<header class="site-header">
-    <div class="shell header-inner">
-        <%@ include file="brand.jspf" %>
-        <nav aria-label="Chăm sóc">
-            <a href="${pageContext.request.contextPath}/portal">Khu vực của tôi</a><a href="${root}">Chăm sóc</a><c:if test="${nurse}"><a href="${root}/health">Chỉ số sức khỏe</a></c:if><c:if test="${role != 'MANAGER'}"><a href="${pageContext.request.contextPath}/medications">Thuốc</a></c:if>
-        </nav>
-        <%@ include file="notify-bell.jspf" %>
-        <form method="post" action="${pageContext.request.contextPath}/logout">
-            <input type="hidden" name="csrf" value="${csrf}">
-            <button class="button button-outline" type="submit">Đăng xuất</button>
-        </form>
-    </div>
-</header>
+<%@ include file="app-header.jspf" %>
 <main class="shell portal">
-    <div class="workflow-toolbar${role == 'DOCTOR' ? ' workflow-toolbar-compact' : ''}">
+    <div class="workflow-toolbar workflow-toolbar-compact">
         <div>
             <p class="eyebrow">${role == 'DOCTOR' ? 'Bác sĩ' : role == 'STAFF' ? 'Nhân viên chăm sóc' : role == 'MANAGER' ? 'Quản lý' : 'Người thân'}</p>
             <h1>${role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : role == 'STAFF' ? 'Công việc được giao' : 'Kế hoạch chăm sóc'}</h1>
         </div>
         <c:if test="${not empty plan or not empty resident or not empty exam}"><a class="quiet-link" href="${root}">← Quay lại danh sách</a></c:if>
+        <c:if test="${role == 'MANAGER' and empty plan and empty resident and empty exam}">
+            <div class="toolbar-side">
+                <p class="toolbar-summary" role="status">
+                    <span class="workflow-status">${residents.size()} cư dân đang lưu trú</span>
+                    <span class="workflow-status status-muted">${plans.size()} kế hoạch</span>
+                </p>
+                <a class="button" href="${root}/exams">Lịch khám sức khỏe</a>
+            </div>
+        </c:if>
         <c:if test="${role == 'DOCTOR' and empty exam}">
             <p class="toolbar-summary" role="status">
                 <span class="workflow-status">${pending.size()} lịch chờ khám</span>
@@ -58,9 +56,9 @@
                 </dl>
             </section>
             <section class="workflow-card workflow-action">
-                <h2>Chỉ số sức khỏe 24 giờ trước giờ khám</h2>
+                <h2>Chỉ số sức khỏe ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám</h2>
                 <c:choose>
-                    <c:when test="${empty readings}"><p class="notice">Chưa có chỉ số nào trong 24 giờ trước giờ khám.</p></c:when>
+                    <c:when test="${empty readings}"><p class="notice">Chưa có chỉ số nào trong ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám.</p></c:when>
                     <c:otherwise>
                         <c:choose>
                             <c:when test="${abnormalCount > 0}"><p class="error" role="status">Có ${abnormalCount} chỉ số vượt ngưỡng cảnh báo.</p></c:when>
@@ -140,7 +138,7 @@
                 <section class="workflow-card workflow-action">
                     <h2><c:out value="${plan.title}"/> · <c:out value="${plan.elderly}"/></h2>
                     <p><span class="workflow-status"><c:out value="${labels[plan.status]}" default="${plan.status}"/></span></p>
-                    <p>Thời gian ${plan.starts} → ${plan.ends}</p>
+                    <p>Thời gian <c:if test="${not empty plan.starts}"><fmt:parseDate parseLocale="en" value="${plan.starts}" pattern="yyyy-MM-dd" var="planStartDate" type="date"/><fmt:formatDate value="${planStartDate}" pattern="dd/MM/yyyy"/></c:if> → <c:if test="${not empty plan.ends}"><fmt:parseDate parseLocale="en" value="${plan.ends}" pattern="yyyy-MM-dd" var="planEndDate" type="date"/><fmt:formatDate value="${planEndDate}" pattern="dd/MM/yyyy"/></c:if></p>
                     <p class="workflow-terms"><c:out value="${plan.description}"/></p>
                     <c:if test="${not empty plan.feedback}"><p class="notice"><strong>Phản hồi người thân</strong><br><c:out value="${plan.feedback}"/></p></c:if>
                     <c:if test="${not empty plan.previousId}"><a href="${root}/plan/${plan.previousId}">Xem phiên bản trước</a></c:if>
@@ -217,13 +215,13 @@
                                         </select></label>
                                         <label>Nhân viên<select name="employee" required>
                                             <option value="">Chọn nhân viên</option>
-                                            <c:forEach items="${employees}" var="staff"><option value="${staff.id}" ${param.employee == staff.id ? 'selected' : ''}><c:out value="${staff.name}"/> · ${staff.position == 'Nurse' ? 'Điều dưỡng' : 'Chăm sóc'}</option></c:forEach>
+                                            <c:forEach items="${employees}" var="staff"><option value="${staff.id}" ${param.employee == staff.id.toString() ? 'selected' : ''}><c:out value="${staff.name}"/> · ${staff.position == 'Nurse' ? 'Điều dưỡng' : 'Chăm sóc'}</option></c:forEach>
                                         </select></label>
                                         <label>Ngày giờ thực hiện<input name="at" type="datetime-local" value="<c:out value='${param.at}'/>" required></label>
                                         <label>Ca làm việc<select name="shift" required>
-                                            <option value="Morning" ${param.shift == 'Morning' ? 'selected' : ''}>Sáng (06:00–14:00)</option>
-                                            <option value="Afternoon" ${param.shift == 'Afternoon' ? 'selected' : ''}>Chiều (14:00–22:00)</option>
-                                            <option value="Night" ${param.shift == 'Night' ? 'selected' : ''}>Đêm (22:00–06:00)</option>
+                                            <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
+                                                <option value="${shift.key}" ${param.shift == shift.key ? 'selected' : ''}>${states[shift.key]} (${shift.value}–${shift.value.plusHours(CareService.SHIFT_HOURS)})</option>
+                                            </c:forEach>
                                         </select></label>
                                         <label class="workflow-wide">Hướng dẫn công việc<textarea name="description" maxlength="4000"><c:out value="${param.description}"/></textarea></label>
                                     </div>
@@ -243,7 +241,7 @@
                     <c:otherwise>
                         <div class="workflow-table-wrap"><table class="workflow-table">
                             <thead><tr><th scope="col">Giờ hẹn</th><th scope="col">Người cao tuổi</th><th scope="col">Phòng</th>
-                                <th scope="col">Loại khám</th><th scope="col">Chỉ số 24 giờ</th><th scope="col">Thao tác</th></tr></thead>
+                                <th scope="col">Loại khám</th><th scope="col">Chỉ số ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ</th><th scope="col">Thao tác</th></tr></thead>
                             <tbody><c:forEach items="${pending}" var="item"><tr>
                                 <th scope="row"><fmt:formatDate value="${item.scheduled}" pattern="dd/MM HH:mm"/>
                                     <c:if test="${item.today}"> <span class="workflow-status">Hôm nay</span></c:if></th>
@@ -252,6 +250,7 @@
                                 <td>${item.type == 'INITIAL' ? 'Khám ban đầu' : item.type == 'PERIODIC' ? 'Khám định kỳ' : 'Khám bổ sung'}</td>
                                 <td><c:choose>
                                     <c:when test="${item.abnormal > 0}"><span class="workflow-status status-alert">${item.abnormal} chỉ số bất thường</span></c:when>
+                                    <c:when test="${item.readings == 0}">Chưa có chỉ số</c:when>
                                     <c:otherwise>Bình thường</c:otherwise>
                                 </c:choose></td>
                                 <td><a class="button" href="${root}/exam/${item.id}">Khám</a></td>
@@ -282,22 +281,113 @@
         </c:when>
         <c:when test="${role != 'STAFF'}">
             <c:if test="${role == 'MANAGER'}">
-                <p><a class="button" href="${root}/exams">Lịch khám sức khỏe</a></p>
                 <section class="workflow-card workflow-action">
-                    <h2>Cư dân đang lưu trú</h2>
-                    <c:if test="${empty residents}"><p>Chưa có cư dân đã check-in.</p></c:if>
-                    <ul class="workflow-services"><c:forEach items="${residents}" var="item"><li>
-                        <a href="${root}/resident/${item.id}"><c:out value="${item.name}"/> · Mở hồ sơ và lập kế hoạch</a>
-                    </li></c:forEach></ul>
+                    <div class="care-card-head">
+                        <h2>Cư dân đang lưu trú</h2>
+                        <c:if test="${not empty residents}">
+                            <input type="search" class="care-filter" placeholder="Tìm theo tên hoặc phòng..." aria-label="Tìm cư dân">
+                        </c:if>
+                    </div>
+                    <c:choose>
+                        <c:when test="${empty residents}">
+                            <div class="care-empty">
+                                <p>Chưa có cư dân đang lưu trú.</p>
+                            </div>
+                        </c:when>
+                        <c:otherwise>
+                            <div class="care-resident-grid">
+                                <c:forEach items="${residents}" var="item">
+                                    <c:set var="resStatusClass" value="${item.planStatus == 'REVISION_REQUIRED' ? ' status-alert' : (item.planStatus == 'DRAFT' or item.planStatus == 'WAITING_FEEDBACK' or item.planStatus == 'FAMILY_ACCEPTED') ? ' status-warn' : ''}"/>
+                                    <article class="care-resident-card" data-search="<c:out value='${item.name} ${item.room}'/>">
+                                        <div class="care-resident-info">
+                                            <strong><c:out value="${item.name}"/></strong>
+                                            <c:if test="${not empty item.room}"><small><c:out value="${item.room}"/></small></c:if>
+                                            <c:choose>
+                                                <c:when test="${not empty item.planStatus}">
+                                                    <span class="workflow-status${resStatusClass}"><c:out value="${labels[item.planStatus]}" default="${item.planStatus}"/></span>
+                                                </c:when>
+                                                <c:when test="${item.hasRecommendation == 1}">
+                                                    <span class="workflow-status">Sẵn sàng lập kế hoạch</span>
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <span class="workflow-status status-muted">Chờ khuyến nghị bác sĩ</span>
+                                                </c:otherwise>
+                                            </c:choose>
+                                        </div>
+                                        <div class="care-resident-actions">
+                                            <c:choose>
+                                                <c:when test="${not empty item.planId}">
+                                                    <a class="button button-outline care-btn-sm" href="${root}/plan/${item.planId}">Xem kế hoạch</a>
+                                                    <a class="quiet-link" href="${root}/resident/${item.id}">Hồ sơ</a>
+                                                </c:when>
+                                                <c:when test="${item.hasRecommendation == 1}">
+                                                    <a class="button care-btn-sm" href="${root}/resident/${item.id}">Lập kế hoạch</a>
+                                                </c:when>
+                                                <c:otherwise>
+                                                    <a class="button button-outline care-btn-sm" href="${root}/resident/${item.id}">Xem hồ sơ</a>
+                                                </c:otherwise>
+                                            </c:choose>
+                                        </div>
+                                    </article>
+                                </c:forEach>
+                            </div>
+                            <p class="care-empty-filter" hidden>Không tìm thấy cư dân phù hợp.</p>
+                            <script>
+                            (function () {
+                                var input = document.querySelector('.care-filter');
+                                if (!input) return;
+                                var cards = Array.from(document.querySelectorAll('.care-resident-card'));
+                                var empty = document.querySelector('.care-empty-filter');
+                                var plain = function (s) {
+                                    return (s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
+                                };
+                                input.addEventListener('input', function () {
+                                    var q = plain(input.value);
+                                    var shown = 0;
+                                    cards.forEach(function (card) {
+                                        var match = !q || plain(card.dataset.search).indexOf(q) >= 0;
+                                        card.hidden = !match;
+                                        if (match) shown++;
+                                    });
+                                    if (empty) empty.hidden = shown > 0;
+                                });
+                            })();
+                            </script>
+                        </c:otherwise>
+                    </c:choose>
                 </section>
             </c:if>
             <section class="workflow-card workflow-action">
                 <h2>Danh sách kế hoạch</h2>
-                <c:if test="${empty plans}"><p>Chưa có kế hoạch chăm sóc.</p></c:if>
-                <ul class="workflow-services"><c:forEach items="${plans}" var="item"><li>
-                    <a href="${root}/plan/${item.id}"><c:out value="${item.title}"/> · <c:out value="${item.elderly}"/></a>
-                    <span class="workflow-status"><c:out value="${labels[item.status]}" default="${item.status}"/></span>
-                </li></c:forEach></ul>
+                <c:choose>
+                    <c:when test="${empty plans}">
+                        <div class="care-empty">
+                            <p>Chưa có kế hoạch chăm sóc nào.</p>
+                            <c:if test="${role == 'MANAGER'}">
+                                <small>Chọn cư dân đã có khuyến nghị bác sĩ ở mục trên để tạo bản nháp kế hoạch mới.</small>
+                            </c:if>
+                        </div>
+                    </c:when>
+                    <c:otherwise>
+                        <div class="workflow-table-wrap"><table class="workflow-table">
+                            <thead><tr><th scope="col">Kế hoạch</th><th scope="col">Cư dân</th><th scope="col">Thời gian</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
+                            <tbody><c:forEach items="${plans}" var="item">
+                                <c:set var="planStatusClass" value="${item.status == 'REVISION_REQUIRED' ? ' status-alert' : (item.status == 'DRAFT' or item.status == 'WAITING_FEEDBACK' or item.status == 'FAMILY_ACCEPTED') ? ' status-warn' : ''}"/>
+                                <tr>
+                                    <th scope="row"><c:out value="${item.title}"/></th>
+                                    <td><c:out value="${item.elderly}"/></td>
+                                    <td>
+                                        <c:if test="${not empty item.starts}"><fmt:parseDate parseLocale="en" value="${item.starts}" pattern="yyyy-MM-dd" var="itemStartDate" type="date"/><fmt:formatDate value="${itemStartDate}" pattern="dd/MM/yyyy"/></c:if>
+                                        →
+                                        <c:if test="${not empty item.ends}"><fmt:parseDate parseLocale="en" value="${item.ends}" pattern="yyyy-MM-dd" var="itemEndDate" type="date"/><fmt:formatDate value="${itemEndDate}" pattern="dd/MM/yyyy"/></c:if>
+                                    </td>
+                                    <td><span class="workflow-status${planStatusClass}"><c:out value="${labels[item.status]}" default="${item.status}"/></span></td>
+                                    <td><a class="button button-outline care-btn-sm" href="${root}/plan/${item.id}">Mở</a></td>
+                                </tr>
+                            </c:forEach></tbody>
+                        </table></div>
+                    </c:otherwise>
+                </c:choose>
             </section>
         </c:when>
     </c:choose>

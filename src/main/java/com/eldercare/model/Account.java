@@ -20,4 +20,21 @@ public record Account(int id, String fullName, Role role, String position) {
     public boolean isCareWorker() {
         return role == Role.STAFF && ("Caregiver".equalsIgnoreCase(position) || "Nurse".equalsIgnoreCase(position));
     }
+
+    /** Name of this person's area on the start page: the position for staff, otherwise the role. */
+    public String getAreaLabel() {
+        return isNurse() ? "Điều dưỡng" : isCareWorker() ? "Chăm sóc" : isCashier() ? "Thu ngân"
+                : role == Role.STAFF ? "Tiếp nhận" : role.getLabel();
+    }
+
+    /** One line on the start page saying what this person does here. */
+    public String getDescription() {
+        if (role != Role.STAFF) {
+            return role.getDescription();
+        }
+        return isNurse() ? "Cho cư dân uống thuốc đúng giờ, nhận thuốc từ gia đình và đo chỉ số sức khỏe trước giờ khám."
+                : isCareWorker() ? "Thực hiện các công việc chăm sóc được giao trong ca của bạn."
+                : isCashier() ? "Lập hóa đơn ban đầu và ghi nhận khoản gia đình đã đóng trước khi cư dân vào ở."
+                : "Xác minh hồ sơ lưu trú, giữ giường, lập hợp đồng và tiếp nhận cư dân vào ở.";
+    }
 }

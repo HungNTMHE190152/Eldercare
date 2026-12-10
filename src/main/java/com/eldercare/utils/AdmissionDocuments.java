@@ -12,7 +12,8 @@ import java.nio.file.StandardOpenOption;
 import java.util.UUID;
 
 public final class AdmissionDocuments {
-    public static final int MAX_SIZE = 5 * 1024 * 1024;
+    public static final int MAX_MEGABYTES = 5;
+    public static final int MAX_SIZE = MAX_MEGABYTES * 1024 * 1024;
     private final Path directory = Path.of(System.getenv().getOrDefault("ELDERCARE_ADMISSION_FILES",
             Path.of(System.getProperty("user.home"), ".eldercare", "admission").toString()));
 
@@ -27,7 +28,7 @@ public final class AdmissionDocuments {
             byte[] bytes = input.readNBytes(MAX_SIZE + 1);
             if (bytes.length > MAX_SIZE || bytes.length < 5
                     || !new String(bytes, 0, 5, StandardCharsets.US_ASCII).equals("%PDF-")) {
-                throw new IllegalArgumentException(Message.PDF_ONLY);
+                throw new IllegalArgumentException(Message.PDF_ONLY.formatted(MAX_MEGABYTES));
             }
             String key = UUID.randomUUID() + ".pdf";
             Files.createDirectories(directory);

@@ -1,5 +1,6 @@
 package com.eldercare.repository;
 
+import com.eldercare.constants.Constants;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
@@ -32,13 +33,13 @@ public final class PasswordResetRepository {
         update(connection, "DELETE FROM dbo.PasswordResetTokens WHERE UserID=?", user);
     }
 
-    /** Stores a code that expires in 10 minutes. */
+    /** Stores a code that expires after {@link Constants#OTP_VALID_MINUTES} minutes. */
     public void insert(Connection connection, int user, String tokenHash, String credentialStamp, String challengeHash)
             throws SQLException {
         update(connection, """
                 INSERT INTO dbo.PasswordResetTokens (UserID,TokenHash,CredentialStamp,ChallengeHash,ExpiresAt)
-                VALUES (?,?,?,?,DATEADD(MINUTE,10,SYSUTCDATETIME()))
-                """, user, tokenHash, credentialStamp, challengeHash);
+                VALUES (?,?,?,?,DATEADD(MINUTE,?,SYSUTCDATETIME()))
+                """, user, tokenHash, credentialStamp, challengeHash, Constants.OTP_VALID_MINUTES);
     }
 
     /** The unexpired code for this browser challenge with fewer than 5 failed attempts, or an empty map. */

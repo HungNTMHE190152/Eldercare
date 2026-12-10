@@ -1,6 +1,7 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <!doctype html>
@@ -12,19 +13,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<header class="site-header">
-    <div class="shell header-inner">
-        <%@ include file="brand.jspf" %>
-        <nav aria-label="Thuốc">
-            <a href="${ctx}/portal">Khu vực của tôi</a><a href="${ctx}/care">Chăm sóc</a><c:if test="${account.nurse}"><a href="${ctx}/care/health">Chỉ số sức khỏe</a></c:if><a href="${ctx}/medications" aria-current="page">Thuốc</a>
-        </nav>
-        <%@ include file="notify-bell.jspf" %>
-        <form method="post" action="${ctx}/logout">
-            <input type="hidden" name="csrf" value="${csrf}">
-            <button class="button button-outline" type="submit">Đăng xuất</button>
-        </form>
-    </div>
-</header>
+<%@ include file="app-header.jspf" %>
 <main class="shell portal">
     <div class="workflow-toolbar workflow-toolbar-compact">
         <div>
@@ -78,7 +67,7 @@
                 <c:if test="${role == 'FAMILY' and order.status == 'WAITING_FAMILY'}">
                     <form method="post" class="workflow-action-form">
                         <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="exam" value="${order.exam}">
-                        <label>Có thắc mắc về đơn thuốc? Gửi câu hỏi cho bác sĩ<textarea name="question" maxlength="2000"><c:out value="${param.exam == order.exam ? param.question : ''}"/></textarea></label>
+                        <label>Có thắc mắc về đơn thuốc? Gửi câu hỏi cho bác sĩ<textarea name="question" maxlength="2000"><c:out value="${param.exam == order.exam.toString() ? param.question : ''}"/></textarea></label>
                         <div class="actions">
                             <button class="button" name="action" value="confirm" formnovalidate>Xác nhận đơn và mua thuốc</button>
                             <button class="button button-outline" name="action" value="ask">Gửi câu hỏi cho bác sĩ</button>
@@ -88,7 +77,7 @@
                 <c:if test="${role == 'DOCTOR' and order.status == 'QUESTION'}">
                     <form method="post" class="workflow-action-form">
                         <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="exam" value="${order.exam}">
-                        <label>Trả lời gia đình<textarea name="answer" maxlength="2000" required><c:out value="${param.exam == order.exam ? param.answer : ''}"/></textarea></label>
+                        <label>Trả lời gia đình<textarea name="answer" maxlength="2000" required><c:out value="${param.exam == order.exam.toString() ? param.answer : ''}"/></textarea></label>
                         <button class="button" name="action" value="answer">Gửi câu trả lời</button>
                     </form>
                 </c:if>
@@ -147,7 +136,7 @@
                 <c:choose>
                     <c:when test="${empty stock}"><p>Chưa có đơn thuốc nào đã được gia đình xác nhận.</p></c:when>
                     <c:otherwise><div class="exam-list"><c:forEach items="${stock}" var="med">
-                        <details class="exam-item" ${param.prescription == med.id ? 'open' : ''}>
+                        <details class="exam-item" ${param.prescription == med.id.toString() ? 'open' : ''}>
                             <summary>
                                 <strong><c:out value="${med.elderly}"/></strong>
                                 <span><c:out value="${med.name}"/> <c:out value="${med.strength}"/></span>
@@ -161,19 +150,21 @@
                                 <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="prescription" value="${med.id}">
                                 <div class="workflow-fields">
                                     <label>Người giao thuốc<select name="supplier" required>
-                                        <c:forEach items="${med.suppliers}" var="family"><option value="${family.id}" ${param.supplier == family.id ? 'selected' : ''}><c:out value="${family.name}"/></option></c:forEach>
+                                        <c:forEach items="${med.suppliers}" var="family"><option value="${family.id}" ${param.prescription == med.id.toString() and param.supplier == family.id.toString() ? 'selected' : ''}><c:out value="${family.name}"/></option></c:forEach>
                                     </select></label>
-                                    <label>Số lượng nhận (<c:out value="${med.unit}"/>)<input name="quantity" inputmode="decimal" required value="<c:out value='${param.prescription == med.id ? param.quantity : ""}'/>"></label>
-                                    <label>Hạn sử dụng<input name="expiry" type="date" required value="<c:out value='${param.prescription == med.id ? param.expiry : ""}'/>"></label>
+                                    <label>Số lượng nhận (<c:out value="${med.unit}"/>)<input name="quantity" inputmode="decimal" required value="<c:out value='${param.prescription == med.id.toString() ? param.quantity : ""}'/>"></label>
+                                    <label>Hạn sử dụng<input name="expiry" type="date" required value="<c:out value='${param.prescription == med.id.toString() ? param.expiry : ""}'/>"></label>
                                 </div>
                                 <fieldset class="med-section">
                                     <legend>Kiểm tra trước khi nhận (đối chiếu nhãn thuốc với đơn)</legend>
-                                    <label class="med-check"><input type="checkbox" name="check" value="name"> Đúng tên thuốc: <c:out value="${med.name}"/></label>
-                                    <label class="med-check"><input type="checkbox" name="check" value="strength"> Đúng hàm lượng: <c:out value="${med.strength}" default="theo đơn"/></label>
-                                    <label class="med-check"><input type="checkbox" name="check" value="package"> Bao bì nguyên vẹn, nhãn rõ ràng</label>
+                                    <%-- Keeps the ticks of this prescription when the form comes back with an error. --%>
+                                    <c:set var="ticked" value="${param.prescription == med.id.toString() and not empty paramValues.check ? fn:join(paramValues.check, ',') : ''}"/>
+                                    <label class="med-check"><input type="checkbox" name="check" value="name" ${fn:contains(ticked, 'name') ? 'checked' : ''}> Đúng tên thuốc: <c:out value="${med.name}"/></label>
+                                    <label class="med-check"><input type="checkbox" name="check" value="strength" ${fn:contains(ticked, 'strength') ? 'checked' : ''}> Đúng hàm lượng: <c:out value="${med.strength}" default="theo đơn"/></label>
+                                    <label class="med-check"><input type="checkbox" name="check" value="package" ${fn:contains(ticked, 'package') ? 'checked' : ''}> Bao bì nguyên vẹn, nhãn rõ ràng</label>
                                     <p><small>Hạn sử dụng phải từ ngày kết thúc đơn <fmt:formatDate value="${med.ends}" pattern="dd/MM/yyyy"/> trở đi.</small></p>
                                 </fieldset>
-                                <label>Lý do từ chối (bắt buộc khi từ chối)<textarea name="reason" maxlength="500"></textarea></label>
+                                <label>Lý do từ chối (bắt buộc khi từ chối)<textarea name="reason" maxlength="500"><c:out value="${param.prescription == med.id.toString() ? param.reason : ''}"/></textarea></label>
                                 <div class="actions">
                                     <button class="button" name="action" value="accept">Chấp nhận và nhập kho</button>
                                     <button class="button button-outline" name="action" value="reject">Từ chối thuốc</button>

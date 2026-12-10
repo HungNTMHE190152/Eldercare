@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
  */
 @WebServlet("/medications/*")
 public final class MedicationServlet extends HttpServlet {
+    private static final int MAX_MESSAGE = 2000;
     private final AccountService accounts = new AccountService();
     private final MedicationService medications = new MedicationService();
 
@@ -73,7 +74,7 @@ public final class MedicationServlet extends HttpServlet {
             Account account = signedIn.get();
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post && (csrf == null || !csrf.equals(request.getParameter("csrf")))) {
-                View.displayError(response, 403);
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                 return;
             }
             if (post) {
@@ -107,8 +108,8 @@ public final class MedicationServlet extends HttpServlet {
         String action = Validation.text(request.getParameter("action"), 20, true, Message.INVALID_ACTION);
         switch (action) {
             case "confirm" -> medications.confirm(account, id(request, "exam"));
-            case "ask" -> medications.ask(account, id(request, "exam"), text(request, "question", 2000, true));
-            case "answer" -> medications.answer(account, id(request, "exam"), text(request, "answer", 2000, true));
+            case "ask" -> medications.ask(account, id(request, "exam"), text(request, "question", MAX_MESSAGE, Message.MED_QUESTION_REQUIRED.formatted(MAX_MESSAGE)));
+            case "answer" -> medications.answer(account, id(request, "exam"), text(request, "answer", MAX_MESSAGE, Message.MED_ANSWER_REQUIRED.formatted(MAX_MESSAGE)));
             case "accept", "reject" -> {
                 BigDecimal quantity;
                 LocalDate expiry;
@@ -141,5 +142,9 @@ public final class MedicationServlet extends HttpServlet {
 
     private static String text(HttpServletRequest request, String key, int max, boolean required) {
         return Validation.text(Objects.toString(request.getParameter(key), ""), max, required, Message.CARE_FIELD_INVALID);
+    }
+
+    private static String text(HttpServletRequest request, String key, int max, String requiredMessage) {
+        return Validation.text(request.getParameter(key), max, true, requiredMessage);
     }
 }

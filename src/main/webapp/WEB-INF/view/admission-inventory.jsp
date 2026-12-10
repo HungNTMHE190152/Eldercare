@@ -27,7 +27,7 @@
                 <label>Số giường<input name="bed" maxlength="20" value="<c:out value='${param.bed}'/>" required></label>
                 <label class="workflow-wide">Loại phòng<select name="roomType" required>
                     <option value="">Chọn loại phòng</option>
-                    <c:forEach items="${roomTypes}" var="room"><option value="${room.id}" ${param.roomType == room.id ? 'selected' : ''}><c:out value="${room.label}"/></option></c:forEach>
+                    <c:forEach items="${roomTypes}" var="room"><option value="${room.id}" ${param.roomType == room.id.toString() ? 'selected' : ''}><c:out value="${room.label}"/></option></c:forEach>
                 </select></label>
             </div>
             <button class="button" type="submit">Thêm giường</button>

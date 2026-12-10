@@ -78,13 +78,17 @@ public final class HealthServlet extends HttpServlet {
                 String token;
                 try {
                     token = request.getParameter("csrf");
+                    // Tomcat hides a too-large upload behind empty parameters; reading the parts reports it.
+                    if (request.getContentType() != null && request.getContentType().startsWith("multipart/")) {
+                        request.getParts();
+                    }
                 } catch (IllegalStateException tooLarge) {
                     token = null;
-                    request.setAttribute("error", Message.HEALTH_FILE_SIZE);
+                    request.setAttribute("error", Message.HEALTH_FILE_SIZE.formatted(HealthService.MAX_MEGABYTES));
                 }
                 if (request.getAttribute("error") == null) {
                     if (csrf == null || !csrf.equals(token)) {
-                        View.displayError(response, 403);
+                        View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                         return;
                     }
                     try {
@@ -94,8 +98,7 @@ public final class HealthServlet extends HttpServlet {
                     } catch (HealthService.RowErrors exception) {
                         response.setStatus(400);
                         if ("record".equals(request.getParameter("action"))) {
-                            String first = exception.errors().getFirst();
-                            request.setAttribute("error", Character.toUpperCase(first.charAt(0)) + first.substring(1) + ".");
+                            request.setAttribute("error", formError(exception.errors().getFirst()));
                         } else {
                             request.setAttribute("error", exception.getMessage());
                             request.setAttribute("errors", exception.errors());
@@ -132,13 +135,19 @@ public final class HealthServlet extends HttpServlet {
         }
         var part = request.getPart("file");
         if (part == null || part.getSize() == 0) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_SIZE);
+            throw new IllegalArgumentException(Message.HEALTH_FILE_SIZE.formatted(HealthService.MAX_MEGABYTES));
         }
         if (part.getSize() > HealthService.MAX_BYTES) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_SIZE);
+            throw new IllegalArgumentException(Message.HEALTH_FILE_SIZE.formatted(HealthService.MAX_MEGABYTES));
         }
         try (var input = part.getInputStream()) {
             return health.importFile(account, part.getSubmittedFileName(), input.readAllBytes());
         }
+    }
+
+    private static String formError(String error) {
+        // Validation messages use file column names, while the manual form does not.
+        String message = error.startsWith("cột ") ? error.substring("cột ".length()) : error;
+        return Character.toUpperCase(message.charAt(0)) + message.substring(1) + ".";
     }
 }

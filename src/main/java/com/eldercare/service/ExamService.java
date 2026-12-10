@@ -14,7 +14,9 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -36,8 +38,14 @@ import static com.eldercare.utils.Jdbc.transaction;
  */
 public final class ExamService {
     public static final int REMIND_DAYS = 3;
-    private static final LocalTime OPEN = LocalTime.of(7, 0);
-    private static final LocalTime CLOSE = LocalTime.of(17, 0);
+    /** The first exam must be booked within this many days after check-in. */
+    public static final int INITIAL_EXAM_DAYS = 1;
+    public static final LocalTime OPEN = LocalTime.of(7, 0);
+    public static final LocalTime CLOSE = LocalTime.of(17, 0);
+    /** One exam takes this long, so a doctor's exams must start at least this far apart. */
+    public static final int EXAM_MINUTES = 30;
+    /** Order of the manager's list: the most urgent first. */
+    private static final List<String> URGENCY = List.of("OVERDUE", "DUE_SOON", "NOT_DUE", "SCHEDULED");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final Map<String, String> TYPES = Map.of(
@@ -62,12 +70,17 @@ public final class ExamService {
                         : !due.isAfter(today.plusDays(REMIND_DAYS)) ? "DUE_SOON" : "NOT_DUE");
                 counts.merge((String) resident.get("state"), 1, Integer::sum);
             }
+            residents.sort(Comparator.comparingInt((Map<String, Object> r) -> URGENCY.indexOf(r.get("state")))
+                    .thenComparing(r -> LocalDate.parse((String) r.get("due"), DAY)));
+            // Today's exams past their time are not MISSED until midnight; flag them so the manager can follow up.
+            var scheduled = exams.scheduled(connection);
+            scheduled.forEach(exam -> exam.put("late", toLocal(exam.get("scheduled")).isBefore(now())));
             var data = new LinkedHashMap<String, Object>();
             data.put("cycle", cycle);
             data.put("residents", residents);
             data.put("counts", counts);
             data.put("doctors", exams.doctors(connection));
-            data.put("exams", exams.scheduled(connection));
+            data.put("exams", scheduled);
             data.put("recent", exams.recent(connection));
             data.put("now", now().toString());
             return data;
@@ -186,7 +199,7 @@ public final class ExamService {
      */
     private static LocalDate due(Map<String, Object> resident, String cycle) {
         if (!isInitialDone(resident)) {
-            return toLocal(resident.get("checkedIn")).toLocalDate().plusDays(1);
+            return toLocal(resident.get("checkedIn")).toLocalDate().plusDays(INITIAL_EXAM_DAYS);
         }
         if (resident.get("missedAt") != null) {
             return toLocal(resident.get("missedAt")).toLocalDate();
@@ -205,15 +218,15 @@ public final class ExamService {
             throw new IllegalArgumentException(Message.EXAM_TIME_PAST);
         }
         if (at.toLocalTime().isBefore(OPEN) || at.toLocalTime().isAfter(CLOSE)) {
-            throw new IllegalArgumentException(Message.EXAM_OUTSIDE_HOURS);
+            throw new IllegalArgumentException(Message.EXAM_OUTSIDE_HOURS.formatted(OPEN, CLOSE));
         }
         if (at.toLocalDate().isAfter(LocalDate.parse(stay.get("stayEnds").toString()))) {
             throw new IllegalArgumentException(Message.EXAM_AFTER_STAY);
         }
-        LocalDate latest = toLocal(stay.get("checkedIn")).toLocalDate().plusDays(1);
+        LocalDate latest = toLocal(stay.get("checkedIn")).toLocalDate().plusDays(INITIAL_EXAM_DAYS);
         if ("INITIAL".equals(type) && at.toLocalDate().isAfter(latest)
                 && !exams.hasInitial(connection, resident, "MISSED")) {
-            throw new IllegalArgumentException(Message.EXAM_INITIAL_LATE);
+            throw new IllegalArgumentException(Message.EXAM_INITIAL_LATE.formatted(INITIAL_EXAM_DAYS));
         }
     }
 
@@ -221,8 +234,8 @@ public final class ExamService {
         if (!exams.lockDoctor(connection, doctor)) {
             throw new IllegalStateException(Message.EXAM_DOCTOR_INVALID);
         }
-        if (exams.doctorBusy(connection, doctor, at, exceptExam)) {
-            throw new IllegalStateException(Message.EXAM_DOCTOR_BUSY);
+        if (exams.doctorBusy(connection, doctor, at, EXAM_MINUTES, exceptExam)) {
+            throw new IllegalStateException(Message.EXAM_DOCTOR_BUSY.formatted(EXAM_MINUTES));
         }
     }
 

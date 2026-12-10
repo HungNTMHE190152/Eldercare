@@ -19,6 +19,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Period;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +38,12 @@ import static com.eldercare.utils.Jdbc.transaction;
  * </pre>
  */
 public final class CareService {
+    /** The doctor sees the readings taken this many hours before an exam. */
+    public static final int READINGS_BEFORE_EXAM_HOURS = 24;
+    public static final int SHIFT_HOURS = 8;
+    /** Start time of each shift, in the order the manager picks them. */
+    public static final Map<String, LocalTime> SHIFT_STARTS = shiftStarts();
+
     private final CareRepository care = new CareRepository();
     private final MedicationService medications = new MedicationService();
 
@@ -67,10 +74,12 @@ public final class CareService {
         for (var exam : care.doctorExams(connection, doctor)) {
             if ("SCHEDULED".equals(exam.get("status"))) {
                 LocalDateTime at = ((Timestamp) exam.get("scheduled")).toLocalDateTime();
+                var readings = care.healthBetween(connection, (Integer) exam.get("resident"), at.minusHours(READINGS_BEFORE_EXAM_HOURS), at);
                 int abnormal = 0;
-                for (var reading : care.healthBefore(connection, (Integer) exam.get("resident"), at)) {
+                for (var reading : readings) {
                     abnormal += HealthThresholds.flags(reading).size();
                 }
+                exam.put("readings", readings.size());
                 exam.put("abnormal", abnormal);
                 if (abnormal > 0) {
                     alerted.add(exam.get("resident"));
@@ -120,14 +129,13 @@ public final class CareService {
             LocalDateTime at = ((Timestamp) exam.get("scheduled")).toLocalDateTime();
             exam.put("age", Period.between(LocalDate.parse(exam.get("birth").toString()),
                     at.toLocalDate()).getYears());
-            var readings = care.healthBefore(connection, resident, at);
+            var readings = care.healthBetween(connection, resident, at.minusHours(READINGS_BEFORE_EXAM_HOURS), at);
             int abnormal = 0;
             for (var reading : readings) {
                 var flags = HealthThresholds.flags(reading);
                 reading.put("flags", flags);
                 abnormal += flags.size();
-                reading.replaceAll((key, value) -> value instanceof BigDecimal number
-                        ? number.stripTrailingZeros().toPlainString() : value);
+                trimNumbers(reading);
             }
             var data = new LinkedHashMap<String, Object>();
             data.put("exam", exam);
@@ -142,9 +150,20 @@ public final class CareService {
 
     private Map<String, Object> resident(Connection connection, int id) throws SQLException {
         var resident = required(care.residentSummary(connection, id));
-        return new LinkedHashMap<>(Map.of("resident", resident, "health", care.health(connection, id),
+        var health = care.health(connection, id);
+        for (var reading : health) {
+            reading.put("flags", HealthThresholds.flags(reading));
+            trimNumbers(reading);
+        }
+        return new LinkedHashMap<>(Map.of("resident", resident, "health", health,
                 "recommendation", care.latestRecommendation(connection, id),
                 "services", care.admissionServices(connection, resident.get("admission"))));
+    }
+
+    /** Shows 80 and 36.5 instead of 80.00 and 36.50. */
+    private static void trimNumbers(Map<String, Object> reading) {
+        reading.replaceAll((key, value) -> value instanceof BigDecimal number
+                ? number.stripTrailingZeros().toPlainString() : value);
     }
 
     // ---- Doctor ----
@@ -161,8 +180,9 @@ public final class CareService {
             int resident = (Integer) row.get("resident");
             check(care.completeExam(connection, exam, doctor.id(), symptoms, findings, treatment, recommendation),
                     Message.EXAM_TAKEN);
-            var prescribed = medications.prescribe(connection, exam, resident, row.get("allergies"), drafts, stops,
-                    allergyChecked);
+            LocalDate stayEnds = row.get("stayEnds") == null ? null : LocalDate.parse(row.get("stayEnds").toString());
+            var prescribed = medications.prescribe(connection, exam, resident, row.get("allergies"), stayEnds, drafts,
+                    stops, allergyChecked);
             care.notifyManagers(connection, Message.NOTICE_RECOMMENDATION,
                     Message.NOTICE_RECOMMENDATION_BODY.formatted(row.get("elderly"), doctor.fullName()));
             String body = Message.NOTICE_EXAM_RESULT_BODY.formatted(row.get("elderly"), doctor.fullName(), findings,
@@ -291,23 +311,22 @@ public final class CareService {
     }
 
     /**
-     * Finds or creates the 8-hour shift that contains the task time.
-     * Morning 06:00, Afternoon 14:00, Night 22:00. Night work after midnight belongs to the previous day's shift.
+     * Finds or creates the shift that contains the task time (see {@link #SHIFT_STARTS}).
+     * Night work after midnight belongs to the previous day's shift.
      */
     private int assignShift(Connection connection, int manager, CareTaskAssignment task, int floor) throws SQLException {
-        LocalTime starts = switch (task.shift()) {
-            case "Morning" -> LocalTime.of(6, 0);
-            case "Afternoon" -> LocalTime.of(14, 0);
-            case "Night" -> LocalTime.of(22, 0);
-            default -> throw new IllegalArgumentException(Message.SHIFT_INVALID);
-        };
-        LocalTime ends = starts.plusHours(8);
+        LocalTime starts = SHIFT_STARTS.get(task.shift());
+        if (starts == null) {
+            throw new IllegalArgumentException(Message.SHIFT_INVALID);
+        }
+        LocalTime ends = starts.plusHours(SHIFT_HOURS);
         LocalDate workDate = task.at().toLocalDate();
-        if ("Night".equals(task.shift()) && task.at().toLocalTime().isBefore(ends)) {
+        boolean overnight = ends.isBefore(starts);
+        if (overnight && task.at().toLocalTime().isBefore(ends)) {
             workDate = workDate.minusDays(1);
         }
         LocalDateTime from = workDate.atTime(starts);
-        LocalDateTime until = from.plusHours(8);
+        LocalDateTime until = from.plusHours(SHIFT_HOURS);
         if (task.at().isBefore(from) || !task.at().isBefore(until)) {
             throw new IllegalArgumentException(Message.TASK_OUTSIDE_SHIFT);
         }
@@ -356,5 +375,13 @@ public final class CareService {
             throw new NoSuchElementException();
         }
         return row;
+    }
+
+    private static Map<String, LocalTime> shiftStarts() {
+        var starts = new LinkedHashMap<String, LocalTime>();
+        starts.put("Morning", LocalTime.of(6, 0));
+        starts.put("Afternoon", LocalTime.of(14, 0));
+        starts.put("Night", LocalTime.of(22, 0));
+        return Collections.unmodifiableMap(starts);
     }
 }

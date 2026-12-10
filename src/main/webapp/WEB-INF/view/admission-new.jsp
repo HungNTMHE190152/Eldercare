@@ -55,7 +55,7 @@
                     <label class="workflow-wide">Loại phòng<select name="roomType" required>
                         <option value="">Chọn loại phòng</option>
                         <c:forEach items="${roomTypes}" var="room">
-                            <option value="${room.id}" ${param.roomType == room.id ? 'selected' : ''}><c:out value="${room.label}"/> · <fmt:formatNumber value="${room.price}"/> ₫/tháng</option>
+                            <option value="${room.id}" ${param.roomType == room.id.toString() ? 'selected' : ''}><c:out value="${room.label}"/> · <fmt:formatNumber value="${room.price}"/> ₫/tháng</option>
                         </c:forEach>
                     </select></label>
                     <label class="workflow-wide">Nhu cầu chăm sóc hoặc yêu cầu đặc biệt<textarea name="care" maxlength="4000"><c:out value="${param.care}"/></textarea></label>
@@ -65,7 +65,7 @@
                     <c:forEach items="${services}" var="service">
                         <c:set var="selected" value="${false}"/>
                         <c:forEach items="${paramValues.service}" var="choice">
-                            <c:if test="${choice == service.id}"><c:set var="selected" value="${true}"/></c:if>
+                            <c:if test="${choice == service.id.toString()}"><c:set var="selected" value="${true}"/></c:if>
                         </c:forEach>
                         <label><input type="checkbox" name="service" value="${service.id}" ${selected ? 'checked' : ''}>
                             <span><c:out value="${service.label}"/><small><fmt:formatNumber value="${service.price}"/> ₫/tháng</small></span>
