@@ -28,9 +28,6 @@
                 <label>Họ và tên<input name="name" autocomplete="name" maxlength="150" value="<c:out value='${failedAction == "profile" ? param.name : profile.name}'/>" required></label>
                 <label>Email đăng nhập<input type="email" name="email" autocomplete="email" maxlength="254" value="<c:out value='${failedAction == "profile" ? param.email : profile.email}'/>" required></label>
                 <label>Số điện thoại<input type="tel" name="phone" autocomplete="tel" maxlength="20" value="<c:out value='${failedAction == "profile" ? param.phone : profile.phone}'/>"></label>
-                <c:if test="${account.role == 'DOCTOR'}">
-                    <label>Chuyên khoa<input name="specialty" maxlength="150" value="<c:out value='${failedAction == "profile" ? param.specialty : profile.specialization}'/>"></label>
-                </c:if>
                 <label>Mật khẩu hiện tại <small>Chỉ cần điền khi đổi email đăng nhập.</small><input type="password" name="emailPassword" autocomplete="current-password" maxlength="128"></label>
                 <button class="button" name="action" value="profile">Lưu thông tin</button>
             </form>

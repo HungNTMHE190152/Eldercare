@@ -48,7 +48,7 @@ Yêu cầu đi theo thứ tự `controller → service → repository → SQL Se
 ## Tài khoản và phân quyền
 
 - Sau đăng nhập, thanh điều hướng hiển thị các chức năng theo quyền của tài khoản.
-- **Hồ sơ của tôi** cho phép cập nhật họ tên, email, số điện thoại hoặc đổi mật khẩu. Đổi email yêu cầu mật khẩu hiện tại. Bác sĩ có thể cập nhật chuyên khoa.
+- **Hồ sơ của tôi** cho phép cập nhật họ tên, email, số điện thoại hoặc đổi mật khẩu. Đổi email yêu cầu mật khẩu hiện tại.
 - Ở trang đăng nhập, **Quên mật khẩu?** gửi OTP gồm 6 số. Mã dùng một lần, hết hạn sau 10 phút, tối đa 5 lần thử sai. Nhập mã và mật khẩu mới trong trình duyệt đã yêu cầu. Sau khi đặt lại, phiên đăng nhập dùng mật khẩu cũ hết hiệu lực khi truy cập lại khu vực tài khoản.
 
 ### Gửi OTP đặt lại mật khẩu
@@ -141,7 +141,7 @@ Chạy migration trên database hiện tại để bổ sung phân bổ theo t�
 sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/equipment-management.sql
 ```
 
-- **Manager** mở **Thiết bị** để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng. Danh sách có bộ lọc **Phiếu đang mở**.
+- **Manager** mở `/eldercare/equipment` để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng. Danh sách có bộ lọc **Phiếu đang mở**.
 - **Staff** mở thiết bị để báo sự cố. Hệ thống chuyển thiết bị sang tạm ngưng và giữ một phiếu đang mở cho mỗi thiết bị.
 - **Manager** giao sửa chữa cho một Staff đang hoạt động. Người được giao mở bộ lọc **Được giao cho tôi** và gửi kết quả sửa chữa.
 - **Manager** kiểm tra kết quả rồi xác nhận đóng phiếu hoặc yêu cầu sửa lại. Khi đóng phiếu, thiết bị trở về trạng thái sử dụng trước sự cố. Lịch sử lưu người thực hiện, thời điểm và nội dung từng bước.
@@ -154,7 +154,7 @@ Chạy migration để bổ sung thông tin xử lý và lịch sử yêu cầu 
 sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/resident-management.sql
 ```
 
-- Sau check-in, **Người thân**, **Manager** và **Staff – Tiếp nhận** mở **Quá trình lưu trú**. Một hồ sơ có một yêu cầu đang xử lý tại một thời điểm, và Người thân chỉ xem được cư dân đã xác minh quan hệ.
+- Sau check-in, **Người thân**, **Manager** và **Staff – Tiếp nhận** mở `/eldercare/residents`. Một hồ sơ có một yêu cầu đang xử lý tại một thời điểm, và Người thân chỉ xem được cư dân đã xác minh quan hệ.
 - **Gia hạn.** Người thân đề nghị ngày hết hạn mới. Manager xét duyệt, sau đó Staff ghi nhận thủ tục hoặc mã phụ lục. Hệ thống cập nhật ngày hết hạn hợp đồng và thời gian lưu trú.
 - **Chuyển phòng.** Người thân hoặc Staff đề nghị loại phòng. Sau khi Manager duyệt, Staff chọn giường trống phù hợp. Hệ thống kiểm tra lại, đổi trạng thái hai giường và lưu cả vị trí cũ lẫn mới. Phí hợp đồng hiện hành được giữ khi chuyển phòng.
 - **Kết thúc lưu trú.** Người thân gửi yêu cầu hoặc hệ thống tự mở yêu cầu khi đến ngày hết hạn hợp đồng. Manager xét duyệt và Staff kiểm tra bàn giao, giấy tờ cùng số dư của các hóa đơn đã phát hành. Check-out đóng hồ sơ và giải phóng giường khi các nghĩa vụ đã được xác nhận và không còn hóa đơn phải thu.
