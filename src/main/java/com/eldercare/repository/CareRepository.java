@@ -37,6 +37,8 @@ public final class CareRepository {
     private static final String TASKS = """
             SELECT t.TaskID AS id,t.TaskName AS title,t.TaskType AS type,t.Description AS description,t.ScheduledTime AS scheduled,
                    t.Status AS status, e.FullName AS elderly, u.FullName AS staff, s.ShiftName AS shift,
+                   t.CarePlanID AS planId, t.AssignedEmployeeID AS employee, p.Status AS planStatus,
+                   CONVERT(varchar(16), t.ScheduledTime, 126) AS localTime,
                    p.PlanName AS planTitle,s.WorkDate AS shiftDate,CONVERT(varchar(5),s.StartTime,108) AS shiftStart,
                    CONVERT(varchar(5),s.EndTime,108) AS shiftEnd,leader.FullName AS assignedBy,
                    CASE WHEN l.FloorID IS NOT NULL THEN CONCAT(l.BuildingName,N' · Tầng ',l.FloorNumber) END AS location
@@ -122,6 +124,33 @@ public final class CareRepository {
         return rows(connection, TASKS + " WHERE t.CarePlanID = ? ORDER BY t.ScheduledTime", id);
     }
 
+    public List<Map<String, Object>> shiftBoard(Connection connection, LocalDate day) throws SQLException {
+        return rows(connection, TASKS + """
+                WHERE s.WorkDate=? ORDER BY t.ScheduledTime,t.TaskID
+                """, day);
+    }
+
+    public List<Map<String, Object>> planHistory(Connection connection, int id, int resident, boolean family)
+            throws SQLException {
+        return rows(connection, """
+                WITH Ancestors AS (
+                    SELECT CarePlanID, PreviousPlanID FROM dbo.CarePlans WHERE CarePlanID=? AND ElderlyID=?
+                    UNION ALL
+                    SELECT p.CarePlanID,p.PreviousPlanID FROM dbo.CarePlans p
+                    JOIN Ancestors a ON a.PreviousPlanID=p.CarePlanID WHERE p.ElderlyID=?
+                ), Versions AS (
+                    SELECT CarePlanID FROM Ancestors WHERE PreviousPlanID IS NULL
+                    UNION ALL
+                    SELECT p.CarePlanID FROM dbo.CarePlans p
+                    JOIN Versions v ON p.PreviousPlanID=v.CarePlanID WHERE p.ElderlyID=?
+                )
+                """ + PLAN + """
+                JOIN Versions v ON v.CarePlanID=p.CarePlanID
+                WHERE (?=0 OR p.Status<>'DRAFT')
+                ORDER BY p.CarePlanID OPTION (MAXRECURSION 0)
+                """, id, resident, resident, resident, family ? 1 : 0);
+    }
+
     /** Active caregivers and nurses. */
     public List<Map<String, Object>> careEmployees(Connection connection) throws SQLException {
         return rows(connection, """
@@ -154,6 +183,35 @@ public final class CareRepository {
 
     public void setPlanStatus(Connection connection, int id, String status) throws SQLException {
         update(connection, "UPDATE dbo.CarePlans SET Status=? WHERE CarePlanID=?", status, id);
+    }
+
+    public void updateDraft(Connection connection, int id, CarePlanDraft draft) throws SQLException {
+        update(connection, "UPDATE dbo.CarePlans SET PlanName=?, Description=? WHERE CarePlanID=? AND Status='DRAFT'",
+                draft.title(), draft.description(), id);
+    }
+
+    public void deleteDraft(Connection connection, int id) throws SQLException {
+        update(connection, "DELETE FROM dbo.CarePlans WHERE CarePlanID=? AND Status='DRAFT'", id);
+    }
+
+    public Map<String, Object> lockPendingTask(Connection connection, int plan, int task) throws SQLException {
+        return one(connection, """
+                SELECT AssignedEmployeeID AS employee, TaskName AS title, TaskType AS type, Description AS description
+                FROM dbo.CareTasks WITH (UPDLOCK,HOLDLOCK)
+                WHERE CarePlanID=? AND TaskID=? AND Status='PENDING'
+                """, plan, task);
+    }
+
+    public void updateTask(Connection connection, int plan, int task, String title, String description) throws SQLException {
+        update(connection, """
+                UPDATE dbo.CareTasks SET TaskName=?, Description=?
+                WHERE CarePlanID=? AND TaskID=? AND Status='PENDING'
+                """, title, description, plan, task);
+    }
+
+    public void cancelTask(Connection connection, int plan, int task) throws SQLException {
+        update(connection, "UPDATE dbo.CareTasks SET Status='CANCELLED' WHERE CarePlanID=? AND TaskID=? AND Status='PENDING'",
+                plan, task);
     }
 
     public void recordFamilyResponse(Connection connection, int id, String status, boolean additional, String feedback,
@@ -334,10 +392,19 @@ public final class CareRepository {
                 """, employee, shift, starts, ends, floor, manager, workDate);
     }
 
-    public boolean hasTaskAt(Connection connection, int employee, LocalDateTime at) throws SQLException {
+    public boolean hasTaskAt(Connection connection, int employee, LocalDateTime at, int excludedTask) throws SQLException {
         return !one(connection, """
-                SELECT TOP (1) TaskID FROM dbo.CareTasks WHERE AssignedEmployeeID=? AND ScheduledTime=? AND Status<>'CANCELLED'
-                """, employee, at).isEmpty();
+                SELECT TOP (1) TaskID FROM dbo.CareTasks
+                WHERE AssignedEmployeeID=? AND ScheduledTime=? AND Status<>'CANCELLED' AND TaskID<>?
+                """, employee, at, excludedTask).isEmpty();
+    }
+
+    public int moveTask(Connection connection, int plan, int task, CareTaskAssignment assignment, int shift)
+            throws SQLException {
+        return update(connection, """
+                UPDATE dbo.CareTasks SET AssignedEmployeeID=?, ScheduledTime=?, AssignmentID=?
+                WHERE CarePlanID=? AND TaskID=? AND Status='PENDING'
+                """, assignment.employee(), assignment.at(), shift, plan, task);
     }
 
     public void insertTask(Connection connection, int plan, CareTaskAssignment task, int shift) throws SQLException {

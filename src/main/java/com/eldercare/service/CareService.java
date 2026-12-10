@@ -118,6 +118,23 @@ public final class CareService {
         }
     }
 
+    public Map<String, Object> history(Account account, int id) throws SQLException {
+        try (var connection = Database.connect()) {
+            boolean family = account.role() == Role.FAMILY;
+            if (!family && account.role() != Role.MANAGER) {
+                throw new SecurityException();
+            }
+            var plan = required(family ? care.findFamilyPlan(connection, id, account.id()) : care.findPlan(connection, id));
+            return Map.of("plan", plan, "versions", care.planHistory(connection, id, (Integer) plan.get("resident"), family));
+        }
+    }
+
+    public Map<String, Object> shiftBoard(LocalDate date) throws SQLException {
+        try (var connection = Database.connect()) {
+            return Map.of("tasks", care.shiftBoard(connection, date), "employees", care.careEmployees(connection));
+        }
+    }
+
     /**
      * Examination page for a doctor: the resident, the previous result, and measurements from the 24 hours
      * before the exam with values outside the warning thresholds flagged.
@@ -221,7 +238,7 @@ public final class CareService {
     }
 
     /**
-     * Family actions: feedback, accept. Manager actions: send, revise, confirm.
+     * Family actions: feedback, accept. Manager actions: editDraft, send, revise, confirm.
      * Returns the plan to show next, which is the new version after "revise".
      */
     public int transition(Account actor, int id, String action, String feedback, CarePlanDraft draft) throws SQLException {
@@ -243,6 +260,10 @@ public final class CareService {
                         additional, feedback, actor.id());
             } else if (actor.role() == Role.MANAGER) {
                 switch (action) {
+                    case "editDraft" -> {
+                        requireState(state, "DRAFT");
+                        care.updateDraft(connection, id, draft);
+                    }
                     case "send" -> {
                         requireState(state, "DRAFT");
                         notifyFamily(connection, resident, id);
@@ -276,18 +297,74 @@ public final class CareService {
         check(notified > 0 ? 1 : 0, Message.PLAN_NO_FAMILY);
     }
 
+    public int deleteDraft(int id) throws SQLException {
+        return transaction(connection -> {
+            var plan = required(care.lockPlan(connection, id));
+            requireState((String) plan.get("status"), "DRAFT");
+            care.deleteDraft(connection, id);
+            return (Integer) plan.get("resident");
+        });
+    }
+
     // ---- Staff assignment ----
+
+    public void editTask(int plan, int task, String title, String description) throws SQLException {
+        changeTask(plan, task, title, description);
+    }
+
+    public void cancelTask(int plan, int task) throws SQLException {
+        changeTask(plan, task, null, null);
+    }
+
+    private void changeTask(int plan, int task, String title, String description) throws SQLException {
+        transaction(connection -> {
+            var current = required(care.lockPlan(connection, plan));
+            requireState((String) current.get("status"), "ACTIVE");
+            var assignment = care.lockPendingTask(connection, plan, task);
+            if (assignment.isEmpty()) {
+                throw new IllegalStateException("Công việc đã được xử lý hoặc không thuộc kế hoạch này.");
+            }
+            boolean cancel = title == null;
+            if (cancel) {
+                care.cancelTask(connection, plan, task);
+            } else {
+                care.updateTask(connection, plan, task, title, description);
+            }
+            if (assignment.get("employee") instanceof Integer employee) {
+                care.notifyEmployee(connection, employee,
+                        cancel ? "Hủy công việc chăm sóc" : "Cập nhật công việc chăm sóc",
+                        cancel ? (String) assignment.get("title") : title);
+            }
+            return null;
+        });
+    }
 
     /**
      * Assigns a task of a confirmed plan to a caregiver (DAILY_CARE) or nurse (NURSING).
      * Checks the plan period, the resident's stay, the employee's position, overlapping shifts and tasks.
      */
     public void assign(Account manager, int id, CareTaskAssignment task) throws SQLException {
+        saveAssignment(manager, id, 0, task);
+    }
+
+    public void reassign(Account manager, int plan, int task, int employee, String shift, LocalDateTime at)
+            throws SQLException {
+        saveAssignment(manager, plan, task, new CareTaskAssignment(employee, null, null, null, shift, at));
+    }
+
+    private void saveAssignment(Account manager, int id, int taskId, CareTaskAssignment requested) throws SQLException {
         transaction(connection -> {
             var plan = required(care.lockPlan(connection, id));
             if (!List.of("CONFIRMED", "ACTIVE").contains(plan.get("status"))) {
                 throw new IllegalStateException(Message.PLAN_NOT_CONFIRMED);
             }
+            var previous = taskId == 0 ? Map.<String, Object>of() : care.lockPendingTask(connection, id, taskId);
+            if (taskId != 0 && previous.isEmpty()) {
+                throw new IllegalStateException("Chỉ có thể điều phối công việc đang chờ của kế hoạch này.");
+            }
+            var task = taskId == 0 ? requested : new CareTaskAssignment(requested.employee(),
+                    (String) previous.get("title"), (String) previous.get("type"), (String) previous.get("description"),
+                    requested.shift(), requested.at());
             LocalDate day = task.at().toLocalDate();
             if (day.isBefore(dateValue(plan.get("starts")))
                     || plan.get("ends") != null && day.isAfter(dateValue(plan.get("ends")))
@@ -303,12 +380,21 @@ public final class CareService {
                 throw new IllegalStateException(Message.EMPLOYEE_UNAVAILABLE);
             }
             int shift = assignShift(connection, manager.id(), task, (Integer) resident.get("floor"));
-            if (care.hasTaskAt(connection, task.employee(), task.at())) {
+            if (care.hasTaskAt(connection, task.employee(), task.at(), taskId)) {
                 throw new IllegalStateException(Message.EMPLOYEE_BUSY);
             }
-            care.insertTask(connection, id, task, shift);
-            care.setPlanStatus(connection, id, "ACTIVE");
-            care.notifyEmployee(connection, task.employee(), Message.NOTICE_NEW_TASK, task.title());
+            if (taskId == 0) {
+                care.insertTask(connection, id, task, shift);
+                care.setPlanStatus(connection, id, "ACTIVE");
+                care.notifyEmployee(connection, task.employee(), Message.NOTICE_NEW_TASK, task.title());
+            } else {
+                check(care.moveTask(connection, id, taskId, task, shift), "Công việc vừa thay đổi. Vui lòng tải lại.");
+                if (previous.get("employee") instanceof Integer oldEmployee && oldEmployee != task.employee()) {
+                    care.notifyEmployee(connection, oldEmployee, "Công việc đã chuyển cho nhân viên khác", task.title());
+                }
+                care.notifyEmployee(connection, task.employee(), "Đã cập nhật phân công chăm sóc",
+                        task.title() + " · " + task.at().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
+            }
             return null;
         });
     }

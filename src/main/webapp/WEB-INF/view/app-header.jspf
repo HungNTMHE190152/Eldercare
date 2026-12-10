@@ -7,6 +7,7 @@
 <c:set var="navCtx" value="${pageContext.request.contextPath}"/>
 <c:set var="navHere" value="${requestScope['jakarta.servlet.forward.request_uri']}"/>
 <c:set var="navSection" value="${fn:contains(navHere, '/care/health') ? 'health' : fn:contains(navHere, '/care/exams') ? 'exams'
+        : fn:contains(navHere, '/care/assignments') ? 'assignments'
         : fn:contains(navHere, '/care') ? 'care' : fn:contains(navHere, '/medications') ? 'medications'
         : fn:contains(navHere, '/admissions/payments') ? 'payments' : fn:contains(navHere, '/admissions') ? 'admissions'
         : fn:contains(navHere, '/residents') ? 'residents' : fn:contains(navHere, '/equipment') ? 'equipment'
@@ -33,6 +34,8 @@
                 </c:choose></a></c:if>
             <c:if test="${navUser.role == 'MANAGER'}"><a href="${navCtx}/care/exams" ${navSection == 'exams' ? 'aria-current="page"' : ''}>
                 <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>Lịch khám</a></c:if>
+            <c:if test="${navUser.role == 'MANAGER'}"><a href="${navCtx}/care/assignments" ${navSection == 'assignments' ? 'aria-current="page"' : ''}>
+                <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Điều phối theo ca</a></c:if>
             <c:if test="${navUser.nurse}"><a href="${navCtx}/care/health" ${navSection == 'health' ? 'aria-current="page"' : ''}>
                 <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Chỉ số sức khỏe</a></c:if>
             <c:if test="${navUser.role == 'FAMILY' or navUser.role == 'DOCTOR' or navUser.careWorker}"><a href="${navCtx}/medications" ${navSection == 'medications' ? 'aria-current="page"' : ''}>

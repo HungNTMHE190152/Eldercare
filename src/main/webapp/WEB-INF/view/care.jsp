@@ -134,14 +134,27 @@
             </c:choose>
         </c:when>
         <c:when test="${not empty resident or not empty plan}">
+            <c:if test="${param.updated == 'deleteDraft'}"><p class="notice" role="status">Đã xóa bản nháp.</p></c:if>
+            <c:if test="${param.updated == 'editDraft'}"><p class="notice" role="status">Đã cập nhật bản nháp.</p></c:if>
+            <c:if test="${param.updated == 'editTask'}"><p class="notice" role="status">Đã cập nhật công việc.</p></c:if>
+            <c:if test="${param.updated == 'cancelTask'}"><p class="notice" role="status">Đã hủy công việc.</p></c:if>
             <c:if test="${not empty plan}">
                 <section class="workflow-card workflow-action">
                     <h2><c:out value="${plan.title}"/> · <c:out value="${plan.elderly}"/></h2>
                     <p><span class="workflow-status"><c:out value="${labels[plan.status]}" default="${plan.status}"/></span></p>
                     <p>Thời gian <c:if test="${not empty plan.starts}"><fmt:parseDate parseLocale="en" value="${plan.starts}" pattern="yyyy-MM-dd" var="planStartDate" type="date"/><fmt:formatDate value="${planStartDate}" pattern="dd/MM/yyyy"/></c:if> → <c:if test="${not empty plan.ends}"><fmt:parseDate parseLocale="en" value="${plan.ends}" pattern="yyyy-MM-dd" var="planEndDate" type="date"/><fmt:formatDate value="${planEndDate}" pattern="dd/MM/yyyy"/></c:if></p>
+                    <dl class="workflow-facts">
+                        <dt>Mã kế hoạch</dt><dd>#${plan.id}</dd>
+                        <dt>Người lập</dt><dd><c:out value="${plan.author}" default="—"/></dd>
+                        <c:if test="${not empty plan.confirmer}">
+                            <dt>Người xác nhận</dt><dd><c:out value="${plan.confirmer}"/></dd>
+                            <dt>Xác nhận lúc</dt><dd><fmt:formatDate value="${plan.confirmedAt}" pattern="dd/MM/yyyy HH:mm"/></dd>
+                        </c:if>
+                    </dl>
                     <p class="workflow-terms"><c:out value="${plan.description}"/></p>
                     <c:if test="${not empty plan.feedback}"><p class="notice"><strong>Phản hồi người thân</strong><br><c:out value="${plan.feedback}"/></p></c:if>
                     <c:if test="${not empty plan.previousId}"><a href="${root}/plan/${plan.previousId}">Xem phiên bản trước</a></c:if>
+                    <a class="quiet-link" href="${root}/plan/${plan.id}/history">Lịch sử phiên bản kế hoạch</a>
                 </section>
             </c:if>
             <c:if test="${role == 'MANAGER'}">
@@ -158,6 +171,26 @@
                         <dt>Kết quả khám</dt><dd><c:out value="${recommendation.findings}" default="—"/></dd>
                     </dl>
                     <%@ include file="care-health.jspf" %>
+                </details>
+            </c:if>
+            <c:if test="${role == 'MANAGER' and plan.status == 'DRAFT'}">
+                <details class="workflow-card workflow-action" ${param.action == 'editDraft' and not empty error ? 'open' : ''}>
+                    <summary>Chỉnh sửa bản nháp</summary>
+                    <form class="workflow-action-form" method="post">
+                        <input type="hidden" name="csrf" value="${csrf}">
+                        <label>Tên kế hoạch<input name="title" maxlength="150" required
+                             value="<c:out value='${param.action == "editDraft" and not empty error ? param.title : plan.title}'/>"></label>
+                        <label>Hoạt động chăm sóc<textarea name="description" maxlength="6000" rows="6" required><c:out value="${param.action == 'editDraft' and not empty error ? param.description : plan.description}"/></textarea></label>
+                        <button class="button" name="action" value="editDraft">Lưu thay đổi</button>
+                    </form>
+                </details>
+                <details class="workflow-card workflow-action">
+                    <summary>Xóa bản nháp</summary>
+                    <form class="workflow-action-form" method="post">
+                        <input type="hidden" name="csrf" value="${csrf}">
+                        <label><input type="checkbox" name="agreed" value="yes" required> Xác nhận xóa bản nháp này</label>
+                        <button class="button button-outline" name="action" value="deleteDraft">Xóa bản nháp</button>
+                    </form>
                 </details>
             </c:if>
             <c:choose>
@@ -357,7 +390,7 @@
                     </c:choose>
                 </section>
             </c:if>
-            <section class="workflow-card workflow-action">
+            <section class="workflow-card workflow-action" id="care-plans">
                 <h2>Danh sách kế hoạch</h2>
                 <c:choose>
                     <c:when test="${empty plans}">
@@ -369,9 +402,24 @@
                         </div>
                     </c:when>
                     <c:otherwise>
+                        <c:set var="planStatus" value="${not empty labels[param.planStatus] ? param.planStatus : ''}"/>
+                        <c:set var="planCount" value="${0}"/>
+                        <form class="workflow-fields" method="get" action="#care-plans">
+                            <label>Trạng thái kế hoạch<select name="planStatus">
+                                <option value="">Tất cả</option>
+                                <c:forEach items="${['DRAFT','WAITING_FEEDBACK','REVISION_REQUIRED','FAMILY_ACCEPTED','CONFIRMED','ACTIVE','SUPERSEDED','COMPLETED','CANCELLED']}" var="state">
+                                    <c:if test="${state != 'DRAFT' or role == 'MANAGER'}">
+                                        <option value="${state}" ${planStatus == state ? 'selected' : ''}><c:out value="${labels[state]}"/></option>
+                                    </c:if>
+                                </c:forEach>
+                            </select></label>
+                            <div><button class="button button-outline" type="submit">Lọc kế hoạch</button></div>
+                        </form>
                         <div class="workflow-table-wrap"><table class="workflow-table">
                             <thead><tr><th scope="col">Kế hoạch</th><th scope="col">Cư dân</th><th scope="col">Thời gian</th><th scope="col">Trạng thái</th><th scope="col">Thao tác</th></tr></thead>
                             <tbody><c:forEach items="${plans}" var="item">
+                                <c:if test="${empty planStatus or item.status == planStatus}">
+                                <c:set var="planCount" value="${planCount + 1}"/>
                                 <c:set var="planStatusClass" value="${item.status == 'REVISION_REQUIRED' ? ' status-alert' : (item.status == 'DRAFT' or item.status == 'WAITING_FEEDBACK' or item.status == 'FAMILY_ACCEPTED') ? ' status-warn' : ''}"/>
                                 <tr>
                                     <th scope="row"><c:out value="${item.title}"/></th>
@@ -384,25 +432,73 @@
                                     <td><span class="workflow-status${planStatusClass}"><c:out value="${labels[item.status]}" default="${item.status}"/></span></td>
                                     <td><a class="button button-outline care-btn-sm" href="${root}/plan/${item.id}">Mở</a></td>
                                 </tr>
+                                </c:if>
                             </c:forEach></tbody>
                         </table></div>
+                        <p>${planCount}/${plans.size()} kế hoạch</p>
                     </c:otherwise>
                 </c:choose>
             </section>
         </c:when>
     </c:choose>
     <c:if test="${role == 'STAFF' or not empty tasks}">
-        <section class="workflow-card workflow-action">
+        <section class="workflow-card workflow-action" id="care-tasks">
             <h2>Phân công chăm sóc</h2>
-            <c:if test="${empty tasks}"><p>Chưa có công việc được giao.</p></c:if>
+            <c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','CANCELLED':'Đã hủy'}}"/>
+            <c:set var="taskStatus" value="${not empty taskStates[param.taskStatus] ? param.taskStatus : ''}"/>
+            <c:set var="taskCount" value="${0}"/>
+            <c:if test="${not empty tasks}">
+                <form class="workflow-fields" method="get" action="#care-tasks">
+                    <label>Trạng thái công việc<select name="taskStatus">
+                        <option value="">Tất cả</option>
+                        <c:forEach items="${taskStates}" var="state">
+                            <option value="${state.key}" ${taskStatus == state.key ? 'selected' : ''}><c:out value="${state.value}"/></option>
+                        </c:forEach>
+                    </select></label>
+                    <div><button class="button button-outline" type="submit">Lọc công việc</button></div>
+                </form>
+            </c:if>
             <c:forEach items="${tasks}" var="task">
+                <c:if test="${empty taskStatus or task.status == taskStatus}">
+                <c:set var="taskCount" value="${taskCount + 1}"/>
                 <article class="workflow-card">
                     <h3><c:out value="${task.title}"/></h3>
-                    <p><fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/> · <c:out value="${states[task.shift]}" default="${task.shift}"/> · <c:out value="${task.location}"/></p>
-                    <p><c:out value="${task.elderly}"/> · <c:out value="${task.staff}"/></p>
-                    <p class="workflow-terms"><c:out value="${task.description}"/></p>
+                    <p><span class="workflow-status"><c:out value="${taskStates[task.status]}" default="${task.status}"/></span></p>
+                    <dl class="workflow-facts">
+                        <dt>Cư dân</dt><dd><c:out value="${task.elderly}"/></dd>
+                        <dt>Loại công việc</dt><dd>${task.type == 'NURSING' ? 'Điều dưỡng' : 'Sinh hoạt'}</dd>
+                        <dt>Thời điểm</dt><dd><fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></dd>
+                        <dt>Ca làm</dt><dd><c:out value="${states[task.shift]}" default="${task.shift}"/> · ${task.shiftStart}–${task.shiftEnd}</dd>
+                        <dt>Khu vực</dt><dd><c:out value="${task.location}" default="—"/></dd>
+                        <dt>Nhân viên</dt><dd><c:out value="${task.staff}"/></dd>
+                    </dl>
+                    <p class="workflow-terms"><c:out value="${task.description}" default="Chưa có hướng dẫn bổ sung."/></p>
+                    <c:if test="${role == 'MANAGER' and plan.status == 'ACTIVE' and task.status == 'PENDING'}">
+                        <details ${param.action == 'editTask' and param.task == task.id and not empty error ? 'open' : ''}>
+                            <summary>Chỉnh sửa công việc</summary>
+                            <form class="workflow-action-form" method="post">
+                                <input type="hidden" name="csrf" value="${csrf}">
+                                <input type="hidden" name="task" value="${task.id}">
+                                <label>Tên công việc<input name="taskTitle" maxlength="150" required
+                                     value="<c:out value='${param.action == "editTask" and param.task == task.id and not empty error ? param.taskTitle : task.title}'/>"></label>
+                                <label>Hướng dẫn<textarea name="taskDescription" maxlength="4000" rows="3"><c:out value="${param.action == 'editTask' and param.task == task.id and not empty error ? param.taskDescription : task.description}"/></textarea></label>
+                                <button class="button" name="action" value="editTask">Lưu thay đổi</button>
+                            </form>
+                        </details>
+                        <details>
+                            <summary>Hủy công việc</summary>
+                            <form class="workflow-action-form" method="post">
+                                <input type="hidden" name="csrf" value="${csrf}">
+                                <input type="hidden" name="task" value="${task.id}">
+                                <label><input type="checkbox" name="agreed" value="yes" required> Xác nhận hủy công việc này</label>
+                                <button class="button button-outline" name="action" value="cancelTask">Hủy công việc</button>
+                            </form>
+                        </details>
+                    </c:if>
                 </article>
+                </c:if>
             </c:forEach>
+            <c:if test="${taskCount == 0}"><p>${empty tasks ? 'Chưa có công việc được giao.' : 'Không có công việc ở trạng thái đã chọn.'}</p></c:if>
         </section>
     </c:if>
 </main>
