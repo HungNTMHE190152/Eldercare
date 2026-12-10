@@ -3,7 +3,7 @@
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <c:set var="careRoot" value="${pageContext.request.contextPath}/care"/>
 <c:set var="shifts" value="${{'Morning':'Ca sáng (06:00–14:00)','Afternoon':'Ca chiều (14:00–22:00)','Night':'Ca đêm (22:00–06:00)'}}"/>
-<c:set var="taskLabels" value="${{'PENDING':'Chờ thực hiện','CANCELLED':'Đã hủy','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành'}}"/>
+<c:set var="taskLabels" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','CANCELLED':'Đã hủy','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành'}}"/>
 <!doctype html>
 <html lang="vi">
 <head>

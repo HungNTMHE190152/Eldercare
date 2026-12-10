@@ -713,7 +713,7 @@
     <c:if test="${taskPage}">
         <section class="workflow-card workflow-action" id="care-tasks">
             <h2>Phân công chăm sóc</h2>
-            <c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','CANCELLED':'Đã hủy'}}"/>
+            <c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','CANCELLED':'Đã hủy'}}"/>
             <c:set var="taskStatus" value="${not empty taskStates[param.taskStatus] ? param.taskStatus : ''}"/>
             <c:set var="taskCount" value="${0}"/>
             <c:if test="${not empty tasks}">
