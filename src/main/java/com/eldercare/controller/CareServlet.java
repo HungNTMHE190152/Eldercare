@@ -25,6 +25,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -167,6 +169,12 @@ public final class CareServlet extends HttpServlet {
                         request.setAttribute("paginationStatus", "ALL".equals(taskStatus) ? null : taskStatus);
                         rows = filterTaskRows(rows, taskStatus, taskSearch);
                     }
+                    if ("tasks".equals(request.getAttribute("careView"))) {
+                        String focusedPage = pageContainingTask(rows, request.getParameter("taskId"));
+                        if (focusedPage != null) {
+                            request.setAttribute("paginationRequestedPage", focusedPage);
+                        }
+                    }
                     paginate(request, rows, listName, "/care", (String) request.getAttribute("careView"));
                 }
             } else if (!post && "/residents".equals(path)) {
@@ -254,9 +262,16 @@ public final class CareServlet extends HttpServlet {
                 if (post) {
                     try {
                         String destination = process(request, account, page, id);
-                        String target = destination != null ? "/care/" + destination
-                                : "diary".equals(page) ? "/care?view=diaries"
-                                : "task".equals(page) ? "/care?view=tasks" : "/care";
+                        String target;
+                        if (destination != null) {
+                            target = "/care/" + destination;
+                        } else if ("diary".equals(page)) {
+                            target = "/care?view=diaries";
+                        } else if ("task".equals(page) && "start".equals(request.getParameter("action"))) {
+                            target = taskListTarget(request, id);
+                        } else {
+                            target = "task".equals(page) ? "/care?view=tasks" : "/care";
+                        }
                         View.redirect(request, response, target);
                         return;
                     } catch (IllegalStateException | IllegalArgumentException exception) {
@@ -531,11 +546,36 @@ public final class CareServlet extends HttpServlet {
         return Validation.positiveId(value, Message.CARE_ID_INVALID);
     }
 
+    private static String taskListTarget(HttpServletRequest request, int taskId) {
+        String search = Objects.toString(request.getParameter("listSearch"), "").strip();
+        if (search.length() > 100) {
+            search = search.substring(0, 100);
+        }
+        return "/care?view=tasks&taskId=" + taskId
+                + (search.isEmpty() ? "" : "&q=" + URLEncoder.encode(search, StandardCharsets.UTF_8))
+                + "#task-" + taskId;
+    }
+
+    private static String pageContainingTask(Object rows, String taskId) {
+        if (taskId == null || !taskId.matches("[1-9][0-9]{0,9}") || !(rows instanceof List<?> list)) {
+            return null;
+        }
+        for (int index = 0; index < list.size(); index++) {
+            if (list.get(index) instanceof Map<?, ?> task
+                    && taskId.equals(Objects.toString(task.get("id"), ""))) {
+                return Integer.toString(index / PageWindow.DEFAULT_PAGE_SIZE + 1);
+            }
+        }
+        return null;
+    }
+
     private static void paginate(HttpServletRequest request, Object rows, String attribute, String path, String view) {
         if (attribute == null || !(rows instanceof List<?> list)) {
             return;
         }
-        var page = PageWindow.of(list, request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
+        String requestedPage = Objects.toString(request.getAttribute("paginationRequestedPage"),
+                request.getParameter("page"));
+        var page = PageWindow.of(list, requestedPage, PageWindow.DEFAULT_PAGE_SIZE);
         request.setAttribute(attribute, page.getItems());
         request.setAttribute("pagination", page);
         request.setAttribute("paginationPath", path);

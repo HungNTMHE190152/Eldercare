@@ -796,13 +796,13 @@
                     <c:set var="taskActualTime" value="${empty task.performedAt ? now : storedActualTime}"/>
                     <c:set var="taskResultValue" value="${task.result}"/>
                     <c:set var="taskNotesValue" value="${task.notes}"/>
-                    <c:if test="${not empty param.taskId and param.taskId == task.id}">
+                    <c:if test="${not empty param.taskId and param.taskId == task.id and param.action == 'report'}">
                         <c:set var="taskActualTime" value="${param.actualTime}"/>
                         <c:set var="taskResultValue" value="${param.result}"/>
                         <c:set var="taskNotesValue" value="${param.notes}"/>
                     </c:if>
                 <li>
-                    <details class="workflow-card care-task-item" ${not empty param.taskId and param.taskId == task.id ? 'open' : ''}>
+                    <details id="task-${task.id}" class="workflow-card care-task-item" ${not empty param.taskId and param.taskId == task.id ? 'open' : ''}>
                         <summary class="care-task-summary">
                             <span class="care-task-summary-main">
                                 <strong><c:out value="${task.title}"/> · <c:out value="${task.elderly}"/></strong>
@@ -823,6 +823,7 @@
                             <c:if test="${role == 'STAFF' and task.startable}">
                                 <form method="post" action="${root}/task/${task.id}">
                                     <input type="hidden" name="csrf" value="${csrf}">
+                                    <input type="hidden" name="listSearch" value="${fn:escapeXml(taskFilterSearch)}">
                                     <button class="button" name="action" value="start">Bắt đầu công việc</button>
                                 </form>
                             </c:if>
