@@ -1,5 +1,8 @@
 /* Keep the CareTasks state constraint in sync with the report form.
    NOT_COMPLETED is a valid outcome and does not require a separate FailureReason field. */
+USE [ElderCareDB_V3_Simple];
+GO
+
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
