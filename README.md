@@ -164,6 +164,7 @@ Run the diary migrations before opening this workflow. The final script removes 
 
 ```powershell
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-care-diary.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/care-task-report-status.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-family-feedback.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/consolidate-daily-diaries.sql
 ```
@@ -171,7 +172,7 @@ sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/cons
 Swimlane: **Staff → System → Manager → Staff (if returned) → Family**.
 
 1. The Manager assigns each dated care task to a caregiver or nurse. Tasks in the medication category must be nursing tasks assigned to a Nurse. The task card includes the resident's care needs, health history, allergies, and instructions.
-2. When due, Staff starts the task and submits a separate report with the scheduled and actual times, result, status, notes, and incident flag. A completed task needs a result; a task that could not be completed needs a reason. The Manager's single task-tracking page shows the assigned Staff member and every task status, including completed and not completed. The system also reminds Staff about overdue tasks without reports.
+2. When due, Staff starts the task and submits a separate report with the scheduled and actual times, result, status, notes, and incident flag. A completed task needs a result; an unsuccessful task is recorded with its status and report without a separate failure-reason field. The Manager's single task-tracking page shows the assigned Staff member and every task status, including completed and not completed. The system also reminds Staff about overdue tasks without reports.
 3. Separately, the caregivers assigned to that resident write the resident's daily diary from their observations and submit it to the Manager by 23:59 on the diary date. Diary submission does not wait for task reports and task reports do not fill or edit the diary.
 4. The Manager reviews the diary, returns it with a correction note or approves it, then publishes it as a separate action. Staff edits the diary if it is returned.
 5. Verified Family accounts can view published diaries and submit or update feedback. The system notifies Managers, who can read the feedback on the diary. The linked Resident account can view published diaries.
