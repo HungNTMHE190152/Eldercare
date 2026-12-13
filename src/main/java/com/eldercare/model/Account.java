@@ -1,6 +1,7 @@
 package com.eldercare.model;
 
 public record Account(int id, String fullName, Role role, String position) {
+    public int getId() { return id; }
     public String getFullName() { return fullName; }
     public Role getRole() { return role; }
 

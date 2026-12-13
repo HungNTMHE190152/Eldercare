@@ -3,6 +3,7 @@
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="root" value="${pageContext.request.contextPath}/video-calls"/>
+<c:set var="vcNav" value="list"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -12,30 +13,24 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<header class="site-header">
-    <div class="shell header-inner">
-        <%@ include file="brand.jspf" %>
-        <nav aria-label="Gọi video">
-            <a href="${pageContext.request.contextPath}/portal">Khu vực của tôi</a>
-            <a href="${root}" aria-current="page">Lịch gọi video</a>
-        </nav>
-        <form method="post" action="${pageContext.request.contextPath}/logout">
-            <input type="hidden" name="csrf" value="${csrf}">
-            <button class="button button-outline" type="submit">Đăng xuất</button>
-        </form>
-    </div>
-</header>
+<%@ include file="video-call-header.jspf" %>
 <main class="shell portal">
     <section class="portal-banner">
-        <p class="eyebrow">Liên lạc gia đình · Giờ gọi video trung tâm <c:out value="${videoCallHours}"/></p>
-        <h1>Lịch gọi video</h1>
+        <p class="eyebrow">SW05 · Liên lạc gia đình · Giờ gọi trung tâm <c:out value="${videoCallHours}"/></p>
+        <h1>Lịch gọi video sắp tới</h1>
         <p>
             <c:choose>
-                <c:when test="${role == 'FAMILY'}">Gửi yêu cầu gọi video, xác nhận khung giờ nhân viên đề xuất và tham gia trò chuyện cùng người thân theo lịch.</c:when>
-                <c:when test="${role == 'ELDERLY'}">Xem lịch gọi video sắp tới, xác nhận tham gia khi nhân viên đã chuẩn bị thiết bị và xem lại lịch sử cuộc gọi.</c:when>
-                <c:otherwise>Kiểm tra lịch sinh hoạt và chăm sóc của cư dân, đề xuất thời gian phù hợp, chuẩn bị thiết bị và hỗ trợ người cao tuổi tham gia cuộc gọi.</c:otherwise>
+                <c:when test="${role == 'FAMILY'}">Chủ động chọn ngày giờ gọi video phù hợp lịch sinh hoạt cư dân. Hệ thống tự phân công nhân viên rảnh hỗ trợ và cho phép đổi người thay khi cần.</c:when>
+                <c:when test="${role == 'ELDERLY'}">Theo dõi các lịch gọi video sắp tới với người thân, xác nhận tham gia khi thiết bị sẵn sàng và vào phòng gọi trực tuyến.</c:when>
+                <c:otherwise>Theo dõi các lịch gọi gia đình đã đặt, nhận hỗ trợ gọi thay khi đồng nghiệp bận và chuẩn bị thiết bị cho cư dân đúng giờ.</c:otherwise>
             </c:choose>
         </p>
+        <div class="actions">
+            <c:if test="${role == 'FAMILY'}">
+                <a class="button portal-cta" href="${root}/new">Đặt lịch gọi video mới <span aria-hidden="true">+</span></a>
+            </c:if>
+            <a class="portal-link" href="${root}/history">Xem lịch sử cuộc gọi (${historyCount}) →</a>
+        </div>
     </section>
 
     <c:if test="${not empty notice}"><p class="notice" role="status"><c:out value="${notice}"/></p></c:if>
@@ -43,7 +38,7 @@
 
     <c:if test="${not empty reminders}">
         <section class="vc-reminder" aria-label="Nhắc nhở cuộc gọi sắp diễn ra">
-            <h2>Nhắc nhở cuộc gọi đang diễn ra / sắp đến giờ</h2>
+            <h2>Cuộc gọi đang diễn ra / sắp đến giờ</h2>
             <ul class="vc-reminder-list">
                 <c:forEach items="${reminders}" var="item">
                     <li>
@@ -54,59 +49,20 @@
                                 <c:if test="${not empty item.scheduledAt}"> · <fmt:formatDate value="${item.scheduledAt}" pattern="dd/MM/yyyy HH:mm"/></c:if>
                             </small>
                         </div>
-                        <a class="button" href="${root}/${item.id}">${item.status == 'IN_PROGRESS' ? 'Vào phòng gọi ngay' : 'Mở lịch gọi'}</a>
+                        <a class="button" href="${root}/${item.id}${item.status == 'IN_PROGRESS' ? '/room' : ''}">
+                            ${item.status == 'IN_PROGRESS' ? 'Vào phòng gọi ngay' : 'Mở chi tiết'}
+                        </a>
                     </li>
                 </c:forEach>
             </ul>
         </section>
     </c:if>
 
-    <c:if test="${role == 'FAMILY'}">
-        <section class="workflow-card workflow-action">
-            <h2>Gửi yêu cầu gọi video mới</h2>
-            <p class="workflow-hint">Để không ảnh hưởng đến lịch sinh hoạt và chăm sóc của cư dân, nhân viên trung tâm sẽ kiểm tra tính khả dụng và đề xuất khung giờ phù hợp trong khung <strong><c:out value="${videoCallHours}"/></strong>.</p>
-            <c:choose>
-                <c:when test="${empty residents}">
-                    <p class="notice">Hiện chưa có cư dân nào đang lưu trú và đã xác minh mối quan hệ gia đình để đặt lịch gọi video.</p>
-                </c:when>
-                <c:otherwise>
-                    <form method="post" action="${root}" class="workflow-action-form">
-                        <input type="hidden" name="csrf" value="${csrf}">
-                        <div class="workflow-fields">
-                            <label>Người cao tuổi
-                                <select name="elderlyId" required>
-                                    <option value="">Chọn cư dân</option>
-                                    <c:forEach items="${residents}" var="resident">
-                                        <option value="${resident.id}" ${param.elderlyId == resident.id ? 'selected' : ''}>
-                                            <c:out value="${resident.name}"/> (<c:out value="${resident.relationship}"/>)
-                                        </option>
-                                    </c:forEach>
-                                </select>
-                            </label>
-                            <label>Thời lượng dự kiến
-                                <select name="duration" required>
-                                    <option value="15" ${param.duration == '15' ? 'selected' : ''}>15 phút</option>
-                                    <option value="30" ${empty param.duration or param.duration == '30' ? 'selected' : ''}>30 phút</option>
-                                    <option value="45" ${param.duration == '45' ? 'selected' : ''}>45 phút</option>
-                                    <option value="60" ${param.duration == '60' ? 'selected' : ''}>60 phút</option>
-                                </select>
-                            </label>
-                            <label class="workflow-wide">Nội dung / mục đích cuộc gọi
-                                <input name="purpose" maxlength="255" placeholder="Ví dụ: Hỏi thăm sức khỏe và trò chuyện cuối tuần" value="<c:out value='${param.purpose}'/>" required>
-                            </label>
-                            <label class="workflow-wide">Khung giờ mong muốn (tùy chọn)
-                                <textarea name="preferredNote" maxlength="500" placeholder="Ví dụ: Gia đình thuận tiện gọi vào sáng thứ 7 từ 09:00 đến 11:00"><c:out value="${param.preferredNote}"/></textarea>
-                            </label>
-                        </div>
-                        <button class="button" type="submit">Gửi yêu cầu gọi video</button>
-                    </form>
-                </c:otherwise>
-            </c:choose>
-        </section>
-    </c:if>
-
     <div class="workflow-toolbar">
-        <h2>${role == 'FAMILY' ? 'Lịch gọi video của gia đình' : role == 'ELDERLY' ? 'Lịch gọi video của bạn' : 'Danh sách yêu cầu & lịch gọi video'}</h2>
+        <h2>${role == 'FAMILY' ? 'Lịch gọi đang mở của gia đình' : role == 'ELDERLY' ? 'Lịch gọi sắp tới của bạn' : 'Danh sách lịch gọi cần hỗ trợ'}</h2>
+        <c:if test="${role == 'FAMILY'}">
+            <a class="button" href="${root}/new">Đặt lịch gọi video +</a>
+        </c:if>
     </div>
 
     <c:if test="${not empty queues}">
@@ -121,7 +77,15 @@
 
     <c:choose>
         <c:when test="${empty calls}">
-            <p class="workflow-card">Chưa có lịch gọi video nào trong mục này.</p>
+            <div class="workflow-card">
+                <p>Chưa có lịch gọi video nào đang mở trong mục này.</p>
+                <div class="actions" style="margin-top:.85rem">
+                    <c:if test="${role == 'FAMILY'}">
+                        <a class="button" href="${root}/new">Đặt lịch gọi video đầu tiên</a>
+                    </c:if>
+                    <a class="button button-outline" href="${root}/history">Xem lịch sử cuộc gọi (${historyCount})</a>
+                </div>
+            </div>
         </c:when>
         <c:otherwise>
             <div class="workflow-table-wrap">
@@ -129,8 +93,9 @@
                     <thead>
                     <tr>
                         <th scope="col">Cuộc gọi</th>
-                        <th scope="col">Khung giờ &amp; thời lượng</th>
-                        <th scope="col">Giai đoạn xử lý</th>
+                        <th scope="col">Thời gian hẹn</th>
+                        <th scope="col">Nhân viên hỗ trợ</th>
+                        <th scope="col">Giai đoạn</th>
                         <th scope="col">Thao tác</th>
                     </tr>
                     </thead>
@@ -139,8 +104,7 @@
                         <tr>
                             <th scope="row">
                                 <a href="${root}/${entry.id}">#<c:out value="${entry.id}"/> · <c:out value="${entry.elderly}"/></a>
-                                <br>
-                                <small>Người thân: <c:out value="${entry.family}"/> (<c:out value="${entry.relationship}"/>)</small>
+                                <br><small>Người thân: <c:out value="${entry.family}"/> (<c:out value="${entry.relationship}"/>)</small>
                                 <c:if test="${not empty entry.purpose}">
                                     <br><small>Mục đích: <c:out value="${entry.purpose}"/></small>
                                 </c:if>
@@ -148,28 +112,39 @@
                             <td>
                                 <c:choose>
                                     <c:when test="${not empty entry.scheduledAt}">
-                                        <fmt:formatDate value="${entry.scheduledAt}" pattern="dd/MM/yyyy HH:mm"/>
-                                        <br><small>Dự kiến ${empty entry.duration ? 30 : entry.duration} phút</small>
-                                        <c:if test="${not empty entry.actualDurationText}">
-                                            <br><small>Thực tế: <c:out value="${entry.actualDurationText}"/></small>
-                                        </c:if>
+                                        <strong><fmt:formatDate value="${entry.scheduledAt}" pattern="dd/MM/yyyy HH:mm"/></strong>
+                                        <br><small>Thời lượng ${empty entry.duration ? 30 : entry.duration} phút</small>
                                     </c:when>
                                     <c:otherwise>
-                                        <span>Chưa chốt giờ</span>
-                                        <br><small>Gửi lúc <fmt:formatDate value="${entry.requestedAt}" pattern="dd/MM/yyyy HH:mm"/></small>
+                                        <span>Chưa chọn giờ</span>
                                     </c:otherwise>
                                 </c:choose>
                             </td>
                             <td>
-                                <span class="workflow-status ${entry.status == 'IN_PROGRESS' ? 'vc-status-live' : (entry.status == 'CANCELLED' or entry.status == 'MISSED') ? 'vc-status-danger' : ''}">
-                                    <c:out value="${entry.stageLabel}"/>
-                                </span>
-                                <br><small>Trạng thái: <c:out value="${entry.status}"/></small>
+                                <c:choose>
+                                    <c:when test="${not empty entry.staff}">
+                                        <c:out value="${entry.staff}"/>
+                                        <c:if test="${account.id == entry.staffId}"><br><small><strong>(Bạn phụ trách)</strong></small></c:if>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <span class="workflow-status vc-status-danger">Chưa có người nhận</span>
+                                    </c:otherwise>
+                                </c:choose>
                             </td>
                             <td>
-                                <a class="quiet-link" href="${root}/${entry.id}">
-                                    ${entry.status == 'IN_PROGRESS' ? 'Vào phòng gọi →' : 'Chi tiết →'}
-                                </a>
+                                <span class="workflow-status ${entry.status == 'IN_PROGRESS' ? 'vc-status-live' : entry.stage == 'NEEDS_STAFF' ? 'vc-status-danger' : ''}">
+                                    <c:out value="${entry.stageLabel}"/>
+                                </span>
+                            </td>
+                            <td>
+                                <c:choose>
+                                    <c:when test="${entry.status == 'IN_PROGRESS'}">
+                                        <a class="button" href="${root}/${entry.id}/room">Vào phòng gọi →</a>
+                                    </c:when>
+                                    <c:otherwise>
+                                        <a class="quiet-link" href="${root}/${entry.id}">Chi tiết &amp; điều phối →</a>
+                                    </c:otherwise>
+                                </c:choose>
                             </td>
                         </tr>
                     </c:forEach>
@@ -181,7 +156,7 @@
 
     <c:if test="${not empty notifications}">
         <section class="workflow-card workflow-notifications">
-            <h2>Thông báo &amp; nhắc nhở gọi video</h2>
+            <h2>Thông báo &amp; nhắc nhở gần đây</h2>
             <ul>
                 <c:forEach items="${notifications}" var="item">
                     <li>
@@ -196,4 +171,3 @@
 </main>
 </body>
 </html>
-

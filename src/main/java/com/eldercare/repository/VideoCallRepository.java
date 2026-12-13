@@ -25,7 +25,7 @@ public final class VideoCallRepository {
                    a.ReviewNote AS reviewNote, a.Purpose AS purpose,
                    e.FullName AS elderly, e.UserID AS elderlyUserId,
                    uf.FullName AS family, uf.Phone AS familyPhone,
-                   us.FullName AS staff, ur.FullName AS reviewer,
+                   us.FullName AS staff, us.Position AS staffPosition, ur.FullName AS reviewer,
                    fr.RelationshipType AS relationship,
                    loc.location AS location, loc.stayEnds AS stayEnds
             FROM dbo.FamilyAppointments a
@@ -76,9 +76,9 @@ public final class VideoCallRepository {
         return rows(connection, CALL_SELECT + """
                 ORDER BY CASE a.Status
                     WHEN 'IN_PROGRESS' THEN 0
-                    WHEN 'PENDING' THEN 1
-                    WHEN 'SCHEDULED' THEN 2
-                    ELSE 3 END,
+                    WHEN 'SCHEDULED' THEN CASE WHEN a.StaffID IS NULL THEN 1 ELSE 2 END
+                    WHEN 'PENDING' THEN 3
+                    ELSE 4 END,
                     ISNULL(a.ScheduledAt, a.RequestedAt) ASC, a.AppointmentID DESC
                 """);
     }
@@ -95,10 +95,12 @@ public final class VideoCallRepository {
                        a.EndedAt AS endedAt, a.Status AS status, a.ElderlyConsent AS elderlyConsent,
                        a.ReviewNote AS reviewNote,
                        e.FullName AS elderly, e.UserID AS elderlyUserId, uf.FullName AS family,
+                       us.FullName AS staff,
                        loc.location AS location
                 FROM dbo.FamilyAppointments a WITH (UPDLOCK, HOLDLOCK)
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
                 JOIN dbo.Users uf ON uf.UserID = a.FamilyUserID
+                LEFT JOIN dbo.Users us ON us.UserID = a.StaffID
                 OUTER APPLY (
                     SELECT TOP (1)
                            CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber, N' · Phòng ', rm.RoomNumber, N' · Giường ', b.BedNumber) AS location
@@ -125,10 +127,22 @@ public final class VideoCallRepository {
     public List<Map<String, Object>> verifiedActiveResidentsForFamily(Connection connection, int familyUserId)
             throws SQLException {
         return rows(connection, """
-                SELECT DISTINCT e.ElderlyID AS id, e.FullName AS name, fr.RelationshipType AS relationship
+                SELECT DISTINCT e.ElderlyID AS id, e.FullName AS name, fr.RelationshipType AS relationship,
+                       loc.location AS location, loc.stayEnds AS stayEnds
                 FROM dbo.FamilyRelationships fr
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID = fr.ElderlyID
                 JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID
+                OUTER APPLY (
+                    SELECT TOP (1)
+                           CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber, N' · Phòng ', rm.RoomNumber, N' · Giường ', b.BedNumber) AS location,
+                           rr.PlannedEndDate AS stayEnds
+                    FROM dbo.ResidencyRecords rr
+                    JOIN dbo.Beds b ON b.BedID = rr.BedID
+                    JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID
+                    JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
+                    WHERE rr.ElderlyID = e.ElderlyID AND rr.Status = 'ACTIVE'
+                    ORDER BY rr.ResidencyID DESC
+                ) loc
                 WHERE fr.FamilyUserID = ? AND fr.VerificationStatus = 'VERIFIED'
                   AND e.Status = 'ACTIVE' AND r.Status = 'ACTIVE'
                 ORDER BY e.FullName
@@ -138,14 +152,78 @@ public final class VideoCallRepository {
     public Map<String, Object> findVerifiedActiveResident(Connection connection, int familyUserId, int elderlyId)
             throws SQLException {
         return one(connection, """
-                SELECT TOP (1) e.ElderlyID AS id, e.FullName AS name
+                SELECT TOP (1) e.ElderlyID AS id, e.FullName AS name, e.UserID AS elderlyUserId,
+                       loc.location AS location
                 FROM dbo.FamilyRelationships fr
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID = fr.ElderlyID
                 JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID
+                OUTER APPLY (
+                    SELECT TOP (1)
+                           CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber, N' · Phòng ', rm.RoomNumber, N' · Giường ', b.BedNumber) AS location
+                    FROM dbo.ResidencyRecords rr
+                    JOIN dbo.Beds b ON b.BedID = rr.BedID
+                    JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID
+                    JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
+                    WHERE rr.ElderlyID = e.ElderlyID AND rr.Status = 'ACTIVE'
+                    ORDER BY rr.ResidencyID DESC
+                ) loc
                 WHERE fr.FamilyUserID = ? AND fr.ElderlyID = ?
                   AND fr.VerificationStatus = 'VERIFIED'
                   AND e.Status = 'ACTIVE' AND r.Status = 'ACTIVE'
                 """, familyUserId, elderlyId);
+    }
+
+    public List<Map<String, Object>> videoCallStaffCandidates(Connection connection) throws SQLException {
+        return rows(connection, """
+                SELECT u.UserID AS id, u.FullName AS name, ISNULL(u.Position, 'Receptionist') AS position,
+                       (SELECT COUNT(*) FROM dbo.FamilyAppointments fa
+                        WHERE fa.StaffID = u.UserID AND fa.AppointmentType = 'VIDEO_CALL'
+                          AND fa.Status IN ('SCHEDULED', 'IN_PROGRESS')) AS activeCallCount
+                FROM dbo.Users u
+                JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = 'Staff' AND u.Status = 'ACTIVE'
+                  AND (u.Position IS NULL OR u.Position <> 'Cashier')
+                ORDER BY CASE u.Position
+                    WHEN 'Caregiver' THEN 0
+                    WHEN 'Nurse' THEN 1
+                    ELSE 2 END,
+                    activeCallCount ASC, u.FullName ASC
+                """);
+    }
+
+    public Map<String, Object> findActiveVideoCallStaff(Connection connection, int staffId) throws SQLException {
+        return one(connection, """
+                SELECT u.UserID AS id, u.FullName AS name, ISNULL(u.Position, 'Receptionist') AS position
+                FROM dbo.Users u
+                JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE u.UserID = ? AND r.RoleName = 'Staff' AND u.Status = 'ACTIVE'
+                  AND (u.Position IS NULL OR u.Position <> 'Cashier')
+                """, staffId);
+    }
+
+    public List<Map<String, Object>> staffScheduledAppointments(Connection connection, int staffId, int excludedId)
+            throws SQLException {
+        return rows(connection, """
+                SELECT AppointmentID AS id, AppointmentType AS type, ScheduledAt AS scheduled,
+                       ISNULL(DurationMinutes, 30) AS duration
+                FROM dbo.FamilyAppointments
+                WHERE StaffID = ? AND AppointmentID <> ?
+                  AND Status IN ('PENDING', 'SCHEDULED', 'IN_PROGRESS')
+                  AND ScheduledAt IS NOT NULL
+                """, staffId, excludedId);
+    }
+
+    public Map<String, Object> staffOverlappingCareTask(Connection connection, int staffId,
+                                                        LocalDateTime start, LocalDateTime end) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) t.TaskName AS title, t.ScheduledTime AS scheduled
+                FROM dbo.CareTasks t
+                JOIN dbo.CarePlans p ON p.CarePlanID = t.CarePlanID
+                WHERE t.AssignedEmployeeID = ? AND p.Status IN ('CONFIRMED', 'ACTIVE')
+                  AND t.Status NOT IN ('CANCELLED', 'COMPLETED')
+                  AND t.ScheduledTime >= ? AND t.ScheduledTime < ?
+                ORDER BY t.ScheduledTime
+                """, staffId, start, end);
     }
 
     public List<Map<String, Object>> upcomingCareTasks(Connection connection, int elderlyId,
@@ -198,41 +276,36 @@ public final class VideoCallRepository {
                 """, elderlyId, excludedId, from);
     }
 
-    public int insertRequest(Connection connection, int familyUserId, int elderlyId, LocalDateTime requestedAt,
-                             int durationMinutes, String purpose, String reviewNote) throws SQLException {
+    public int insertScheduledCall(Connection connection, int familyUserId, int elderlyId, Integer staffId,
+                                   LocalDateTime requestedAt, LocalDateTime scheduledAt, int durationMinutes,
+                                   LocalDateTime confirmedAt, String purpose, String reviewNote) throws SQLException {
         return insert(connection, """
                 INSERT INTO dbo.FamilyAppointments
-                    (FamilyUserID, ElderlyID, RequestedAt, DurationMinutes, Status, AppointmentType, Purpose, ReviewNote)
+                    (FamilyUserID, ElderlyID, StaffID, RequestedAt, ScheduledAt, DurationMinutes,
+                     ConfirmedAt, Status, AppointmentType, Purpose, ReviewNote)
                 OUTPUT inserted.AppointmentID
-                VALUES (?, ?, ?, ?, 'PENDING', 'VIDEO_CALL', ?, ?)
-                """, familyUserId, elderlyId, requestedAt, durationMinutes, purpose, reviewNote);
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'SCHEDULED', 'VIDEO_CALL', ?, ?)
+                """, familyUserId, elderlyId, staffId, requestedAt, scheduledAt, durationMinutes,
+                confirmedAt, purpose, reviewNote);
     }
 
-    public void updateProposal(Connection connection, int id, int staffId, LocalDateTime scheduledAt,
-                               int durationMinutes, LocalDateTime reviewedAt, String reviewNote) throws SQLException {
+    public void assignStaff(Connection connection, int id, Integer staffId, int reviewedBy,
+                            LocalDateTime reviewedAt, String reviewNote) throws SQLException {
         update(connection, """
                 UPDATE dbo.FamilyAppointments
-                SET StaffID = ?, ScheduledAt = ?, DurationMinutes = ?, ConfirmedAt = NULL,
-                    ReviewedBy = ?, ReviewedAt = ?, ReviewNote = ?, Status = 'PENDING'
+                SET StaffID = ?, ReviewedBy = ?, ReviewedAt = ?, ReviewNote = ?
                 WHERE AppointmentID = ?
-                """, staffId, scheduledAt, durationMinutes, staffId, reviewedAt, reviewNote, id);
+                """, staffId, reviewedBy, reviewedAt, reviewNote, id);
     }
 
-    public void confirmSchedule(Connection connection, int id, LocalDateTime confirmedAt, String reviewNote)
-            throws SQLException {
+    public void rescheduleCall(Connection connection, int id, Integer staffId, LocalDateTime scheduledAt,
+                               int durationMinutes, LocalDateTime confirmedAt, String reviewNote) throws SQLException {
         update(connection, """
                 UPDATE dbo.FamilyAppointments
-                SET Status = 'SCHEDULED', ConfirmedAt = ?, ReviewNote = ?
+                SET StaffID = ?, ScheduledAt = ?, DurationMinutes = ?, ConfirmedAt = ?,
+                    Status = 'SCHEDULED', ReviewNote = ?
                 WHERE AppointmentID = ?
-                """, confirmedAt, reviewNote, id);
-    }
-
-    public void clearProposal(Connection connection, int id, String reviewNote) throws SQLException {
-        update(connection, """
-                UPDATE dbo.FamilyAppointments
-                SET ScheduledAt = NULL, ConfirmedAt = NULL, ReviewNote = ?, Status = 'PENDING'
-                WHERE AppointmentID = ?
-                """, reviewNote, id);
+                """, staffId, scheduledAt, durationMinutes, confirmedAt, reviewNote, id);
     }
 
     public void prepareDevice(Connection connection, int id, int staffId, String sessionCode,
@@ -375,5 +448,18 @@ public final class VideoCallRepository {
                 WHERE r.RoleName = 'Staff' AND u.Status = 'ACTIVE'
                   AND (u.Position IS NULL OR u.Position <> 'Cashier')
                 """, title, content, type, createdAt);
+    }
+
+    public void notifyOtherVideoCallStaff(Connection connection, int excludedStaffId, String title, String content,
+                                          String type, LocalDateTime createdAt) throws SQLException {
+        update(connection, """
+                INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType, CreatedAt)
+                SELECT u.UserID, ?, ?, ?, ?
+                FROM dbo.Users u
+                JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = 'Staff' AND u.Status = 'ACTIVE'
+                  AND (u.Position IS NULL OR u.Position <> 'Cashier')
+                  AND u.UserID <> ?
+                """, title, content, type, createdAt, excludedStaffId);
     }
 }
