@@ -335,6 +335,10 @@ public final class CareServlet extends HttpServlet {
             return "plan/" + care.create(account, id, draft(request, true));
         }
         if ("exam".equals(page)) {
+            if ("start".equals(request.getParameter("action"))) {
+                care.startExam(account, id);
+                return "exam/" + id;
+            }
             care.recommend(account, id, field(request, "symptoms", 4000, false),
                     field(request, "findings", 4000, true), field(request, "treatment", 4000, false),
                     field(request, "recommendation", 6000, true), prescriptions(request), stops(request),
@@ -491,10 +495,11 @@ public final class CareServlet extends HttpServlet {
         return Validation.text(request.getParameter("reason"), MAX_REASON, true, Message.EXAM_REASON_REQUIRED.formatted(MAX_REASON));
     }
 
-    /** The optional follow-up on the exam form: no date and time means none, a time needs a reason. */
+    /** The optional follow-up on the exam form: all fields empty means none, otherwise all three are needed. */
     private static CareService.FollowUp followUp(HttpServletRequest request) {
         if (Validation.trimmed(request.getParameter("followUpDate")).isEmpty()
-                && Validation.trimmed(request.getParameter("followUpTime")).isEmpty()) {
+                && Validation.trimmed(request.getParameter("followUpTime")).isEmpty()
+                && Validation.trimmed(request.getParameter("followUpReason")).isEmpty()) {
             return null;
         }
         return new CareService.FollowUp(slot(request, "followUp"),

@@ -135,10 +135,13 @@
                     <summary>
                         <span class="exam-when"><fmt:formatDate value="${exam.scheduled}" pattern="dd/MM/yyyy HH:mm"/></span>
                         <strong><c:out value="${exam.elderly}"/></strong>
-                        <c:if test="${exam.late}"><span class="workflow-status status-warn">Quá giờ, chưa khám</span></c:if>
+                        <c:choose>
+                            <c:when test="${not empty exam.started}"><span class="workflow-status status-warn">Đang khám</span></c:when>
+                            <c:when test="${exam.late}"><span class="workflow-status status-warn">Quá giờ, chưa khám</span></c:when>
+                        </c:choose>
                         <span class="${exam.type == 'ADDITIONAL' ? 'workflow-status status-alert' : ''}">${ExamService.TYPES[exam.type]}</span>
                         <span class="exam-doctor"><c:out value="${exam.doctor}"/></span>
-                        <c:set var="mine" value="${role == 'DOCTOR' and exam.doctorId == account.id}"/>
+                        <c:set var="mine" value="${role == 'DOCTOR' and exam.doctorId == account.id and empty exam.started}"/>
                         <c:if test="${mine}"><span class="exam-edit">Sửa / Hủy</span></c:if>
                     </summary>
                     <c:if test="${not empty exam.reason}"><p><strong>Lý do:</strong> <c:out value="${exam.reason}"/></p></c:if>

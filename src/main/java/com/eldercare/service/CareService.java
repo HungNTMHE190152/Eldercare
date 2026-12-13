@@ -260,6 +260,23 @@ public final class CareService {
      * completes the exam, books the follow-up if any, sends the result and prescriptions to the family and
      * notifies managers.
      */
+    /** The doctor starts one of their pending exams, from {@value ExamService#EXAM_MINUTES} minutes before its time. */
+    public void startExam(Account doctor, int exam) throws SQLException {
+        transaction(connection -> {
+            var row = required(care.findExam(connection, exam, doctor.id()));
+            if (!"SCHEDULED".equals(row.get("status"))) {
+                throw new IllegalStateException(Message.EXAM_TAKEN);
+            }
+            LocalDateTime now = LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0);
+            LocalDateTime earliest = ((Timestamp) row.get("scheduled")).toLocalDateTime().minusMinutes(ExamService.EXAM_MINUTES);
+            if (now.isBefore(earliest)) {
+                throw new IllegalArgumentException(Message.EXAM_TOO_EARLY.formatted(earliest.format(EXAM_TIME), ExamService.EXAM_MINUTES));
+            }
+            care.startExam(connection, exam, doctor.id(), now);
+            return null;
+        });
+    }
+
     public void recommend(Account doctor, int exam, String symptoms, String findings, String treatment,
                           String recommendation, List<PrescriptionDraft> drafts, List<Integer> stops,
                           boolean allergyChecked, FollowUp followUp) throws SQLException {

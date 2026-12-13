@@ -49,6 +49,7 @@ Menu **Chỉ số sức khỏe**.
 Menu **Lịch khám** (`/care`). Có ô **tìm theo tên**; ca **Khám gấp** luôn ở đầu danh sách, kèm lý do.
 
 1. Mở lịch của ông Cường: bảng chỉ số 24 giờ trước khám (ô đỏ), lần khám trước, tiền sử, dị ứng.
+   Bấm **Bắt đầu khám** (sớm nhất 30 phút trước giờ hẹn): điều dưỡng và quản lý thấy bác sĩ **Đang khám** khi gọi khám gấp.
 2. Nhập triệu chứng, chẩn đoán, hướng điều trị, khuyến nghị chăm sóc.
 3. **Đơn thuốc**: gõ "Furo" → **Furosemid** 40 mg, 1 viên, **từ hôm nay**, giờ uống sau giờ hiện tại.
 4. **Hẹn tái khám** (không bắt buộc): ví dụ 1 tuần sau, 09:00, lý do "Kiểm tra lại huyết áp".

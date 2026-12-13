@@ -260,7 +260,7 @@ public final class CareRepository {
         return rows(connection, """
                 SELECT m.MedicalRecordID AS id, m.ScheduledAt AS scheduled, m.Status AS status, m.ExaminationType AS type,
                        m.ExaminationDate AS examined, m.Diagnosis AS findings, e.ElderlyID AS resident, e.FullName AS elderly,
-                       room.name AS room, m.Symptoms AS reason
+                       room.name AS room, m.Symptoms AS reason, m.StartedAt AS started
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
                 OUTER APPLY (SELECT TOP (1) CONCAT(l.BuildingName, N' · ', rm.RoomNumber) AS name
                              FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
@@ -488,6 +488,7 @@ public final class CareRepository {
                 SELECT m.MedicalRecordID AS id,m.ElderlyID AS resident,m.ScheduledAt AS scheduled,m.Status AS status,
                        m.ExaminationType AS type,m.Symptoms AS symptoms,m.Diagnosis AS findings,
                        m.TreatmentPlan AS treatment,m.CareRecommendation AS recommendation,m.ExaminationDate AS examined,
+                       m.StartedAt AS started,
                        e.FullName AS elderly,e.DateOfBirth AS birth,e.Gender AS gender,
                        e.MedicalHistory AS history,e.Allergies AS allergies,
                        (SELECT TOP (1) r.PlannedEndDate FROM dbo.ResidencyRecords r
@@ -520,11 +521,19 @@ public final class CareRepository {
     }
 
     /** Completes a scheduled examination assigned to this doctor. Returns rows changed. */
+    /** Records when the doctor starts a pending exam; does nothing when it was already started. */
+    public int startExam(Connection connection, int exam, int doctor, LocalDateTime at) throws SQLException {
+        return update(connection, """
+                UPDATE dbo.MedicalRecords SET StartedAt = ?
+                WHERE MedicalRecordID = ? AND DoctorID = ? AND Status = 'SCHEDULED' AND StartedAt IS NULL
+                """, at, exam, doctor);
+    }
+
     public int completeExam(Connection connection, int exam, int doctor, String symptoms, String findings,
                             String treatment, String recommendation) throws SQLException {
         return update(connection, """
                 UPDATE m SET ExaminationDate=GETDATE(), Symptoms=?, Diagnosis=?, TreatmentPlan=?, CareRecommendation=?,
-                       Status='COMPLETED'
+                       Status='COMPLETED', StartedAt=COALESCE(m.StartedAt, GETDATE())
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
                 WHERE m.MedicalRecordID=? AND m.Status='SCHEDULED' AND e.Status='ACTIVE'
                   AND m.DoctorID=?

@@ -161,7 +161,8 @@
             <section class="workflow-card workflow-action">
                 <h2><c:out value="${exam.elderly}"/></h2>
                 <p>${ExamService.TYPES[exam.type]} · Lịch hẹn <fmt:formatDate value="${exam.scheduled}" pattern="dd/MM/yyyy HH:mm"/>
-                    <c:if test="${exam.status == 'COMPLETED'}"> · <span class="workflow-status">Đã khám</span></c:if></p>
+                    <c:if test="${exam.status == 'COMPLETED'}"> · <span class="workflow-status">Đã khám</span></c:if>
+                    <c:if test="${exam.status == 'SCHEDULED' and not empty exam.started}"> · <span class="workflow-status status-warn">Đang khám từ <fmt:formatDate value="${exam.started}" pattern="HH:mm"/></span></c:if></p>
                 <dl class="workflow-facts">
                     <dt>Tuổi</dt><dd>${exam.age} tuổi · <c:out value="${exam.gender}"/></dd>
                     <dt>Tiền sử bệnh</dt><dd><c:out value="${exam.history}" default="—"/></dd>
@@ -206,6 +207,15 @@
                 </details>
             </c:if>
             <c:choose>
+                <%-- Starting marks the doctor as examining, so nurses and managers calling an urgent exam can see it. --%>
+                <c:when test="${exam.status == 'SCHEDULED' and empty exam.started}">
+                    <form method="post" class="workflow-card workflow-action">
+                        <h2>Bắt đầu khám</h2>
+                        <p>Bấm khi người cao tuổi đã vào khám. Quản lý và điều dưỡng sẽ thấy bạn đang khám, sau đó bạn ghi kết quả ngay tại đây.</p>
+                        <input type="hidden" name="csrf" value="${csrf}">
+                        <button class="button" name="action" value="start">Bắt đầu khám</button>
+                    </form>
+                </c:when>
                 <c:when test="${exam.status == 'SCHEDULED'}">
                     <form method="post" class="workflow-card workflow-action workflow-action-form">
                         <h2>Kết quả khám</h2>
@@ -433,7 +443,8 @@
                                 <th scope="col">Loại khám</th><th scope="col">Chỉ số ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ</th><th scope="col">Thao tác</th></tr></thead>
                             <tbody><c:forEach items="${pending}" var="item"><tr data-name="<c:out value='${item.elderly}'/>">
                                 <th scope="row"><fmt:formatDate value="${item.scheduled}" pattern="dd/MM HH:mm"/>
-                                    <c:if test="${item.today}"> <span class="workflow-status">Hôm nay</span></c:if></th>
+                                    <c:if test="${item.today}"> <span class="workflow-status">Hôm nay</span></c:if>
+                                    <c:if test="${not empty item.started}"> <span class="workflow-status status-warn">Đang khám</span></c:if></th>
                                 <td><c:out value="${item.elderly}"/></td>
                                 <td><c:out value="${item.room}" default="—"/></td>
                                 <td><span class="${item.type == 'ADDITIONAL' ? 'workflow-status status-alert' : ''}">${ExamService.TYPES[item.type]}</span>
@@ -443,7 +454,7 @@
                                     <c:when test="${item.readings == 0}">Chưa có chỉ số</c:when>
                                     <c:otherwise>Bình thường</c:otherwise>
                                 </c:choose></td>
-                                <td><a class="button" href="${root}/exam/${item.id}">Khám</a></td>
+                                <td><a class="button" href="${root}/exam/${item.id}">${empty item.started ? 'Khám' : 'Tiếp tục'}</a></td>
                             </tr></c:forEach></tbody>
                         </table></div>
                     </c:otherwise>

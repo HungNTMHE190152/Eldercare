@@ -50,12 +50,15 @@ public final class ExamService {
     public static final LocalTime LUNCH_END = LocalTime.of(13, 0);
     /** One exam takes this long, so a doctor's exams must start at least this far apart. */
     public static final int EXAM_MINUTES = 30;
+    /** A started exam counts as in progress for at most this long, in case the doctor never records the result. */
+    public static final int STARTED_HOURS = 2;
     /** Bookable start times: every 30 minutes in working hours, skipping exams that would run into lunch. */
     public static final List<LocalTime> SLOTS = slots();
     /** Order of the schedule list: the most urgent first. */
     private static final List<String> URGENCY = List.of("OVERDUE", "DUE_SOON", "NOT_DUE", "SCHEDULED");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("HH:mm");
     /** ADDITIONAL is an urgent exam called now; FOLLOW_UP is booked by the doctor at the end of an exam. */
     public static final Map<String, String> TYPES = Map.of(
             "INITIAL", "Khám ban đầu", "PERIODIC", "Khám định kỳ", "ADDITIONAL", "Khám gấp", "FOLLOW_UP", "Tái khám");
@@ -88,7 +91,7 @@ public final class ExamService {
             data.put("cycle", cycle);
             data.put("residents", residents);
             data.put("counts", counts);
-            data.put("doctors", exams.doctors(connection));
+            data.put("doctors", exams.doctors(connection, now(), EXAM_MINUTES, STARTED_HOURS));
             data.put("exams", scheduled);
             data.put("requested", scheduled.stream().filter(exam -> List.of("FOLLOW_UP", "ADDITIONAL").contains(exam.get("type"))).count());
             data.put("recent", exams.recent(connection));
@@ -132,8 +135,9 @@ public final class ExamService {
         });
     }
 
+    /** Doctors for the "call a doctor now" dialog, free ones first, with what keeps the others busy. */
     public List<Map<String, Object>> doctors() throws SQLException {
-        return transaction(exams::doctors);
+        return transaction(connection -> exams.doctors(connection, now(), EXAM_MINUTES, STARTED_HOURS));
     }
 
     /**
@@ -153,8 +157,13 @@ public final class ExamService {
                 throw new IllegalStateException(Message.EXAM_URGENT_PENDING);
             }
             LocalDateTime at = now();
+            // Calling a busy doctor is allowed (they may know the resident best); the alert says what they are busy with.
+            String busy = exams.doctors(connection, at, EXAM_MINUTES, STARTED_HOURS).stream()
+                    .filter(row -> Integer.valueOf(doctor).equals(row.get("id")) && row.get("busyAt") != null)
+                    .map(ExamService::busyNote)
+                    .findFirst().orElse("");
             int id = exams.insertExam(connection, resident, doctor, at, "ADDITIONAL", reason);
-            String body = Message.NOTICE_EXAM_URGENT_BODY.formatted(stay.get("name"), actor.fullName(), reason);
+            String body = Message.NOTICE_EXAM_URGENT_BODY.formatted(stay.get("name"), actor.fullName(), reason) + busy;
             exams.notifyUser(connection, doctor, Message.NOTICE_EXAM_URGENT, body);
             exams.notifyRole(connection, "Manager", "", Message.NOTICE_EXAM_URGENT, body);
             exams.notifyRole(connection, "Staff", "Nurse", Message.NOTICE_EXAM_URGENT, body);
@@ -280,6 +289,10 @@ public final class ExamService {
         if (overLunch(at.toLocalTime())) {
             throw new IllegalArgumentException(Message.EXAM_LUNCH_BREAK.formatted(LUNCH_START, LUNCH_END));
         }
+        // The form only offers SLOTS; a hand-made request with another minute is refused the same way.
+        if (!SLOTS.contains(at.toLocalTime())) {
+            throw new IllegalArgumentException(Message.EXAM_SLOT_INVALID.formatted(EXAM_MINUTES));
+        }
         if (at.toLocalDate().isAfter(LocalDate.parse(stay.get("stayEnds").toString()))) {
             throw new IllegalArgumentException(Message.EXAM_AFTER_STAY);
         }
@@ -316,7 +329,19 @@ public final class ExamService {
         if (!"SCHEDULED".equals(exam.get("status"))) {
             throw new IllegalStateException(Message.EXAM_NOT_SCHEDULED);
         }
+        if (exam.get("started") != null) {
+            throw new IllegalStateException(Message.EXAM_STARTED);
+        }
         return exam;
+    }
+
+    private static String busyNote(Map<String, Object> doctor) {
+        String time = toLocal(doctor.get("busyAt")).format(HOUR);
+        return switch ((String) doctor.get("busyType")) {
+            case "STARTED" -> Message.NOTICE_EXAM_URGENT_EXAMINING.formatted(doctor.get("busyWith"), time);
+            case "ADDITIONAL" -> Message.NOTICE_EXAM_URGENT_BUSY.formatted("khám gấp", doctor.get("busyWith"));
+            default -> Message.NOTICE_EXAM_URGENT_BUSY.formatted(time, doctor.get("busyWith"));
+        };
     }
 
     // ---- Helpers ----

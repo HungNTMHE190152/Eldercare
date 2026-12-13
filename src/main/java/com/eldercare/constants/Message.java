@@ -196,6 +196,7 @@ public final class Message {
     public static final String EXAM_TYPE_INVALID = "Vui lòng chọn loại khám trong danh sách.";
     public static final String EXAM_TIME_INVALID = "Vui lòng nhập đủ ngày và giờ khám.";
     public static final String EXAM_TIME_PAST = "Ngày giờ khám không được ở quá khứ.";
+    public static final String EXAM_SLOT_INVALID = "Giờ khám phải chọn theo ca %d phút trong danh sách, ví dụ 07:00 hoặc 07:30.";
     public static final String EXAM_OUTSIDE_HOURS = "Giờ khám phải trong giờ làm việc từ %s đến %s.";
     public static final String EXAM_LUNCH_BREAK = "Ca khám không được rơi vào giờ nghỉ trưa từ %s đến %s.";
     public static final String EXAM_AFTER_STAY = "Ngày khám không được sau ngày kết thúc lưu trú dự kiến.";
@@ -214,6 +215,10 @@ public final class Message {
     public static final String NOTICE_EXAM_NEW = "Lịch khám sức khỏe mới";
     public static final String NOTICE_EXAM_URGENT = "KHẨN: cần bác sĩ khám ngay";
     public static final String NOTICE_EXAM_URGENT_BODY = "%s cần khám ngay. Người gọi: %s. Lý do: %s";
+    public static final String NOTICE_EXAM_URGENT_BUSY = ". Lưu ý: bác sĩ đang có ca %s (%s).";
+    public static final String NOTICE_EXAM_URGENT_EXAMINING = ". Lưu ý: bác sĩ đang khám %s (từ %s).";
+    public static final String EXAM_STARTED = "Lịch khám đã bắt đầu nên không sửa hoặc hủy được.";
+    public static final String EXAM_TOO_EARLY = "Chỉ bắt đầu khám được từ %s (sớm nhất %d phút trước giờ hẹn).";
     public static final String EXAM_URGENT_PENDING = "Người cao tuổi đã có một lượt khám gấp đang chờ bác sĩ.";
     public static final String EXAM_FOLLOW_UP_PENDING = "Người cao tuổi đã có lịch tái khám đang chờ.";
     public static final String EXAM_REASON_REQUIRED = "Vui lòng ghi lý do (tối đa %d ký tự).";

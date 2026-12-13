@@ -20,7 +20,7 @@ public final class ExamRepository {
     private static final String EXAM = """
             SELECT m.MedicalRecordID AS id, m.ElderlyID AS resident, e.FullName AS elderly, m.ExaminationType AS type,
                    m.ScheduledAt AS scheduled, m.DoctorID AS doctorId, u.FullName AS doctor, m.Status AS status,
-                   m.Symptoms AS reason
+                   m.Symptoms AS reason, m.StartedAt AS started
             FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
             LEFT JOIN dbo.Users u ON u.UserID = m.DoctorID
             """;
@@ -67,12 +67,30 @@ public final class ExamRepository {
                 """);
     }
 
-    public List<Map<String, Object>> doctors(Connection connection) throws SQLException {
+    /**
+     * Active doctors, free ones first. A doctor is busy at this time with an exam they started in the last
+     * {@code startedHours} hours (busyType STARTED, busyAt = start time), an urgent exam called earlier and not yet done,
+     * or a pending exam starting less than {@code minutes} away. busyWith is the resident.
+     */
+    public List<Map<String, Object>> doctors(Connection connection, LocalDateTime at, int minutes, int startedHours)
+            throws SQLException {
         return rows(connection, """
-                SELECT u.UserID AS id, u.FullName AS name, u.Specialization AS specialization FROM dbo.Users u
-                JOIN dbo.Roles r ON r.RoleID = u.RoleID WHERE r.RoleName = 'Doctor' AND u.Status = 'ACTIVE'
-                ORDER BY u.FullName
-                """);
+                SELECT u.UserID AS id, u.FullName AS name, u.Specialization AS specialization,
+                       b.BusyAt AS busyAt, b.BusyType AS busyType, b.FullName AS busyWith
+                FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                OUTER APPLY (SELECT TOP (1) COALESCE(m.StartedAt, m.ScheduledAt) AS BusyAt,
+                                    CASE WHEN m.StartedAt IS NOT NULL THEN 'STARTED' ELSE m.ExaminationType END AS BusyType,
+                                    e.FullName
+                             FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
+                             WHERE m.DoctorID = u.UserID AND m.Status = 'SCHEDULED'
+                               AND (m.StartedAt >= DATEADD(HOUR, -?, ?)
+                                    OR m.StartedAt IS NULL AND (ABS(DATEDIFF(MINUTE, m.ScheduledAt, ?)) < ?
+                                                               OR m.ExaminationType = 'ADDITIONAL' AND m.ScheduledAt <= ?))
+                             ORDER BY CASE WHEN m.StartedAt IS NOT NULL THEN 0 WHEN m.ExaminationType = 'ADDITIONAL' THEN 1 ELSE 2 END,
+                                      ABS(DATEDIFF(MINUTE, m.ScheduledAt, ?))) b
+                WHERE r.RoleName = 'Doctor' AND u.Status = 'ACTIVE'
+                ORDER BY CASE WHEN b.BusyAt IS NULL THEN 0 ELSE 1 END, u.FullName
+                """, startedHours, at, at, minutes, at, at);
     }
 
     public List<Map<String, Object>> scheduled(Connection connection) throws SQLException {
@@ -155,7 +173,7 @@ public final class ExamRepository {
     public Map<String, Object> lockExam(Connection connection, int id) throws SQLException {
         return one(connection, """
                 SELECT m.ElderlyID AS resident, m.ExaminationType AS type, m.Status AS status, m.DoctorID AS doctorId,
-                       m.ScheduledAt AS scheduled, e.FullName AS elderly
+                       m.ScheduledAt AS scheduled, m.StartedAt AS started, e.FullName AS elderly
                 FROM dbo.MedicalRecords m WITH (UPDLOCK, HOLDLOCK) JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
                 WHERE m.MedicalRecordID = ?
                 """, id);
@@ -169,14 +187,14 @@ public final class ExamRepository {
         update(connection, "UPDATE dbo.MedicalRecords SET Status = 'CANCELLED' WHERE MedicalRecordID = ?", id);
     }
 
-    /** Marks pending exams scheduled before this time as MISSED and returns them. */
+    /** Marks pending exams scheduled before this time as MISSED and returns them. A started exam is not missed. */
     public List<Map<String, Object>> markMissed(Connection connection, LocalDateTime before) throws SQLException {
         return rows(connection, """
                 UPDATE m SET Status = 'MISSED'
                 OUTPUT inserted.MedicalRecordID AS id, inserted.DoctorID AS doctorId, inserted.ScheduledAt AS scheduled,
                        e.FullName AS elderly
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
-                WHERE m.Status = 'SCHEDULED' AND m.ScheduledAt < ?
+                WHERE m.Status = 'SCHEDULED' AND m.StartedAt IS NULL AND m.ScheduledAt < ?
                 """, before);
     }
 

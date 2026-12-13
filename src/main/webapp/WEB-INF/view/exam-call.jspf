@@ -17,8 +17,14 @@
             </select></label>
             <label>Bác sĩ<select name="doctor" required>
                 <option value="">Chọn bác sĩ</option>
-                <c:forEach items="${doctors}" var="doctor"><option value="${doctor.id}" ${param.action == 'urgent' and param.doctor == doctor.id.toString() ? 'selected' : ''}><c:out value="${doctor.name}"/><c:if test="${not empty doctor.specialization}"> · <c:out value="${doctor.specialization}"/></c:if></option></c:forEach>
+                <c:forEach items="${doctors}" var="doctor"><option value="${doctor.id}" ${param.action == 'urgent' and param.doctor == doctor.id.toString() ? 'selected' : ''}><c:out value="${doctor.name}"/> · <c:choose>
+                    <c:when test="${empty doctor.busyAt}">Đang rảnh</c:when>
+                    <c:when test="${doctor.busyType == 'STARTED'}">Đang khám <c:out value="${doctor.busyWith}"/> (từ <fmt:formatDate value="${doctor.busyAt}" pattern="HH:mm"/>)</c:when>
+                    <c:when test="${doctor.busyType == 'ADDITIONAL'}">Đang có ca khám gấp (<c:out value="${doctor.busyWith}"/>)</c:when>
+                    <c:otherwise>Đang có ca <fmt:formatDate value="${doctor.busyAt}" pattern="HH:mm"/> (<c:out value="${doctor.busyWith}"/>)</c:otherwise>
+                </c:choose></option></c:forEach>
             </select></label>
+            <%-- A busy doctor can still be called: they may know the resident best, or nobody else is free. --%>
             <label class="workflow-wide">Lý do<textarea name="reason" maxlength="500" required placeholder="Ví dụ: huyết áp 185/112, khó thở, SpO2 90%"><c:out value="${param.action == 'urgent' ? param.reason : ''}"/></textarea></label>
         </div>
         <button class="button" name="action" value="urgent">Gọi bác sĩ</button>
