@@ -1,0 +1,52 @@
+<%@ page pageEncoding="UTF-8" %>
+    <div class="draft-reference">
+        <section class="workflow-card workflow-action">
+            <div class="draft-reference-heading">
+                <h2>Hồ sơ lưu trú</h2>
+                <a class="quiet-link" href="${pageContext.request.contextPath}/admissions/${resident.admission}">Xem hồ sơ gốc ↗</a>
+            </div>
+            <dl class="draft-fact-grid">
+                <div><dt>Ngày sinh</dt><dd><fmt:formatDate value="${resident.birth}" pattern="dd/MM/yyyy"/></dd></div>
+                <div><dt>Giới tính</dt><dd><c:out value="${resident.gender}" default="—"/></dd></div>
+                <div><dt>Ngày vào ở</dt><dd><fmt:formatDate value="${resident.residentSince}" pattern="dd/MM/yyyy"/></dd></div>
+                <div><dt>Dự kiến kết thúc</dt><dd><fmt:formatDate value="${resident.stayEnds}" pattern="dd/MM/yyyy"/></dd></div>
+            </dl>
+            <div class="draft-context-group">
+                <h3>Lưu ý sức khỏe</h3>
+                <dl class="workflow-facts">
+                    <dt>Dị ứng</dt><dd class="${empty resident.allergies ? '' : 'draft-allergies'}"><c:out value="${empty resident.allergies ? 'Chưa ghi nhận' : resident.allergies}"/></dd>
+                    <dt>Tiền sử bệnh</dt><dd><c:out value="${empty resident.history ? 'Chưa ghi nhận' : resident.history}"/></dd>
+                </dl>
+            </div>
+            <div class="draft-context-group">
+                <h3>Nhu cầu chăm sóc</h3>
+                <p class="workflow-terms"><c:out value="${empty resident.needs ? 'Chưa ghi nhận.' : resident.needs}"/></p>
+            </div>
+            <c:if test="${not empty services}">
+                <div><h3>Dịch vụ đã chọn</h3><ul class="draft-services"><c:forEach items="${services}" var="service"><li><c:out value="${service.label}"/></li></c:forEach></ul></div>
+            </c:if>
+        </section>
+        <section class="workflow-card workflow-action draft-recommendation">
+            <h2>Khuyến nghị của bác sĩ</h2>
+            <c:choose>
+                <c:when test="${empty recommendation}"><p>Chưa có khuyến nghị đã lưu.</p></c:when>
+                <c:otherwise>
+                    <dl class="draft-fact-grid">
+                        <div><dt>Bác sĩ phụ trách</dt><dd><c:out value="${recommendation.doctor}" default="—"/></dd></div>
+                        <div><dt>Ngày khám</dt><dd><fmt:formatDate value="${recommendation.examined}" pattern="dd/MM/yyyy"/></dd></div>
+                    </dl>
+                    <blockquote class="draft-recommendation-text"><c:out value="${recommendation.recommendation}"/></blockquote>
+                    <c:if test="${not empty recommendation.symptoms or not empty recommendation.findings or not empty recommendation.treatment}">
+                        <details class="draft-exam-details">
+                            <summary>Chi tiết buổi khám</summary>
+                            <dl>
+                                <c:if test="${not empty recommendation.symptoms}"><dt>Triệu chứng</dt><dd><c:out value="${recommendation.symptoms}"/></dd></c:if>
+                                <c:if test="${not empty recommendation.findings}"><dt>Kết quả khám</dt><dd><c:out value="${recommendation.findings}"/></dd></c:if>
+                                <c:if test="${not empty recommendation.treatment}"><dt>Hướng điều trị của bác sĩ</dt><dd><c:out value="${recommendation.treatment}"/></dd></c:if>
+                            </dl>
+                        </details>
+                    </c:if>
+                </c:otherwise>
+            </c:choose>
+        </section>
+    </div>
