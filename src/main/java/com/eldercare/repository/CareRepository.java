@@ -74,6 +74,15 @@ public final class CareRepository {
                    d.PublishedAt AS publishedAt,e.FullName AS elderly
             FROM dbo.DailyResidentDiaries d JOIN dbo.ElderlyProfiles e ON e.ElderlyID=d.ElderlyID
             """;
+    private static final String DAILY_DIARY_FEEDBACK_JSON = """
+            CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
+            WITH (
+                FamilyUserID INT '$.FamilyUserID',
+                FeedbackText NVARCHAR(4000) '$.FeedbackText',
+                SubmittedAt DATETIME2 '$.SubmittedAt',
+                UpdatedAt DATETIME2 '$.UpdatedAt'
+            ) f
+            """;
 
     // ---- Lists ----
 
@@ -187,8 +196,10 @@ public final class CareRepository {
 
     public Map<String, Object> familyDiaryFeedback(Connection connection, int diary, int family) throws SQLException {
         return one(connection, """
-                SELECT FeedbackText AS feedback,SubmittedAt AS submittedAt,UpdatedAt AS updatedAt
-                FROM dbo.DailyResidentDiaryFeedback WHERE DiaryID=? AND FamilyUserID=?
+                SELECT f.FeedbackText AS feedback,f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt
+                FROM dbo.DailyResidentDiaries d
+                """ + DAILY_DIARY_FEEDBACK_JSON + """
+                WHERE d.DiaryID=? AND f.FamilyUserID=?
                 """, diary, family);
     }
 
@@ -196,21 +207,42 @@ public final class CareRepository {
         return rows(connection, """
                 SELECT f.FeedbackText AS feedback,f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,
                        u.FullName AS familyName
-                FROM dbo.DailyResidentDiaryFeedback f JOIN dbo.Users u ON u.UserID=f.FamilyUserID
-                WHERE f.DiaryID=? ORDER BY COALESCE(f.UpdatedAt,f.SubmittedAt) DESC,f.FeedbackID DESC
+                FROM dbo.DailyResidentDiaries d
+                """ + DAILY_DIARY_FEEDBACK_JSON + """
+                JOIN dbo.Users u ON u.UserID=f.FamilyUserID
+                WHERE d.DiaryID=? ORDER BY COALESCE(f.UpdatedAt,f.SubmittedAt) DESC,f.FamilyUserID DESC
                 """, diary);
     }
 
     public void saveFamilyDiaryFeedback(Connection connection, int diary, int family, String feedback)
             throws SQLException {
         update(connection, """
-                MERGE dbo.DailyResidentDiaryFeedback WITH (HOLDLOCK) AS target
-                USING (VALUES (?,?)) AS source (DiaryID,FamilyUserID)
-                   ON target.DiaryID=source.DiaryID AND target.FamilyUserID=source.FamilyUserID
-                WHEN MATCHED THEN UPDATE SET FeedbackText=?,UpdatedAt=SYSDATETIME()
-                WHEN NOT MATCHED THEN INSERT (DiaryID,FamilyUserID,FeedbackText)
-                     VALUES (source.DiaryID,source.FamilyUserID,?);
-                """, diary, family, feedback, feedback);
+                DECLARE @Feedback TABLE (
+                    FamilyUserID INT NOT NULL PRIMARY KEY,
+                    FeedbackText NVARCHAR(4000) NOT NULL,
+                    SubmittedAt DATETIME2 NOT NULL,
+                    UpdatedAt DATETIME2 NULL
+                );
+                INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt)
+                SELECT f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt
+                FROM dbo.DailyResidentDiaries d WITH (UPDLOCK,HOLDLOCK)
+                """ + DAILY_DIARY_FEEDBACK_JSON + """
+                WHERE d.DiaryID=?;
+
+                IF EXISTS (SELECT 1 FROM @Feedback WHERE FamilyUserID=?)
+                    UPDATE @Feedback SET FeedbackText=?,UpdatedAt=SYSDATETIME() WHERE FamilyUserID=?;
+                ELSE
+                    INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt)
+                    VALUES (?,?,SYSDATETIME(),NULL);
+
+                UPDATE d
+                SET FamilyFeedbackJson=COALESCE((
+                    SELECT FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt
+                    FROM @Feedback ORDER BY FamilyUserID FOR JSON PATH
+                ),N'[]')
+                FROM dbo.DailyResidentDiaries d
+                WHERE d.DiaryID=? AND d.Status='PUBLISHED';
+                """, diary, family, feedback, family, family, feedback, diary);
     }
 
     /** Residents can see only their own published daily diaries. */

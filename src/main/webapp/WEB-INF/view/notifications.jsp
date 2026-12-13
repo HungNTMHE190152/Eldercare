@@ -26,7 +26,7 @@
                 <c:forEach items="${notifications}" var="notification">
                     <li class="notice-item${notification.read ? '' : ' unread'}">
                         <strong><c:out value="${notification.title}"/></strong>
-                        <p class="notice-meta"><fmt:formatDate value="${notification.created}" pattern="dd/MM/yyyy HH:mm"/> · <c:out value="${notification.type == 'EXAMINATION' ? 'Lịch khám' : notification.type == 'CARE_PLAN' ? 'Kế hoạch chăm sóc' : notification.type == 'CARE_TASK' ? 'Công việc' : notification.type == 'MEDICATION' ? 'Thuốc' : notification.type == 'HEALTH' ? 'Chỉ số sức khỏe' : notification.type}"/></p>
+                        <p class="notice-meta"><fmt:formatDate value="${notification.created}" pattern="dd/MM/yyyy HH:mm"/> · <c:out value="${notification.type == 'ADMISSION' ? 'Hồ sơ lưu trú' : notification.type == 'EXAMINATION' ? 'Lịch khám' : notification.type == 'CARE_PLAN' ? 'Kế hoạch chăm sóc' : notification.type == 'CARE_TASK' ? 'Công việc' : notification.type == 'MEDICATION' ? 'Thuốc' : notification.type == 'HEALTH' ? 'Chỉ số sức khỏe' : notification.type}"/></p>
                         <p><c:out value="${notification.content}"/></p>
                     </li>
                 </c:forEach>

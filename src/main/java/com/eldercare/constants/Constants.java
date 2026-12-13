@@ -16,6 +16,7 @@ public final class Constants {
     public static final int MAX_NAME = 150;
     public static final int MAX_EMAIL = 254;
     public static final int MAX_PHONE = 20;
+    public static final Pattern CCCD = Pattern.compile("[0-9]{12}");
     public static final int MIN_PASSWORD = 15;
     public static final int MAX_PASSWORD = 128;
     public static final int OTP_LENGTH = 6;
@@ -35,6 +36,8 @@ public final class Constants {
     public static final List<String> INTERNAL_ROLES = List.of("Staff", "Manager", "Doctor");
 
     // Admissions
+    public static final int BED_RESERVATION_HOURS = 72;
+    public static final int VAT_PERCENT = 10;
     public static final Set<String> GENDERS = Set.of("Nam", "Nữ", "Khác");
     public static final Map<String, String> ADMISSION_STATUS_LABELS = Map.ofEntries(
             Map.entry("PENDING", "Chờ xác minh hồ sơ"),

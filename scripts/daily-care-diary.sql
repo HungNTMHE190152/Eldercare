@@ -116,6 +116,8 @@ BEGIN
         IncompleteTasksSummary NVARCHAR(MAX) NULL,
         IncidentsSummary NVARCHAR(MAX) NULL,
         StaffNotesSummary NVARCHAR(MAX) NULL,
+        FamilyFeedbackJson NVARCHAR(MAX) NOT NULL
+            CONSTRAINT DF_DailyResidentDiaries_FamilyFeedbackJson DEFAULT (N'[]'),
         ManagerReviewNotes NVARCHAR(1000) NULL,
         CreatedAt DATETIME2 NOT NULL CONSTRAINT DF_DailyResidentDiaries_CreatedAt DEFAULT (SYSDATETIME()),
         SubmittedAt DATETIME2 NULL,
@@ -127,6 +129,7 @@ BEGIN
         CONSTRAINT UQ_DailyResidentDiaries_ResidentDate UNIQUE (ElderlyID, DiaryDate),
         CONSTRAINT CK_DailyResidentDiaries_Status
             CHECK (Status IN ('DRAFT','PENDING_REVIEW','REVISION_REQUIRED','APPROVED','PUBLISHED')),
+        CONSTRAINT CK_DailyResidentDiaries_FamilyFeedbackJson CHECK (ISJSON(FamilyFeedbackJson)=1),
         CONSTRAINT FK_DailyResidentDiaries_Elderly
             FOREIGN KEY (ElderlyID) REFERENCES dbo.ElderlyProfiles(ElderlyID),
         CONSTRAINT FK_DailyResidentDiaries_ApprovedBy

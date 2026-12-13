@@ -73,12 +73,23 @@ public final class AdmissionPaymentRepository {
                 requestId, familyUserId);
     }
 
+    public Map<String, Object> confirmedContractForInvoice(Connection connection, int requestId) throws SQLException {
+        return Jdbc.one(connection, """
+                SELECT TOP (1) ContractID AS contractId, StartDate AS starts,
+                       RoomFee AS roomFee, CareFee AS careFee, CreatedBy AS createdBy
+                FROM dbo.Contracts WITH (UPDLOCK, HOLDLOCK)
+                WHERE RequestID = ? AND Status = 'CONFIRMED'
+                ORDER BY ContractID DESC
+                """, requestId);
+    }
+
     /** Invoices of the admission month with the amount already verified. lock holds them until commit. */
     public List<Map<String, Object>> initialInvoices(Connection connection, int requestId, boolean lock) throws SQLException {
         String invoiceHint = lock ? " WITH (UPDLOCK, HOLDLOCK)" : "";
         String paymentHint = lock ? " WITH (HOLDLOCK)" : "";
         return Jdbc.rows(connection, """
                 SELECT i.InvoiceID AS invoiceId, i.InvoiceCode AS code, i.Status AS invoiceStatus,
+                       i.RoomFee AS roomFee, i.CareFee AS careFee, i.AdditionalFee AS vatFee,
                        i.TotalAmount AS total, COALESCE(p.verified, 0) AS verified,
                        i.TotalAmount - COALESCE(p.verified, 0) AS balance, p.lastVerified AS lastVerified
                 FROM dbo.Contracts c
@@ -97,6 +108,7 @@ public final class AdmissionPaymentRepository {
     public List<Map<String, Object>> verifiedPayments(Connection connection, Object invoiceId) throws SQLException {
         return Jdbc.rows(connection, """
                 SELECT TransactionCode AS code, GatewayTransactionCode AS gatewayCode,
+                       GatewayName AS gatewayName, GatewayNote AS gatewayNote,
                        Amount AS amount, PaymentMethod AS method, VerifiedAt AS verified
                 FROM dbo.Payments WHERE InvoiceID = ? AND Status = 'SUCCESS' AND VerifiedAt IS NOT NULL
                 ORDER BY PaymentID DESC
@@ -112,11 +124,11 @@ public final class AdmissionPaymentRepository {
     }
 
     public void insertInvoice(Connection connection, Object contractId, String code, LocalDate billingMonth,
-                              BigDecimal room, BigDecimal care, LocalDate dueDate, int cashier) throws SQLException {
+                              BigDecimal room, BigDecimal care, BigDecimal vatFee, LocalDate dueDate, int cashier) throws SQLException {
         Jdbc.update(connection, """
-                INSERT INTO dbo.Invoices (ContractID, InvoiceCode, BillingMonth, RoomFee, CareFee, DueDate, CreatedBy)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """, contractId, code, billingMonth, room, care, dueDate, cashier);
+                INSERT INTO dbo.Invoices (ContractID, InvoiceCode, BillingMonth, RoomFee, CareFee, AdditionalFee, DueDate, CreatedBy)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """, contractId, code, billingMonth, room, care, vatFee, dueDate, cashier);
     }
 
     /** Records a verified payment. Throws SQLException when the reference was already recorded. */
@@ -128,7 +140,7 @@ public final class AdmissionPaymentRepository {
                 """, invoiceId, payer, reference, amount, method);
     }
 
-    /** Records a verified online payment with gateway reference and returns the new PaymentID. */
+    /** Records a verified online payment with gateway metadata and returns the new PaymentID. */
     public int insertVerifiedPaymentWithGateway(
             Connection connection,
             int invoiceId,
@@ -136,13 +148,16 @@ public final class AdmissionPaymentRepository {
             String transactionCode,
             BigDecimal amount,
             String method,
-            String gatewayReference
+            String gatewayReference,
+            String gatewayName,
+            String gatewayNote
     ) throws SQLException {
         return Jdbc.insert(connection, """
-                INSERT INTO dbo.Payments (InvoiceID, PaidBy, TransactionCode, Amount, PaymentMethod, Status, GatewayTransactionCode, VerifiedAt)
+                INSERT INTO dbo.Payments (InvoiceID, PaidBy, TransactionCode, Amount, PaymentMethod, Status,
+                    GatewayTransactionCode, GatewayName, GatewayNote, VerifiedAt)
                 OUTPUT inserted.PaymentID
-                VALUES (?, ?, ?, ?, ?, 'SUCCESS', ?, GETDATE())
-                """, invoiceId, payer, transactionCode, amount, method, gatewayReference);
+                VALUES (?, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?, GETDATE())
+                """, invoiceId, payer, transactionCode, amount, method, gatewayReference, gatewayName, gatewayNote);
     }
 
     public boolean paymentExists(Connection connection, String transactionCode) throws SQLException {
@@ -179,63 +194,13 @@ public final class AdmissionPaymentRepository {
                 """, userId, title, content);
     }
 
-    public void logSepayWebhook(
-            Connection connection,
-            long txId,
-            String gateway,
-            String accountNumber,
-            String subAccount,
-            String transferType,
-            BigDecimal amount,
-            String referenceCode,
-            String extractedCode,
-            String content,
-            String transactionDate,
-            Integer invoiceId,
-            Integer paymentId,
-            String outcome,
-            String detail,
-            String rawPayload
-    ) throws SQLException {
+    public void notifyReceptionists(Connection connection, String title, String content) throws SQLException {
         Jdbc.update(connection, """
-                IF OBJECT_ID(N'dbo.SepayWebhookLogs', N'U') IS NOT NULL
-                BEGIN
-                    IF EXISTS (SELECT 1 FROM dbo.SepayWebhookLogs WITH (UPDLOCK, HOLDLOCK) WHERE SepayTransactionID = ?)
-                        UPDATE dbo.SepayWebhookLogs
-                        SET InvoiceID = COALESCE(?, InvoiceID),
-                            PaymentID = COALESCE(?, PaymentID),
-                            Outcome = ?,
-                            Detail = ?,
-                            ProcessedAt = SYSUTCDATETIME()
-                        WHERE SepayTransactionID = ?;
-                    ELSE
-                        INSERT INTO dbo.SepayWebhookLogs (
-                            SepayTransactionID, Gateway, AccountNumber, SubAccount, TransferType,
-                            TransferAmount, ReferenceCode, ExtractedCode, Content, TransactionDate,
-                            InvoiceID, PaymentID, Outcome, Detail, RawPayload
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-                END
-                """,
-                txId, invoiceId, paymentId, outcome, detail, txId,
-                txId, gateway, accountNumber, subAccount, transferType, amount,
-                referenceCode, extractedCode, content, transactionDate,
-                invoiceId, paymentId, outcome, detail, rawPayload);
-    }
-
-    public List<Map<String, Object>> sepayLogs(Connection connection, int requestId) throws SQLException {
-        if (Jdbc.one(connection, "SELECT OBJECT_ID(N'dbo.SepayWebhookLogs', N'U') AS tableId").get("tableId") == null) {
-            return List.of();
-        }
-        return Jdbc.rows(connection, """
-                SELECT TOP (10) l.SepayTransactionID AS txId, l.Gateway AS gateway,
-                       l.TransferAmount AS amount, l.ReferenceCode AS referenceCode,
-                       l.ExtractedCode AS extractedCode, l.Outcome AS outcome,
-                       l.Detail AS detail, l.ProcessedAt AS processedAt
-                FROM dbo.SepayWebhookLogs l
-                JOIN dbo.Invoices i ON i.InvoiceID = l.InvoiceID
-                JOIN dbo.Contracts c ON c.ContractID = i.ContractID
-                WHERE c.RequestID = ?
-                ORDER BY l.LogID DESC
-                """, requestId);
+                INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
+                SELECT u.UserID, ?, ?, 'ADMISSION'
+                FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE u.Status = 'ACTIVE' AND r.RoleName = 'Staff'
+                  AND (u.Position IS NULL OR u.Position = 'Receptionist')
+                """, title, content);
     }
 }

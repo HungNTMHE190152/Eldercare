@@ -6,6 +6,7 @@ import com.eldercare.constants.SessionKeys;
 import com.eldercare.model.Account;
 import com.eldercare.service.AccountService;
 import com.eldercare.service.AdmissionPaymentService;
+import com.eldercare.service.AdmissionService;
 import com.eldercare.utils.SepayClient;
 import com.eldercare.utils.SepayConfig;
 import com.eldercare.utils.PageWindow;
@@ -34,6 +35,7 @@ public final class AdmissionPaymentServlet extends HttpServlet {
     private static final String SYNC_NOTICE_KEY = "paymentSyncNotice";
     private final AccountService accounts = new AccountService();
     private final AdmissionPaymentService payments = new AdmissionPaymentService();
+    private final AdmissionService admissions = new AdmissionService();
     private final SepayClient sepayClient = new SepayClient();
 
     @Override
@@ -109,6 +111,9 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 }
                 request.setAttribute("entry", entry);
             }
+            var tray = admissions.notificationTray(account.get());
+            request.setAttribute("headerNotifications", tray.get("items"));
+            request.setAttribute("unreadNotifications", tray.get("unread"));
             View.display(request, response, "admission-payments");
         } catch (NoSuchElementException exception) {
             View.displayError(response, 404);

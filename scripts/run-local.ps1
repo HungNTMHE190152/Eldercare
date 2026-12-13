@@ -27,6 +27,12 @@ if (Test-Path -LiteralPath $dotEnv) {
     }
 }
 
+if (-not $env:ELDERCARE_DB_HOST -and -not $env:ELDERCARE_DB_PORT -and -not $env:ELDERCARE_DB_INSTANCE `
+        -and -not (Get-Service 'MSSQLSERVER' -ErrorAction SilentlyContinue) `
+        -and (Get-Service 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue)) {
+    $env:ELDERCARE_DB_HOST = 'localhost'
+    $env:ELDERCARE_DB_INSTANCE = 'SQLEXPRESS'
+}
 if (-not $env:ELDERCARE_DB_HOST) {
     $env:ELDERCARE_DB_HOST = '127.0.0.1'
 }
@@ -136,7 +142,8 @@ try {
     <Listener className="org.apache.catalina.startup.VersionLoggerListener" />
     <Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener" />
     <Service name="Catalina">
-        <Connector address="127.0.0.1" port="$Port" protocol="HTTP/1.1" />
+        <Connector address="127.0.0.1" port="$Port" protocol="HTTP/1.1" maxSwallowSize="104857600" />
+        <Connector address="::1" port="$Port" protocol="HTTP/1.1" maxSwallowSize="104857600" />
         <Engine name="Catalina" defaultHost="localhost">
             <Host name="localhost" appBase="webapps" unpackWARs="false" autoDeploy="false" />
         </Engine>

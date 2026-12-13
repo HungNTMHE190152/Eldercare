@@ -14,15 +14,19 @@ public final class CatalogRepository {
 
     public List<Map<String, Object>> roomTypes(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT RoomType AS type, Quality AS quality, Capacity AS capacity, MonthlyPrice AS price
-                FROM dbo.RoomTypes ORDER BY Capacity, MonthlyPrice, RoomType, Quality
+                SELECT RoomType AS type, Quality AS quality, DisplayName AS displayName,
+                       SuggestedBeds AS suggestedBeds, Description AS description,
+                       Capacity AS capacity, MonthlyPrice AS price
+                FROM dbo.RoomTypes
+                ORDER BY CASE UPPER(Quality) WHEN 'STANDARD' THEN 1 WHEN 'DELUXE' THEN 2 WHEN 'LUXURY' THEN 3 ELSE 4 END,
+                         Capacity ASC, MonthlyPrice DESC
                 """);
     }
 
     public List<Map<String, Object>> services(Connection connection) throws SQLException {
         return rows(connection, """
                 SELECT ServiceName AS name, Description AS description, MonthlyPrice AS price
-                FROM dbo.Services WHERE IsActive=1 ORDER BY ServiceName
+                FROM dbo.Services WHERE IsActive=1 ORDER BY ServiceID
                 """);
     }
 

@@ -1,8 +1,11 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+<%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="status" value="${entry.status}"/>
+<c:set var="stage" value="${entry.workflowStage}"/>
+<c:set var="tone" value="${status == 'ADMITTED' ? 'success' : (status == 'REJECTED' or status == 'NEEDS_DOCUMENTS' or status == 'CONTRACT_CHANGES' or status == 'CANCELLED') ? 'danger' : (status == 'APPROVED' or status == 'ROOM_SELECTED' or status == 'CONFIRMED') ? 'teal' : 'amber'}"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -11,197 +14,810 @@
     <title>Hồ sơ lưu trú · <c:out value="${entry.elderly}"/> | ElderCare</title>
     <%@ include file="stylesheet.jspf" %>
 </head>
-<body>
+<body class="adm-body" id="top">
     <%@ include file="admission-header.jspf" %>
-    <main class="shell portal">
-        <div class="workflow-toolbar">
-            <div><p class="eyebrow">Hồ sơ lưu trú<c:if test="${navUser.role != 'FAMILY'}"> #${entry.id}</c:if></p><h1><c:out value="${entry.elderly}"/></h1></div>
-            <a class="quiet-link" href="${pageContext.request.contextPath}/admissions">← Danh sách hồ sơ</a>
+    <main class="shell adm-main">
+        <div class="adm-print-header">
+            <div>
+                <strong>ELDERCARE CENTER</strong>
+                <span>HỒ SƠ TIẾP NHẬN &amp; HỢP ĐỒNG LƯU TRÚ #${entry.id}</span>
+            </div>
+            <div class="adm-print-meta">
+                <span>Ngày in: ${entry.today}</span>
+                <c:if test="${not empty entry.contract.shortCode}"><span>Mã HĐ: ${entry.contract.shortCode}</span></c:if>
+            </div>
         </div>
-        <p class="workflow-status"><c:out value="${statuses[status]}" default="${status}"/></p>
-        <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
-        <c:if test="${not empty entry.reviewNote}"><p class="notice"><strong>Ghi chú hồ sơ</strong><br><c:out value="${entry.reviewNote}"/></p></c:if>
+        <section class="adm-hero-card">
+            <div class="adm-breadcrumb">
+                <a class="quiet-link" href="${pageContext.request.contextPath}/admissions">← Danh sách hồ sơ lưu trú</a>
+                <span>Hồ sơ <strong>#${entry.id}</strong><c:if test="${not empty entry.requestedAt}"> · Gửi lúc <fmt:formatDate value="${entry.requestedAt}" pattern="dd/MM/yyyy HH:mm"/></c:if></span>
+            </div>
 
-        <div class="workflow-columns">
-            <section class="workflow-card">
-                <h2>Thông tin người cao tuổi</h2>
-                <dl class="workflow-facts">
-                    <dt>Ngày sinh</dt><dd><c:if test="${not empty entry.birth}"><fmt:parseDate parseLocale="en" value="${entry.birth}" pattern="yyyy-MM-dd" var="birthDate" type="date"/><fmt:formatDate value="${birthDate}" pattern="dd/MM/yyyy"/></c:if></dd>
-                    <dt>Giới tính</dt><dd><c:out value="${entry.gender}"/></dd>
-                    <dt>Địa chỉ</dt><dd><c:out value="${entry.address}" default="—"/></dd>
-                    <dt>Tiền sử bệnh</dt><dd><c:out value="${entry.history}" default="—"/></dd>
-                    <dt>Dị ứng</dt><dd><c:out value="${entry.allergies}" default="—"/></dd>
-                    <dt>Nhu cầu chăm sóc</dt><dd><c:out value="${entry.care}" default="—"/></dd>
-                </dl>
-            </section>
-            <section class="workflow-card">
-                <h2>Liên hệ và giấy tờ</h2>
-                <dl class="workflow-facts">
-                    <dt>Người thân</dt><dd><c:out value="${entry.family}"/></dd>
-                    <dt>Email</dt><dd><c:out value="${entry.email}"/></dd>
-                    <dt>Điện thoại</dt><dd><c:out value="${entry.phone}" default="—"/></dd>
-                    <dt>Mối quan hệ</dt><dd><c:out value="${entry.relationship}"/></dd>
-                    <dt>Căn cứ đại diện</dt><dd><c:out value="${entry.authority}" default="—"/></dd>
-                    <dt>Giấy tờ xác minh</dt><dd><c:if test="${not empty entry.proof}"><a href="${entry.id}/proof">Tải PDF xác minh</a></c:if><c:if test="${empty entry.proof}">—</c:if></dd>
-                    <dt>Hồ sơ y tế</dt><dd><c:if test="${not empty entry.medical}"><a href="${entry.id}/medical">Tải PDF hồ sơ y tế</a></c:if><c:if test="${empty entry.medical}">—</c:if></dd>
-                </dl>
-            </section>
-            <section class="workflow-card">
-                <h2>Phòng và dịch vụ</h2>
-                <dl class="workflow-facts">
-                    <dt>Dự kiến lưu trú</dt><dd><c:if test="${not empty entry.starts}"><fmt:parseDate parseLocale="en" value="${entry.starts}" pattern="yyyy-MM-dd" var="detailStartDate" type="date"/><fmt:formatDate value="${detailStartDate}" pattern="dd/MM/yyyy"/></c:if> → <c:if test="${not empty entry.ends}"><fmt:parseDate parseLocale="en" value="${entry.ends}" pattern="yyyy-MM-dd" var="detailEndDate" type="date"/><fmt:formatDate value="${detailEndDate}" pattern="dd/MM/yyyy"/></c:if></dd>
-                    <dt>Loại phòng</dt><dd><c:out value="${entry.roomType}"/></dd>
-                    <c:if test="${not empty entry.bed}">
-                        <dt>Phòng và giường</dt><dd><c:out value="${entry.building}"/> · Tầng ${entry.floor} · Phòng <c:out value="${entry.room}"/> · Giường <c:out value="${entry.bed}"/></dd>
+            <div class="adm-hero-top">
+                <div>
+                    <h1><c:out value="${entry.elderly}"/></h1>
+                    <div class="adm-hero-badges">
+                        <c:choose>
+                            <c:when test="${entry.discharged}">
+                                <span class="status-badge status-badge--neutral">Đã xuất viện</span>
+                            </c:when>
+                            <c:otherwise>
+                                <span class="status-badge status-badge--${tone}"><c:out value="${statuses[status]}" default="${status}"/></span>
+                            </c:otherwise>
+                        </c:choose>
+                        <c:if test="${status != 'REJECTED' and status != 'CANCELLED'}">
+                            <span class="adm-next-pill"><c:out value="${entry.nextStep}"/></span>
+                        </c:if>
+                    </div>
+                </div>
+                <div class="adm-doc-pills">
+                    <c:if test="${not empty entry.proof}">
+                        <a class="adm-doc-btn" href="${entry.id}/proof" target="_blank" rel="noopener"
+                           data-pdf-preview="${entry.id}/proof" data-pdf-title="Giấy tờ xác minh quan hệ">
+                            <svg class="adm-icon adm-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            Xem PDF Xác minh
+                        </a>
                     </c:if>
-                </dl>
-                <c:if test="${not empty entry.services}">
-                    <ul class="workflow-services">
-                        <c:forEach items="${entry.services}" var="service">
-                            <li><c:out value="${service.label}"/> <strong><fmt:formatNumber value="${service.price}"/> ₫/tháng</strong></li>
-                        </c:forEach>
-                    </ul>
-                </c:if>
-            </section>
-            <c:if test="${not empty entry.contract}">
-                <section class="workflow-card">
-                    <h2>Hợp đồng lưu trú</h2>
-                    <dl class="workflow-facts">
-                        <dt>Mã hợp đồng</dt><dd><c:out value="${entry.contract.code}"/></dd>
-                        <dt>Phí phòng</dt><dd><fmt:formatNumber value="${entry.contract.roomFee}"/> ₫/tháng</dd>
-                        <dt>Phí dịch vụ</dt><dd><fmt:formatNumber value="${entry.contract.careFee}"/> ₫/tháng</dd>
-                        <c:if test="${not empty entry.contract.confirmedAt}"><dt>Đã xác nhận lúc</dt><dd><fmt:formatDate value="${entry.contract.confirmedAt}" pattern="dd/MM/yyyy HH:mm"/></dd></c:if>
-                    </dl>
-                    <p class="workflow-terms"><c:out value="${entry.contract.terms}"/></p>
-                    <c:if test="${role != 'FAMILY' and not empty entry.contract.note}">
-                        <p class="notice"><strong>Ghi chú duyệt hợp đồng</strong><br><c:out value="${entry.contract.note}"/></p>
+                    <c:if test="${not empty entry.medical}">
+                        <a class="adm-doc-btn" href="${entry.id}/medical" target="_blank" rel="noopener"
+                           data-pdf-preview="${entry.id}/medical" data-pdf-title="Hồ sơ y tế / bệnh án">
+                            <svg class="adm-icon adm-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+                            Xem PDF Bệnh án
+                        </a>
                     </c:if>
+                    <button type="button" class="adm-doc-btn" onclick="window.print()">
+                        <svg class="adm-icon adm-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                        In / Xuất PDF
+                    </button>
+                </div>
+            </div>
+
+            <ol class="workflow-stepper ${status == 'CANCELLED' ? 'workflow-stepper--muted' : ''}" aria-label="Tiến độ quy trình tiếp nhận">
+                <li class="workflow-step ${stage > 1 ? 'is-done' : stage == 1 ? 'is-current' : ''}">
+                    <span class="workflow-step-index">${stage > 1 ? '✓' : '1'}</span><span>Xác minh</span>
+                </li>
+                <li class="workflow-step ${status == 'REJECTED' ? 'is-rejected' : stage > 2 ? 'is-done' : stage == 2 ? 'is-current' : ''}">
+                    <span class="workflow-step-index">${status == 'REJECTED' ? '✕' : stage > 2 ? '✓' : '2'}</span><span>Xét duyệt</span>
+                </li>
+                <li class="workflow-step ${status == 'REJECTED' ? '' : stage > 3 ? 'is-done' : stage == 3 ? 'is-current' : ''}">
+                    <span class="workflow-step-index">${status != 'REJECTED' and stage > 3 ? '✓' : '3'}</span><span>Phòng &amp; Giường</span>
+                </li>
+                <li class="workflow-step ${status == 'REJECTED' ? '' : stage > 4 ? 'is-done' : stage == 4 ? 'is-current' : ''}">
+                    <span class="workflow-step-index">${status != 'REJECTED' and stage > 4 ? '✓' : '4'}</span><span>Hợp đồng</span>
+                </li>
+                <li class="workflow-step ${status == 'REJECTED' ? '' : stage > 5 ? 'is-done' : stage == 5 ? 'is-current' : ''}">
+                    <span class="workflow-step-index">${status != 'REJECTED' and stage > 5 ? '✓' : '5'}</span><span>Thanh toán</span>
+                </li>
+                <li class="workflow-step ${status == 'ADMITTED' ? 'is-done' : ''}">
+                    <span class="workflow-step-index">${status == 'ADMITTED' ? '✓' : '6'}</span><span>Tiếp nhận</span>
+                </li>
+            </ol>
+        </section>
+
+        <c:if test="${not empty notice}">
+            <p class="adm-callout adm-callout--ok" role="status"><c:out value="${notice}"/></p>
+        </c:if>
+        <c:if test="${not empty error}">
+            <p class="adm-callout adm-callout--error" role="alert"><c:out value="${error}"/></p>
+        </c:if>
+        <c:if test="${not empty entry.reviewNote and (status == 'REJECTED' or status == 'NEEDS_DOCUMENTS' or status == 'CANCELLED')}">
+            <c:choose>
+                <c:when test="${status == 'REJECTED'}">
+                    <p class="adm-callout adm-callout--error" role="alert"><strong>Lý do từ chối yêu cầu</strong><c:out value="${entry.reviewNote}"/></p>
+                </c:when>
+                <c:when test="${status == 'CANCELLED'}">
+                    <p class="adm-callout adm-callout--error" role="alert"><strong>Lý do hủy hồ sơ</strong><c:out value="${entry.reviewNote}"/></p>
+                </c:when>
+                <c:otherwise>
+                    <p class="adm-callout adm-callout--warn" role="alert"><strong>Yêu cầu bổ sung giấy tờ</strong><c:out value="${entry.reviewNote}"/></p>
+                </c:otherwise>
+            </c:choose>
+        </c:if>
+
+        <c:if test="${not empty entry.reservedUntilVi}">
+            <c:choose>
+                <c:when test="${entry.reservationExpired}">
+                    <p class="adm-callout adm-callout--error" role="alert">
+                        <strong>Quá hạn giữ giường 72 giờ (hạn ${entry.reservedUntilVi})</strong>
+                        Gia đình chưa hoàn tất thủ tục hoặc thanh toán trong thời hạn giữ chỗ. Nhân viên có thể bấm nhả giường ở cột bên phải để trả giường về kho.
+                    </p>
+                </c:when>
+                <c:otherwise>
+                    <p class="adm-callout adm-callout--warn" role="status">
+                        <strong>Đang giữ giường (hạn đến ${entry.reservedUntilVi})</strong>
+                        Giường được giữ tối đa 72 giờ kể từ lúc chốt phòng. Vui lòng hoàn tất xác nhận hợp đồng và thanh toán trước thời hạn này.
+                    </p>
+                </c:otherwise>
+            </c:choose>
+        </c:if>
+        <div class="adm-workspace">
+            <article class="adm-dossier">
+                <section class="adm-section">
+                    <div class="adm-sec-head">
+                        <h2>Thông tin người cao tuổi</h2>
+                    </div>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <span class="adm-field-label">Họ và tên</span>
+                            <span class="adm-field-val"><c:out value="${entry.elderly}"/></span>
+                        </div>
+                        <div class="adm-field">
+                            <span class="adm-field-label">Số CCCD</span>
+                            <span class="adm-field-val adm-cccd-val"><c:out value="${entry.elderlyCccd}" default="—"/></span>
+                        </div>
+                        <div class="adm-field">
+                            <span class="adm-field-label">Ngày sinh &amp; Giới tính</span>
+                            <span class="adm-field-val"><c:out value="${entry.birthVi}" default="${entry.birth}"/> · <c:out value="${entry.gender}"/></span>
+                        </div>
+                        <div class="adm-field" style="grid-column: 1 / -1;">
+                            <span class="adm-field-label">Địa chỉ thường trú / hiện tại</span>
+                            <span class="adm-field-val adm-field-val--soft"><c:out value="${entry.address}" default="—"/></span>
+                        </div>
+                    </div>
+                    <div class="adm-note-grid">
+                        <div class="adm-note-item">
+                            <span class="adm-field-label">Tiền sử bệnh</span>
+                            <c:choose>
+                                <c:when test="${not empty entry.history}"><span class="adm-field-val adm-field-val--soft"><c:out value="${entry.history}"/></span></c:when>
+                                <c:otherwise><span class="adm-val-empty">Không ghi nhận</span></c:otherwise>
+                            </c:choose>
+                        </div>
+                        <div class="adm-note-item">
+                            <span class="adm-field-label">Dị ứng</span>
+                            <c:choose>
+                                <c:when test="${not empty entry.allergies}"><span class="adm-field-val adm-field-val--soft"><c:out value="${entry.allergies}"/></span></c:when>
+                                <c:otherwise><span class="adm-val-empty">Không ghi nhận</span></c:otherwise>
+                            </c:choose>
+                        </div>
+                        <div class="adm-note-item">
+                            <span class="adm-field-label">Yêu cầu chăm sóc</span>
+                            <c:choose>
+                                <c:when test="${not empty entry.care}"><span class="adm-field-val adm-field-val--soft"><c:out value="${entry.care}"/></span></c:when>
+                                <c:otherwise><span class="adm-val-empty">Chăm sóc tiêu chuẩn</span></c:otherwise>
+                            </c:choose>
+                        </div>
+                    </div>
                 </section>
-            </c:if>
-            <c:if test="${not empty entry.examination}">
-                <section class="workflow-card"><h2>Lịch khám ban đầu</h2><p><fmt:formatDate value="${entry.examination.at}" pattern="HH:mm · dd/MM/yyyy"/></p></section>
-            </c:if>
-            <c:if test="${status == 'CONFIRMED' or status == 'ADMITTED'}">
-                <section class="workflow-card">
-                    <h2>Thanh toán ban đầu</h2>
-                    <c:choose>
-                        <c:when test="${entry.initialPayment.conflict}"><p class="error">Có nhiều hóa đơn trong tháng tiếp nhận. Thu ngân cần kiểm tra lại hóa đơn.</p></c:when>
-                        <c:when test="${empty entry.initialPayment}"><p class="notice">Chưa có hóa đơn ban đầu. Thu ngân sẽ lập hóa đơn và đối soát khoản đã đóng.</p></c:when>
-                        <c:otherwise>
-                            <dl class="workflow-facts">
-                                <dt>Hóa đơn</dt><dd><c:out value="${entry.initialPayment.code}"/></dd>
-                                <c:if test="${not empty entry.initialPayment.paymentCode}">
-                                    <dt>Mã SePay</dt><dd><code class="sepay-code-pill"><c:out value="${entry.initialPayment.paymentCode}"/></code></dd>
-                                </c:if>
-                                <dt>Phải thanh toán</dt><dd><fmt:formatNumber value="${entry.initialPayment.total}"/> ₫</dd>
-                                <dt>Đã xác minh</dt><dd><fmt:formatNumber value="${entry.initialPayment.verified}"/> ₫</dd>
-                                <dt>Còn thiếu</dt><dd><fmt:formatNumber value="${entry.initialPayment.balance > 0 ? entry.initialPayment.balance : 0}"/> ₫</dd>
-                            </dl>
-                            <p class="${entry.initialPayment.paid ? 'notice' : 'error'}">${entry.initialPayment.paid ? 'Đã xác minh thanh toán đủ.' : 'Chưa đủ điều kiện thanh toán để tiếp nhận vào ở.'}</p>
-                            <c:if test="${role == 'FAMILY' and entry.initialPayment.collectible and not entry.initialPayment.paid}">
-                                <div class="actions">
-                                    <a class="button" href="${pageContext.request.contextPath}/admissions/${entry.id}/sepay">Thanh toán online qua SePay (VietQR)</a>
+                <section class="adm-section">
+                    <div class="adm-sec-head">
+                        <h2>Người thân đại diện &amp; Thẩm định</h2>
+                        <span class="status-badge status-badge--${entry.verificationStatus == 'VERIFIED' ? 'success' : entry.verificationStatus == 'REJECTED' ? 'danger' : 'amber'}">
+                            ${entry.verificationStatus == 'VERIFIED' ? 'Đã xác minh' : entry.verificationStatus == 'REJECTED' ? 'Yêu cầu bổ sung' : 'Chờ xác minh'}
+                        </span>
+                    </div>
+                    <div class="adm-grid-3">
+                        <div class="adm-field">
+                            <span class="adm-field-label">Người đại diện</span>
+                            <span class="adm-field-val"><c:out value="${entry.familyClean}" default="${entry.family}"/></span>
+                            <span class="adm-field-sub"><c:out value="${entry.relationship}"/></span>
+                        </div>
+                        <div class="adm-field">
+                            <span class="adm-field-label">Số CCCD người thân</span>
+                            <span class="adm-field-val adm-cccd-val"><c:out value="${entry.familyCccd}" default="—"/></span>
+                            <c:if test="${not empty entry.authority}"><span class="adm-field-sub"><c:out value="${entry.authority}"/></span></c:if>
+                        </div>
+                        <div class="adm-field">
+                            <span class="adm-field-label">Liên hệ</span>
+                            <span class="adm-field-val"><c:out value="${entry.phone}" default="Chưa có SĐT"/></span>
+                            <span class="adm-field-sub"><c:out value="${entry.email}"/></span>
+                        </div>
+                    </div>
+                    <c:if test="${(role != 'FAMILY' and (not empty entry.verifiedByName or not empty entry.reviewedByName)) or (not empty entry.reviewNote and status != 'REJECTED' and status != 'NEEDS_DOCUMENTS')}">
+                        <hr class="adm-subdivider">
+                        <div class="adm-grid-3">
+                            <c:if test="${role != 'FAMILY' and not empty entry.verifiedByName}">
+                                <div class="adm-field">
+                                    <span class="adm-field-label">Người xác minh</span>
+                                    <span class="adm-field-val adm-field-val--soft"><c:out value="${entry.verifiedByName}"/></span>
                                 </div>
                             </c:if>
-                        </c:otherwise>
-                    </c:choose>
+                            <c:if test="${role != 'FAMILY' and not empty entry.reviewedByName}">
+                                <div class="adm-field">
+                                    <span class="adm-field-label">Người xét duyệt</span>
+                                    <span class="adm-field-val adm-field-val--soft"><c:out value="${entry.reviewedByName}"/></span>
+                                </div>
+                            </c:if>
+                            <c:if test="${not empty entry.reviewNote and status != 'REJECTED' and status != 'NEEDS_DOCUMENTS'}">
+                                <div class="adm-field">
+                                    <span class="adm-field-label">Ghi chú thẩm định</span>
+                                    <span class="adm-field-val adm-field-val--soft"><c:out value="${entry.reviewNote}"/></span>
+                                </div>
+                            </c:if>
+                        </div>
+                    </c:if>
                 </section>
-            </c:if>
-        </div>
 
-        <c:choose>
-            <c:when test="${role == 'FAMILY' and status == 'NEEDS_DOCUMENTS'}">
-                <form class="workflow-card workflow-action" method="post" enctype="multipart/form-data">
-                    <h2>Bổ sung giấy tờ</h2>
-                    <input type="hidden" name="csrf" value="${csrf}">
-                    <label>Giấy tờ xác minh mới <small>PDF, tối đa 5 MB</small><input type="file" name="proof" accept="application/pdf,.pdf" required></label>
-                    <label>Hồ sơ y tế mới <small>PDF, không bắt buộc</small><input type="file" name="medical" accept="application/pdf,.pdf"></label>
-                    <button class="button" name="action" value="supplement">Gửi lại để xác minh</button>
-                </form>
-            </c:when>
-            <c:when test="${role == 'STAFF' and status == 'PENDING'}">
-                <form class="workflow-card workflow-action" method="post">
-                    <h2>Xác minh quan hệ</h2>
-                    <p>Kiểm tra giấy tờ, mối quan hệ và căn cứ đại diện trước khi chuyển hồ sơ cho quản lý.</p>
-                    <input type="hidden" name="csrf" value="${csrf}">
-                    <label>Ghi chú cho người thân <small>Bắt buộc khi yêu cầu bổ sung</small><textarea name="note" maxlength="500"><c:out value="${param.note}"/></textarea></label>
-                    <div class="actions">
-                        <button class="button" name="action" value="verify">Xác minh và chuyển duyệt</button>
-                        <button class="button button-outline" name="action" value="requestDocuments">Yêu cầu bổ sung</button>
+                <section class="adm-section">
+                    <div class="adm-sec-head">
+                        <h2>Lưu trú &amp; Chi phí</h2>
                     </div>
-                </form>
-            </c:when>
-            <c:when test="${role == 'MANAGER' and status == 'UNDER_REVIEW'}">
-                <form class="workflow-card workflow-action" method="post">
-                    <h2>Xét duyệt yêu cầu lưu trú</h2>
-                    <input type="hidden" name="csrf" value="${csrf}">
-                    <label>Ghi chú cho người thân <small>Bắt buộc khi từ chối</small><textarea name="note" maxlength="500"><c:out value="${param.note}"/></textarea></label>
-                    <div class="actions">
-                        <button class="button" name="action" value="approve">Duyệt yêu cầu</button>
-                        <button class="button button-outline" name="action" value="reject">Từ chối yêu cầu</button>
+                    <div class="adm-summary-strip">
+                        <div class="adm-field">
+                            <span class="adm-field-label">Loại phòng</span>
+                            <span class="adm-field-val"><c:out value="${entry.roomTierLine}" default="${entry.roomTypeVi}"/></span>
+                            <span class="adm-field-sub"><c:if test="${not empty entry.roomBedLine}"><c:out value="${entry.roomBedLine}"/> · </c:if><fmt:formatNumber value="${entry.roomMonthlyPrice}"/> ₫/tháng</span>
+                        </div>
+                        <div class="adm-field">
+                            <span class="adm-field-label">Kỳ lưu trú dự kiến</span>
+                            <span class="adm-field-val adm-nowrap">${entry.startsVi} → ${entry.endsVi}</span>
+                            <c:if test="${not empty entry.stayDays}"><span class="adm-field-sub">${entry.stayDays} ngày</span></c:if>
+                        </div>
+                        <div class="adm-field">
+                            <span class="adm-field-label">Phòng &amp; giường</span>
+                            <c:choose>
+                                <c:when test="${not empty entry.bed}">
+                                    <span class="adm-field-val">Phòng <c:out value="${entry.room}"/> · Giường <c:out value="${entry.bed}"/></span>
+                                    <span class="adm-field-sub"><c:out value="${entry.building}"/> · Tầng ${entry.floor}</span>
+                                </c:when>
+                                <c:otherwise>
+                                    <span class="adm-field-val adm-val-empty">Chưa xếp giường</span>
+                                </c:otherwise>
+                            </c:choose>
+                        </div>
                     </div>
-                </form>
-            </c:when>
-            <c:when test="${role == 'STAFF' and status == 'APPROVED'}">
-                <section class="workflow-card workflow-action">
-                    <h2>Chọn phòng và giữ giường</h2>
-                    <c:choose>
-                        <c:when test="${empty entry.beds}"><p>Hiện chưa có giường trống phù hợp với loại phòng đã duyệt.</p></c:when>
-                        <c:otherwise>
-                            <form method="post" class="workflow-action-form">
-                                <input type="hidden" name="csrf" value="${csrf}">
-                                <label>Giường còn trống<select name="bed" required>
-                                    <option value="">Chọn phòng và giường</option>
-                                    <c:forEach items="${entry.beds}" var="bed"><option value="${bed.id}"><c:out value="${bed.label}"/></option></c:forEach>
-                                </select></label>
-                                <label class="workflow-check"><input type="checkbox" name="agreed" value="yes" required> Đã thống nhất phòng và giường với gia đình</label>
-                                <button class="button" name="action" value="reserve">Giữ giường đã chọn</button>
-                            </form>
-                        </c:otherwise>
-                    </c:choose>
+                    <c:if test="${not empty entry.companionRefId}">
+                        <div class="adm-companion-bar">
+                            <span>Đề xuất ở chung phòng với người thân:</span>
+                            <a href="${pageContext.request.contextPath}/admissions/${entry.companionRefId}"><strong>#${entry.companionRefId} · <c:out value="${entry.companionElderly}"/></strong></a>
+                            <span class="adm-field-sub">
+                                <c:choose>
+                                    <c:when test="${not empty entry.companionLocation}">(<c:out value="${entry.companionLocation}"/>)</c:when>
+                                    <c:otherwise>(chưa xếp phòng)</c:otherwise>
+                                </c:choose>
+                            </span>
+                        </div>
+                    </c:if>
+                    <div class="adm-ledger-box">
+                        <span class="adm-field-label" style="margin-bottom:.35rem; display:block;">Chi phí dự kiến hàng tháng (chu kỳ 30 ngày)</span>
+                        <ul class="adm-ledger">
+                            <li>
+                                <span>Tiền phòng · <c:out value="${entry.roomTypeVi}" default="${entry.roomType}"/></span>
+                                <strong><fmt:formatNumber value="${entry.roomMonthlyPrice}"/> ₫</strong>
+                            </li>
+                            <c:forEach items="${entry.services}" var="service">
+                                <li>
+                                    <span><c:out value="${service.labelVi}" default="${service.label}"/></span>
+                                    <strong><fmt:formatNumber value="${service.price}"/> ₫</strong>
+                                </li>
+                            </c:forEach>
+                            <li>
+                                <span>Tạm tính (chưa VAT)</span>
+                                <strong><fmt:formatNumber value="${entry.subtotalMonthly}"/> ₫</strong>
+                            </li>
+                            <li>
+                                <span>Thuế VAT (10%)</span>
+                                <strong><fmt:formatNumber value="${entry.vatMonthly}"/> ₫</strong>
+                            </li>
+                            <li class="adm-ledger-total">
+                                <span>Tổng cộng / tháng (đã gồm VAT)</span>
+                                <strong><fmt:formatNumber value="${entry.totalWithVatMonthly}"/> ₫</strong>
+                            </li>
+                        </ul>
+                    </div>
                 </section>
-            </c:when>
-            <c:when test="${role == 'STAFF' and (status == 'ROOM_SELECTED' or status == 'CONTRACT_CHANGES')}">
-                <form class="workflow-card workflow-action" method="post">
-                    <h2>${status == 'ROOM_SELECTED' ? 'Chuẩn bị hợp đồng' : 'Chỉnh sửa hợp đồng'}</h2>
-                    <p>Hệ thống lấy phí phòng từ danh mục và phí dịch vụ từ yêu cầu lưu trú. Nhập quyền lợi, nghĩa vụ và các điều khoản đã thống nhất.</p>
-                    <input type="hidden" name="csrf" value="${csrf}">
-                    <label>Điều khoản hợp đồng<textarea name="note" rows="7" maxlength="12000" required><c:out value="${empty param.note ? entry.contract.terms : param.note}"/></textarea></label>
-                    <button class="button" name="action" value="draft">Gửi hợp đồng cho quản lý</button>
-                </form>
-            </c:when>
-            <c:when test="${role == 'MANAGER' and status == 'WAITING_CONTRACT_APPROVAL'}">
-                <form class="workflow-card workflow-action" method="post">
-                    <h2>Duyệt hợp đồng</h2>
-                    <input type="hidden" name="csrf" value="${csrf}">
-                    <label>Ghi chú <small>Bắt buộc khi yêu cầu chỉnh sửa</small><textarea name="note" maxlength="500"><c:out value="${param.note}"/></textarea></label>
-                    <div class="actions">
-                        <button class="button" name="action" value="approveContract">Duyệt và gửi người thân</button>
-                        <button class="button button-outline" name="action" value="reviseContract">Yêu cầu chỉnh sửa</button>
-                    </div>
-                </form>
-            </c:when>
-            <c:when test="${role == 'FAMILY' and status == 'WAITING_CONFIRMATION'}">
-                <form class="workflow-card workflow-action" method="post">
-                    <h2>Xác nhận hợp đồng</h2>
-                    <input type="hidden" name="csrf" value="${csrf}">
-                    <label class="workflow-check"><input type="checkbox" name="agreed" value="yes" required> Tôi đã đọc và đồng ý với hợp đồng lưu trú hiển thị ở trên</label>
-                    <button class="button" name="action" value="confirm">Xác nhận hợp đồng lưu trú</button>
-                </form>
-            </c:when>
-            <c:when test="${role == 'STAFF' and status == 'CONFIRMED'}">
-                <form class="workflow-card workflow-action" method="post">
-                    <h2>Tiếp nhận người cao tuổi vào ở</h2>
-                    <c:choose>
-                        <c:when test="${entry.initialPayment.paid}"><p>Thu ngân đã đối soát đủ tiền. Xác nhận người cao tuổi đã đến để ghi nhận thời điểm tiếp nhận. Quản lý sẽ được thông báo để tạo lịch khám ban đầu.</p></c:when>
-                        <c:otherwise><p>Chờ Thu ngân xác minh thanh toán đủ khoản ban đầu. Sau khi được xác minh, tải lại hồ sơ để tiếp tục.</p></c:otherwise>
-                    </c:choose>
-                    <input type="hidden" name="csrf" value="${csrf}">
-                    <label class="workflow-check"><input type="checkbox" name="agreed" value="yes" required ${entry.initialPayment.paid ? '' : 'disabled'}> Xác nhận người cao tuổi đã đến trung tâm</label>
-                    <button class="button" name="action" value="checkIn" ${entry.initialPayment.paid ? '' : 'disabled'}>Hoàn tất tiếp nhận</button>
-                </form>
-            </c:when>
-        </c:choose>
+                <c:if test="${not empty entry.contract}">
+                    <section class="adm-section">
+                        <div class="adm-sec-head">
+                            <h2>Hợp đồng lưu trú</h2>
+                            <span class="adm-id-chip" title="${fn:escapeXml(entry.contract.code)}"><c:out value="${entry.contract.shortCode}" default="${entry.contract.code}"/></span>
+                        </div>
+                        <div class="adm-inline-meta">
+                            <c:if test="${not empty entry.contract.startDateVi}">
+                                <span>Hiệu lực: <strong>${entry.contract.startDateVi} → ${entry.contract.endDateVi}</strong></span>
+                            </c:if>
+                            <span>Phí hợp đồng: <strong><fmt:formatNumber value="${entry.contract.totalWithVat}"/> ₫/tháng</strong> (gồm 10% VAT)</span>
+                            <c:if test="${not empty entry.contract.confirmedAt}">
+                                <span>Xác nhận lúc: <strong><fmt:formatDate value="${entry.contract.confirmedAt}" pattern="HH:mm · dd/MM/yyyy"/></strong></span>
+                            </c:if>
+                        </div>
+                        <div class="adm-terms-box" style="margin-top:.5rem;"><c:out value="${entry.contract.terms}"/></div>
+                        <c:if test="${role != 'FAMILY' and not empty entry.contract.note}">
+                            <p class="adm-callout adm-callout--warn" style="margin-top:.85rem;"><strong>Ghi chú duyệt hợp đồng</strong><c:out value="${entry.contract.note}"/></p>
+                        </c:if>
+                    </section>
+                </c:if>
+            </article>
+
+            <aside class="adm-sticky">
+                <c:choose>
+                    <c:when test="${role == 'FAMILY' and status == 'NEEDS_DOCUMENTS'}">
+                        <form class="workflow-card adm-card adm-action-card adm-action-card--amber workflow-action" style="margin-top:0;" method="post" enctype="multipart/form-data">
+                            <div class="adm-card-head" style="margin-bottom:0;">
+                                <h2>Bổ sung giấy tờ</h2>
+                                <span class="status-badge status-badge--danger">Cần cập nhật</span>
+                            </div>
+                            <p class="adm-action-lead">Tải lại bản PDF rõ nét hơn để Nhân viên tiếp nhận xác minh lại hồ sơ.</p>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label class="adm-file-box">
+                                <span>Giấy tờ xác minh mới <small>(bắt buộc · PDF ≤ 5 MB)</small></span>
+                                <input type="file" name="proof" accept="application/pdf,.pdf" required>
+                                <span class="adm-file-meta" data-file-meta>Chọn tệp PDF mới.</span>
+                            </label>
+                            <label class="adm-file-box">
+                                <span>Hồ sơ y tế mới <small>(không bắt buộc · PDF ≤ 5 MB)</small></span>
+                                <input type="file" name="medical" accept="application/pdf,.pdf">
+                                <span class="adm-file-meta" data-file-meta>Bỏ qua nếu giữ nguyên bản cũ.</span>
+                            </label>
+                            <button class="button adm-btn-full" name="action" value="supplement">Gửi lại để xác minh</button>
+                        </form>
+                    </c:when>
+
+                    <c:when test="${role == 'STAFF' and status == 'PENDING'}">
+                        <form class="workflow-card adm-card adm-action-card workflow-action" style="margin-top:0;" method="post">
+                            <div class="adm-card-head" style="margin-bottom:0;">
+                                <h2>Xác minh quan hệ</h2>
+                                <span class="status-badge status-badge--amber">Lượt Nhân viên</span>
+                            </div>
+                            <p class="adm-action-lead">Kiểm tra tệp PDF ở đầu trang rồi chuyển Quản lý duyệt hoặc yêu cầu bổ sung.</p>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Ghi chú cho người thân <small>(bắt buộc khi yêu cầu bổ sung)</small><textarea name="note" maxlength="500" placeholder="Ví dụ: Giấy tờ hợp lệ / Cần bản scan rõ hơn..."><c:out value="${param.note}"/></textarea></label>
+                            <div class="adm-btn-row">
+                                <button class="button" name="action" value="verify">Xác minh và chuyển duyệt</button>
+                                <button class="button button-outline adm-btn-danger-outline" name="action" value="requestDocuments">Yêu cầu bổ sung</button>
+                            </div>
+                        </form>
+                    </c:when>
+
+                    <c:when test="${role == 'MANAGER' and status == 'UNDER_REVIEW'}">
+                        <form class="workflow-card adm-card adm-action-card workflow-action" style="margin-top:0;" method="post">
+                            <div class="adm-card-head" style="margin-bottom:0;">
+                                <h2>Xét duyệt yêu cầu lưu trú</h2>
+                                <span class="status-badge status-badge--amber">Lượt Quản lý</span>
+                            </div>
+                            <c:choose>
+                                <c:when test="${empty entry.beds}">
+                                    <p class="adm-callout adm-callout--warn" style="margin-top:0;">
+                                        <strong>Hiện hết giường loại <c:out value="${entry.roomTypeVi}" default="${entry.roomType}"/> (0 trống)</strong>
+                                        <c:choose>
+                                            <c:when test="${not empty entry.nextFreeDateVi}">Dự kiến có giường trống sớm nhất ngày ${entry.nextFreeDateVi} khi cư dân kết thúc lưu trú. Cân nhắc từ chối hoặc hẹn lại.</c:when>
+                                            <c:otherwise>Hiện chưa có giường trống loại phòng này. Cân nhắc từ chối kèm lý do để gia đình chọn loại phòng khác.</c:otherwise>
+                                        </c:choose>
+                                    </p>
+                                </c:when>
+                                <c:otherwise>
+                                    <p class="adm-callout adm-callout--ok" style="margin-top:0;">Hiện có <strong>${fn:length(entry.beds)} giường trống</strong> phù hợp loại phòng <c:out value="${entry.roomTypeVi}" default="${entry.roomType}"/>.</p>
+                                </c:otherwise>
+                            </c:choose>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Ghi chú cho người thân <small>(bắt buộc khi từ chối)</small><textarea name="note" maxlength="500" placeholder="Ghi chú duyệt hoặc lý do từ chối (vd: Hết giường loại phòng này)..."><c:out value="${param.note}"/></textarea></label>
+                            <div class="adm-btn-row">
+                                <button class="button" name="action" value="approve">Duyệt yêu cầu</button>
+                                <button class="button button-outline adm-btn-danger-outline" name="action" value="reject">Từ chối yêu cầu</button>
+                            </div>
+                        </form>
+                    </c:when>
+
+                    <c:when test="${role == 'MANAGER' and status == 'APPROVED'}">
+                        <section class="adm-card adm-action-card">
+                            <div class="adm-card-head">
+                                <h2>Tình trạng giường trống cho loại phòng đã duyệt</h2>
+                            </div>
+                            <c:choose>
+                                <c:when test="${empty entry.beds}">
+                                    <p class="adm-callout adm-callout--warn" style="margin-top:0;">
+                                        <strong>Hiện có 0 giường trống cho loại phòng <c:out value="${entry.roomTypeVi}" default="${entry.roomType}"/></strong>
+                                        Do quỹ phòng cố định, chỉ xếp được giường khi có cư dân xuất viện hoặc hồ sơ khác hủy giữ chỗ.<c:if test="${not empty entry.nextFreeDateVi}"> Dự kiến sớm nhất: <strong>${entry.nextFreeDateVi}</strong>.</c:if>
+                                    </p>
+                                </c:when>
+                                <c:otherwise>
+                                    <p class="adm-callout adm-callout--ok" style="margin-top:0;">Hiện có <strong>${fn:length(entry.beds)} giường trống</strong> phù hợp loại phòng <c:out value="${entry.roomTypeVi}" default="${entry.roomType}"/>. Chờ Nhân viên tiếp nhận giữ giường.</p>
+                                </c:otherwise>
+                            </c:choose>
+                        </section>
+                    </c:when>
+
+                    <c:when test="${role == 'STAFF' and status == 'APPROVED'}">
+                        <section class="workflow-card adm-card adm-action-card">
+                            <div class="adm-card-head">
+                                <h2>Chọn phòng và giữ giường</h2>
+                                <span class="status-badge status-badge--${empty entry.beds ? 'danger' : 'teal'}">${fn:length(entry.bedRooms)} phòng · ${fn:length(entry.beds)} giường trống</span>
+                            </div>
+                            <c:choose>
+                                <c:when test="${empty entry.beds}">
+                                    <p class="adm-callout adm-callout--warn" style="margin-top:0;">
+                                        <strong>Hiện chưa có giường trống cho loại phòng này</strong>
+                                        Chờ cư dân hiện tại xuất viện hoặc thông báo gia đình hủy để đăng ký lại loại phòng khác.<c:if test="${not empty entry.nextFreeDateVi}"> Dự kiến trống sớm nhất: <strong>${entry.nextFreeDateVi}</strong>.</c:if>
+                                    </p>
+                                </c:when>
+                                <c:otherwise>
+                                    <form method="post" class="workflow-action-form">
+                                        <input type="hidden" name="csrf" value="${csrf}">
+                                        <p class="adm-field-sub" style="margin:0 0 .5rem;">Hệ thống tự ẩn các phòng ghép đang có cư dân ngoài gia đình khác giới (<c:out value="${entry.gender}"/>). Giường sau khi giữ có hiệu lực 72 giờ.</p>
+                                        <div class="adm-room-group-list" id="bed-picker-grid">
+                                            <c:forEach items="${entry.bedRooms}" var="rm">
+                                                <c:set var="isFamilyMatch" value="${rm.isCompanionRoom > 0 or rm.sameFamilyCount > 0}"/>
+                                                <div class="adm-room-group ${isFamilyMatch ? 'adm-room-group--family' : ''}">
+                                                    <div class="adm-room-group-head">
+                                                        <strong>Phòng <c:out value="${rm.roomNumber}"/></strong>
+                                                        <span class="adm-room-group-loc"><c:out value="${rm.building}"/> · Tầng ${rm.floor} · Trống ${fn:length(rm.beds)}/${rm.roomCapacity}</span>
+                                                    </div>
+                                                    <c:choose>
+                                                        <c:when test="${rm.isCompanionRoom > 0}">
+                                                            <span class="adm-bed-tag adm-bed-tag--family">★ Phòng người thân đi cùng · <c:out value="${rm.occupants}"/></span>
+                                                        </c:when>
+                                                        <c:when test="${rm.sameFamilyCount > 0}">
+                                                            <span class="adm-bed-tag adm-bed-tag--family">★ Cùng gia đình · <c:out value="${rm.occupants}"/></span>
+                                                        </c:when>
+                                                        <c:when test="${not empty rm.occupants}">
+                                                            <span class="adm-bed-tag">Đang có: <c:out value="${rm.occupants}"/></span>
+                                                        </c:when>
+                                                        <c:otherwise>
+                                                            <span class="adm-bed-tag">Phòng trống hoàn toàn</span>
+                                                        </c:otherwise>
+                                                    </c:choose>
+                                                    <div class="adm-bed-pill-row">
+                                                        <c:forEach items="${rm.beds}" var="bed">
+                                                            <button type="button" class="adm-bed-pill" data-bed-pick="${bed.id}">Giường <c:out value="${bed.bedNumber}"/></button>
+                                                        </c:forEach>
+                                                    </div>
+                                                </div>
+                                            </c:forEach>
+                                        </div>
+                                        <label>Giường còn trống<select name="bed" id="bed-select" required>
+                                            <option value="">Chọn phòng và giường</option>
+                                            <c:forEach items="${entry.beds}" var="bed"><option value="${bed.id}"><c:if test="${bed.isCompanionRoom > 0}">[Phòng người thân đi cùng] </c:if><c:if test="${bed.isCompanionRoom == 0 and bed.sameFamilyCount > 0}">[Cùng gia đình] </c:if><c:out value="${bed.label}"/><c:if test="${not empty bed.occupants}"> — Đang có: <c:out value="${bed.occupants}"/></c:if></option></c:forEach>
+                                        </select></label>
+                                        <label class="adm-check-card"><input type="checkbox" name="agreed" value="yes" required> Đã thống nhất phòng và giường với gia đình</label>
+                                        <button class="button adm-btn-full" name="action" value="reserve">Giữ giường đã chọn</button>
+                                    </form>
+                                </c:otherwise>
+                            </c:choose>
+                        </section>
+                    </c:when>
+
+                    <c:when test="${role == 'STAFF' and (status == 'ROOM_SELECTED' or status == 'CONTRACT_CHANGES')}">
+                        <form class="workflow-card adm-card adm-action-card workflow-action" style="margin-top:0;" method="post">
+                            <div class="adm-card-head" style="margin-bottom:0;">
+                                <h2>${status == 'ROOM_SELECTED' ? 'Chuẩn bị hợp đồng' : 'Chỉnh sửa hợp đồng'}</h2>
+                                <span class="status-badge status-badge--${status == 'CONTRACT_CHANGES' ? 'danger' : 'teal'}">${status == 'CONTRACT_CHANGES' ? 'Cần sửa' : 'Lượt Nhân viên'}</span>
+                            </div>
+                            <ul class="adm-ledger">
+                                <li><span>Phí phòng</span><strong><fmt:formatNumber value="${entry.roomMonthlyPrice}"/> ₫</strong></li>
+                                <li><span>Phí dịch vụ</span><strong><fmt:formatNumber value="${entry.careMonthlyPrice}"/> ₫</strong></li>
+                                <li><span>Tạm tính</span><strong><fmt:formatNumber value="${entry.subtotalMonthly}"/> ₫</strong></li>
+                                <li><span>Thuế VAT (10%)</span><strong><fmt:formatNumber value="${entry.vatMonthly}"/> ₫</strong></li>
+                                <li class="adm-ledger-total"><span>Tổng / tháng (gồm VAT)</span><strong><fmt:formatNumber value="${entry.totalWithVatMonthly}"/> ₫</strong></li>
+                            </ul>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <button type="button" class="button button-outline adm-btn-full" id="fill-contract-template"
+                                    data-elderly="${fn:escapeXml(entry.elderly)}"
+                                    data-elderly-cccd="${fn:escapeXml(entry.elderlyCccd)}"
+                                    data-family="${fn:escapeXml(entry.familyClean)}"
+                                    data-family-cccd="${fn:escapeXml(entry.familyCccd)}"
+                                    data-starts="${fn:escapeXml(entry.startsVi)}"
+                                    data-ends="${fn:escapeXml(entry.endsVi)}"
+                                    data-room="${fn:escapeXml(entry.building)} · Tầng ${entry.floor} · Phòng ${fn:escapeXml(entry.room)} · Giường ${fn:escapeXml(entry.bed)}"
+                                    data-subtotal="<fmt:formatNumber value='${entry.subtotalMonthly}'/>"
+                                    data-vat="<fmt:formatNumber value='${entry.vatMonthly}'/>"
+                                    data-total="<fmt:formatNumber value='${entry.totalWithVatMonthly}'/>">Chèn mẫu điều khoản chuẩn</button>
+                            <label>Điều khoản hợp đồng<textarea id="contract-terms-input" name="note" rows="8" maxlength="12000" required><c:out value="${empty param.note ? entry.contract.terms : param.note}"/></textarea></label>
+                            <button class="button adm-btn-full" name="action" value="draft">Gửi hợp đồng cho quản lý</button>
+                        </form>
+                    </c:when>
+
+                    <c:when test="${role == 'MANAGER' and status == 'WAITING_CONTRACT_APPROVAL'}">
+                        <form class="workflow-card adm-card adm-action-card workflow-action" style="margin-top:0;" method="post">
+                            <div class="adm-card-head" style="margin-bottom:0;">
+                                <h2>Duyệt hợp đồng</h2>
+                                <span class="status-badge status-badge--amber">Lượt Quản lý</span>
+                            </div>
+                            <p class="adm-action-lead">Kiểm tra nội dung hợp đồng bên trái, sau đó phê duyệt gửi gia đình hoặc trả lại sửa.</p>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Ghi chú <small>(bắt buộc khi yêu cầu chỉnh sửa)</small><textarea name="note" maxlength="500" placeholder="Ghi chú duyệt hoặc nội dung cần chỉnh sửa..."><c:out value="${param.note}"/></textarea></label>
+                            <div class="adm-btn-row">
+                                <button class="button" name="action" value="approveContract">Duyệt và gửi người thân</button>
+                                <button class="button button-outline adm-btn-danger-outline" name="action" value="reviseContract">Yêu cầu chỉnh sửa</button>
+                            </div>
+                        </form>
+                    </c:when>
+
+                    <c:when test="${role == 'FAMILY' and status == 'WAITING_CONFIRMATION'}">
+                        <form class="workflow-card adm-card adm-action-card workflow-action" style="margin-top:0;" method="post">
+                            <div class="adm-card-head" style="margin-bottom:0;">
+                                <h2>Xác nhận hợp đồng</h2>
+                                <span class="status-badge status-badge--amber">Lượt Người thân</span>
+                            </div>
+                            <p class="adm-action-lead">Sau khi xác nhận, hệ thống tự phát hành hóa đơn tháng đầu để thanh toán qua SePay hoặc tại quầy.</p>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label class="adm-check-card"><input type="checkbox" name="agreed" value="yes" required> Tôi đã đọc và đồng ý điều khoản hợp đồng bên trái</label>
+                            <button class="button adm-btn-full" name="action" value="confirm">Xác nhận hợp đồng lưu trú</button>
+                        </form>
+                    </c:when>
+
+                    <c:when test="${role == 'STAFF' and status == 'CONFIRMED'}">
+                        <form class="workflow-card adm-card adm-action-card workflow-action" style="margin-top:0;" method="post">
+                            <div class="adm-card-head" style="margin-bottom:0;">
+                                <h2>Check-in người cao tuổi</h2>
+                                <span class="status-badge status-badge--teal">Bước cuối</span>
+                            </div>
+                            <c:set var="canCheckIn" value="${entry.initialPayment.paid and entry.canCheckInDate}"/>
+                            <ul class="adm-checklist">
+                                <li class="${entry.initialPayment.paid ? 'is-pass' : 'is-wait'}">
+                                    <span>${entry.initialPayment.paid ? '✓' : '…'}</span>
+                                    <span>${entry.initialPayment.paid ? 'Đã thanh toán đủ hóa đơn đầu kỳ' : 'Chờ thanh toán hóa đơn đầu kỳ'}</span>
+                                </li>
+                                <li class="${entry.canCheckInDate ? 'is-pass' : 'is-wait'}">
+                                    <span>${entry.canCheckInDate ? '✓' : '…'}</span>
+                                    <span>${entry.canCheckInDate ? 'Trong thời gian hiệu lực hợp đồng' : 'Ngoài kỳ lưu trú ('}${entry.canCheckInDate ? '' : entry.startsVi}${entry.canCheckInDate ? '' : ' → '}${entry.canCheckInDate ? '' : entry.endsVi}${entry.canCheckInDate ? '' : ')'}</span>
+                                </li>
+                            </ul>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label class="adm-check-card"><input type="checkbox" name="agreed" value="yes" required ${canCheckIn ? '' : 'disabled'}> Xác nhận người cao tuổi đã đến trung tâm</label>
+                            <button class="button adm-btn-full" name="action" value="checkIn" ${canCheckIn ? '' : 'disabled'}>Hoàn tất tiếp nhận</button>
+                        </form>
+                    </c:when>
+
+                    <c:when test="${status != 'ADMITTED'}">
+                        <section class="adm-card adm-waiting-card">
+                            <div class="adm-card-head">
+                                <h2>Trạng thái xử lý</h2>
+                                <span class="status-badge status-badge--${tone}"><c:out value="${statuses[status]}" default="${status}"/></span>
+                            </div>
+                            <p class="adm-action-lead" style="margin:0;">
+                                <c:choose>
+                                    <c:when test="${status == 'REJECTED'}">Hồ sơ này đã bị từ chối và kết thúc quy trình.</c:when>
+                                    <c:when test="${status == 'CANCELLED'}">Hồ sơ đã bị hủy; giường đang giữ (nếu có) đã được trả về trạng thái còn trống.</c:when>
+                                    <c:otherwise>Bước tiếp theo đang chờ xử lý: <strong><c:out value="${entry.nextStep}"/></strong>.</c:otherwise>
+                                </c:choose>
+                            </p>
+                        </section>
+                    </c:when>
+                </c:choose>
+
+                <c:if test="${entry.discharged}">
+                    <section class="adm-card" style="background:#f8fafc;">
+                        <div class="adm-card-head">
+                            <h2>Thông tin xuất viện</h2>
+                            <span class="status-badge status-badge--neutral">Đã xuất viện</span>
+                        </div>
+                        <ul class="adm-ledger">
+                            <c:if test="${not empty entry.stay.checkedOutAt}">
+                                <li><span>Thời điểm xuất viện</span><strong><fmt:formatDate value="${entry.stay.checkedOutAt}" pattern="HH:mm · dd/MM/yyyy"/></strong></li>
+                            </c:if>
+                            <li><span>Trạng thái giường</span><strong>Đã trả về còn trống</strong></li>
+                        </ul>
+                        <c:if test="${not empty entry.stay.endReason}">
+                            <p class="adm-field-sub" style="margin-top:.65rem;">Lý do: <c:out value="${entry.stay.endReason}"/></p>
+                        </c:if>
+                    </section>
+                </c:if>
+
+                <c:choose>
+                    <c:when test="${not empty entry.examination}">
+                        <section class="adm-exam-card">
+                            <div class="adm-card-head" style="border-bottom-color:#dcfce7; margin-bottom:.65rem;">
+                                <h2>Lịch khám ban đầu</h2>
+                                <span class="status-badge status-badge--success">Đã đặt lịch</span>
+                            </div>
+                            <p class="adm-exam-time"><fmt:formatDate value="${entry.examination.at}" pattern="HH:mm · dd/MM/yyyy"/></p>
+                            <p class="adm-field-sub" style="margin-top:.3rem;">Lịch khám sức khỏe đầu vào cho cư dân.</p>
+                        </section>
+                    </c:when>
+                    <c:when test="${status == 'ADMITTED' and not entry.discharged}">
+                        <section class="adm-card adm-waiting-card">
+                            <div class="adm-card-head" style="margin-bottom:.55rem;">
+                                <h2>Lịch khám ban đầu</h2>
+                                <span class="status-badge status-badge--amber">Chờ sắp xếp</span>
+                            </div>
+                            <p class="adm-action-lead" style="margin:0;">Quản lý đã nhận thông báo để sắp xếp lịch khám sức khỏe ban đầu.</p>
+                            <c:if test="${role == 'MANAGER'}">
+                                <div style="margin-top:.85rem;">
+                                    <a class="button adm-btn-full" href="${pageContext.request.contextPath}/care/exams">Sắp xếp lịch khám →</a>
+                                </div>
+                            </c:if>
+                        </section>
+                    </c:when>
+                </c:choose>
+
+                <c:if test="${status == 'CONFIRMED' or status == 'ADMITTED'}">
+                    <section class="adm-card">
+                        <div class="adm-card-head">
+                            <h2>Thanh toán ban đầu</h2>
+                            <c:if test="${not empty entry.initialPayment and not entry.initialPayment.conflict}">
+                                <span class="status-badge status-badge--${entry.initialPayment.paid ? 'success' : 'amber'}">${entry.initialPayment.paid ? 'Đã thu đủ' : 'Chưa thu đủ'}</span>
+                            </c:if>
+                        </div>
+                        <c:choose>
+                            <c:when test="${entry.initialPayment.conflict}">
+                                <p class="adm-callout adm-callout--error" style="margin-top:0;">Có nhiều hóa đơn trong tháng tiếp nhận. Thu ngân cần kiểm tra lại.</p>
+                            </c:when>
+                            <c:when test="${empty entry.initialPayment}">
+                                <p class="adm-callout adm-callout--warn" style="margin-top:0;">Chưa có hóa đơn ban đầu. Thu ngân sẽ phát hành hóa đơn.</p>
+                            </c:when>
+                            <c:otherwise>
+                                <ul class="adm-ledger">
+                                    <li>
+                                        <span>Mã hóa đơn</span>
+                                        <strong title="${fn:escapeXml(entry.initialPayment.code)}"><c:out value="${entry.initialPayment.shortCode}" default="${entry.initialPayment.code}"/></strong>
+                                    </li>
+                                    <c:if test="${not empty entry.initialPayment.paymentCode}">
+                                        <li>
+                                            <span>Mã SePay</span>
+                                            <code class="sepay-code-pill"><c:out value="${entry.initialPayment.paymentCode}"/></code>
+                                        </li>
+                                    </c:if>
+                                    <c:if test="${not empty entry.initialPayment.vatFee and entry.initialPayment.vatFee > 0}">
+                                        <li><span>Tạm tính (phòng + dịch vụ)</span><strong><fmt:formatNumber value="${entry.initialPayment.roomFee + entry.initialPayment.careFee}"/> ₫</strong></li>
+                                        <li><span>Thuế VAT (10%)</span><strong><fmt:formatNumber value="${entry.initialPayment.vatFee}"/> ₫</strong></li>
+                                    </c:if>
+                                    <li><span>Phải thanh toán (gồm VAT)</span><strong><fmt:formatNumber value="${entry.initialPayment.total}"/> ₫</strong></li>
+                                    <li><span>Đã xác minh</span><strong><fmt:formatNumber value="${entry.initialPayment.verified}"/> ₫</strong></li>
+                                    <li class="adm-ledger-total ${entry.initialPayment.balance > 0 ? 'adm-ledger-warn' : ''}">
+                                        <span>Còn thiếu</span>
+                                        <strong><fmt:formatNumber value="${entry.initialPayment.balance > 0 ? entry.initialPayment.balance : 0}"/> ₫</strong>
+                                    </li>
+                                </ul>
+                                <c:if test="${role == 'FAMILY' and entry.initialPayment.collectible and not entry.initialPayment.paid}">
+                                    <div style="margin-top:1rem;">
+                                        <a class="button adm-btn-full" href="${pageContext.request.contextPath}/admissions/${entry.id}/sepay">Thanh toán online qua SePay</a>
+                                    </div>
+                                </c:if>
+                            </c:otherwise>
+                        </c:choose>
+                    </section>
+                </c:if>
+
+                <c:if test="${entry.canCheckOut}">
+                    <details class="adm-card adm-collapsible">
+                        <summary>Kết thúc lưu trú (Check-out &amp; nhả giường)</summary>
+                        <form class="workflow-action" style="margin-top:.9rem;" method="post">
+                            <p class="adm-action-lead" style="margin:0;">Hoàn tất xuất viện cho cư dân và trả giường về trạng thái còn trống cho người mới.</p>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Lý do / Ghi chú xuất viện<textarea name="note" maxlength="500" placeholder="Ví dụ: Hết thời hạn hợp đồng / Gia đình đón về..." required></textarea></label>
+                            <label class="adm-check-card"><input type="checkbox" name="agreed" value="yes" required> Xác nhận cư dân đã làm thủ tục xuất viện và bàn giao phòng</label>
+                            <button class="button button-outline adm-btn-danger-outline adm-btn-full" name="action" value="checkOut">Hoàn tất xuất viện &amp; nhả giường</button>
+                        </form>
+                    </details>
+                </c:if>
+
+                <c:if test="${entry.canReleaseBed}">
+                    <details class="adm-card adm-collapsible" ${entry.reservationExpired ? 'open' : ''}>
+                        <summary>${entry.reservationExpired ? 'Nhả giường quá hạn giữ chỗ' : 'Nhả giường đang giữ để xếp lại phòng'}</summary>
+                        <form class="workflow-action" style="margin-top:.9rem;" method="post">
+                            <p class="adm-action-lead" style="margin:0;">Trả giường về trạng thái còn trống (hủy dự thảo hợp đồng/hóa đơn chưa đóng tiền) và đưa hồ sơ về bước chờ chọn phòng.</p>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Lý do nhả giường<textarea name="note" maxlength="500" placeholder="Ví dụ: Quá hạn giữ giường 72 giờ chưa hoàn tất thủ tục / Gia đình đề nghị đổi phòng khác..." required></textarea></label>
+                            <label class="adm-check-card"><input type="checkbox" name="agreed" value="yes" required> Xác nhận nhả giường và thông báo cho gia đình</label>
+                            <button class="button button-outline adm-btn-danger-outline adm-btn-full" name="action" value="releaseBed">Xác nhận nhả giường</button>
+                        </form>
+                    </details>
+                </c:if>
+
+                <c:if test="${entry.canCancel}">
+                    <details class="adm-card adm-collapsible adm-collapsible--danger">
+                        <summary>Hủy hồ sơ lưu trú</summary>
+                        <form class="workflow-action" style="margin-top:.9rem;" method="post">
+                            <p class="adm-action-lead" style="margin:0;">Hủy yêu cầu này trước khi check-in. Nếu đã giữ giường, giường sẽ tự động trả về trạng thái còn trống.</p>
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Lý do hủy hồ sơ<textarea name="note" maxlength="500" placeholder="Ví dụ: Gia đình thay đổi kế hoạch / Đổi loại phòng khác..." required></textarea></label>
+                            <label class="adm-check-card"><input type="checkbox" name="agreed" value="yes" required> Xác nhận hủy hồ sơ lưu trú này</label>
+                            <button class="button button-outline adm-btn-danger-outline adm-btn-full" name="action" value="cancel">Xác nhận hủy hồ sơ</button>
+                        </form>
+                    </details>
+                </c:if>
+            </aside>
+        </div>
+        <div class="adm-print-signatures">
+            <div>
+                <strong>Đại diện gia đình</strong>
+                <span>(Ký và ghi rõ họ tên)</span>
+                <p><c:out value="${entry.familyClean}" default="${entry.family}"/></p>
+            </div>
+            <div>
+                <strong>Đại diện ElderCare Center</strong>
+                <span>(Ký, đóng dấu và ghi rõ họ tên)</span>
+                <p>&nbsp;</p>
+            </div>
+        </div>
     </main>
+    <dialog class="adm-pdf-modal" id="adm-pdf-modal" aria-labelledby="adm-pdf-title">
+        <div class="adm-pdf-head">
+            <strong id="adm-pdf-title">Tài liệu PDF</strong>
+            <div class="adm-pdf-actions">
+                <a class="adm-doc-btn" id="adm-pdf-open" href="#" target="_blank" rel="noopener">Mở tab mới</a>
+                <a class="adm-doc-btn" id="adm-pdf-download" href="#">Tải về</a>
+                <button type="button" class="adm-pdf-close" id="adm-pdf-close" aria-label="Đóng">×</button>
+            </div>
+        </div>
+        <iframe class="adm-pdf-frame" id="adm-pdf-frame" title="Xem trước tài liệu PDF"></iframe>
+    </dialog>
+    <%@ include file="admission-footer.jspf" %>
+    <script>
+        (function () {
+            var pdfModal = document.getElementById('adm-pdf-modal');
+            var pdfFrame = document.getElementById('adm-pdf-frame');
+            var pdfTitle = document.getElementById('adm-pdf-title');
+            var pdfOpen = document.getElementById('adm-pdf-open');
+            var pdfDownload = document.getElementById('adm-pdf-download');
+            var pdfClose = document.getElementById('adm-pdf-close');
+            if (pdfModal && pdfFrame && typeof pdfModal.showModal === 'function') {
+                function closePdfModal() {
+                    pdfModal.close();
+                    pdfFrame.removeAttribute('src');
+                }
+                document.querySelectorAll('[data-pdf-preview]').forEach(function (link) {
+                    link.addEventListener('click', function (e) {
+                        if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
+                        e.preventDefault();
+                        var url = link.getAttribute('data-pdf-preview');
+                        pdfTitle.textContent = link.getAttribute('data-pdf-title') || 'Tài liệu PDF';
+                        pdfOpen.href = url;
+                        pdfDownload.href = url + '?download=1';
+                        pdfFrame.src = url + '#view=FitH';
+                        pdfModal.showModal();
+                    });
+                });
+                pdfClose.addEventListener('click', closePdfModal);
+                pdfModal.addEventListener('click', function (e) {
+                    if (e.target === pdfModal) { closePdfModal(); }
+                });
+                pdfModal.addEventListener('cancel', function () {
+                    pdfFrame.removeAttribute('src');
+                });
+            }
+            var MAX_PDF_BYTES = 5 * 1024 * 1024;
+            document.querySelectorAll('input[type="file"]').forEach(function (fileInput) {
+                fileInput.addEventListener('change', function () {
+                    var file = fileInput.files && fileInput.files[0];
+                    var meta = fileInput.parentElement ? fileInput.parentElement.querySelector('[data-file-meta]') : null;
+                    if (!file) {
+                        fileInput.setCustomValidity('');
+                        if (meta) { meta.textContent = 'Chưa chọn tệp PDF.'; meta.className = 'adm-file-meta'; }
+                        return;
+                    }
+                    var mb = (file.size / (1024 * 1024)).toFixed(2);
+                    if (file.size > MAX_PDF_BYTES) {
+                        fileInput.setCustomValidity('Tệp PDF vượt quá giới hạn 5 MB (' + mb + ' MB). Vui lòng chọn tệp nhỏ hơn 5 MB.');
+                        fileInput.reportValidity();
+                        if (meta) { meta.textContent = file.name + ' (' + mb + ' MB) — vượt giới hạn 5 MB!'; meta.className = 'adm-file-meta is-bad'; }
+                    } else {
+                        fileInput.setCustomValidity('');
+                        if (meta) { meta.textContent = 'Đã chọn: ' + file.name + ' (' + mb + ' MB)'; meta.className = 'adm-file-meta is-ok'; }
+                    }
+                });
+            });
+
+            var bedSelect = document.getElementById('bed-select');
+            var bedChips = document.querySelectorAll('[data-bed-pick]');
+            if (bedSelect && bedChips.length) {
+                function syncBedChips() {
+                    bedChips.forEach(function (chip) {
+                        var active = chip.getAttribute('data-bed-pick') === bedSelect.value;
+                        chip.classList.toggle('is-selected', active);
+                        var group = chip.closest('.adm-room-group');
+                        if (group) {
+                            group.classList.toggle('is-selected', !!group.querySelector('[data-bed-pick].is-selected'));
+                        }
+                    });
+                }
+                bedChips.forEach(function (chip) {
+                    chip.addEventListener('click', function () {
+                        bedSelect.value = chip.getAttribute('data-bed-pick');
+                        syncBedChips();
+                    });
+                });
+                bedSelect.addEventListener('change', syncBedChips);
+            }
+
+            var btn = document.getElementById('fill-contract-template');
+            var input = document.getElementById('contract-terms-input');
+            if (!btn || !input) { return; }
+            btn.addEventListener('click', function () {
+                var eCccd = btn.getAttribute('data-elderly-cccd');
+                var fCccd = btn.getAttribute('data-family-cccd');
+                var lines = [
+                    '1. Cư dân lưu trú: ' + btn.getAttribute('data-elderly') + (eCccd ? ' (CCCD: ' + eCccd + ')' : '')
+                        + ' — Đại diện gia đình: ' + btn.getAttribute('data-family') + (fCccd ? ' (CCCD: ' + fCccd + ')' : '') + '.',
+                    '2. Thời hạn lưu trú: từ ' + btn.getAttribute('data-starts') + ' đến ' + btn.getAttribute('data-ends') + '.',
+                    '3. Vị trí lưu trú đã thống nhất: ' + btn.getAttribute('data-room') + '.',
+                    '4. Chi phí mỗi chu kỳ 30 ngày: tạm tính ' + btn.getAttribute('data-subtotal') + ' ₫ + thuế VAT (10%) ' + btn.getAttribute('data-vat') + ' ₫ = ' + btn.getAttribute('data-total') + ' ₫/kỳ (bao gồm phí phòng và các dịch vụ kèm theo đã đăng ký).',
+                    '5. Chu kỳ thanh toán & giữ giường: Mỗi kỳ tính tròn 30 ngày kể từ ngày tiếp nhận vào ở thực tế; hóa đơn kỳ đầu được thanh toán trước khi tiếp nhận, các kỳ tiếp theo phát hành vào đầu mỗi chu kỳ 30 ngày. Giường được giữ tối đa 72 giờ kể từ khi chốt phòng.',
+                    '6. Quyền, nghĩa vụ & xuất viện: Trung tâm đảm bảo chăm sóc, theo dõi sức khỏe ban đầu và định kỳ theo kế hoạch; gia đình phối hợp thanh toán đúng hạn và cung cấp đầy đủ thông tin y tế. Khi kết thúc lưu trú hoặc xuất viện sớm, hai bên bàn giao phòng và đối soát chi phí phát sinh (nếu có).'
+                ];
+                input.value = lines.join('\n');
+                input.focus();
+            });
+        })();
+    </script>
 </body>
 </html>

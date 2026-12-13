@@ -1,5 +1,6 @@
 package com.eldercare.service;
 
+import com.eldercare.constants.Constants;
 import com.eldercare.constants.Message;
 import com.eldercare.dto.SepayGatewayOrder;
 import com.eldercare.dto.SepaySyncResult;
@@ -15,10 +16,7 @@ import com.eldercare.utils.SepayConfig;
 
 import java.io.IOException;
 import java.math.BigDecimal;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.text.NumberFormat;
@@ -41,13 +39,43 @@ import java.util.regex.Pattern;
  */
 public final class AdmissionPaymentService {
     private static final Pattern COMPACT_INVOICE_TOKEN = Pattern.compile("IN[0-9A-F]{12,32}");
+    private static final BigDecimal VAT_DIVISOR = BigDecimal.valueOf(100);
+    private static final BigDecimal VAT_MULTIPLIER = BigDecimal.valueOf(Constants.VAT_PERCENT);
     private final AdmissionPaymentRepository payments = new AdmissionPaymentRepository();
+
+    /** Computes 10% VAT rounded to nearest whole VND. */
+    public static BigDecimal vatAmount(BigDecimal subtotal) {
+        if (subtotal == null || subtotal.signum() <= 0) {
+            return BigDecimal.ZERO;
+        }
+        return subtotal.multiply(VAT_MULTIPLIER).divide(VAT_DIVISOR, 0, RoundingMode.HALF_UP);
+    }
+
+    /** Computes room + care + 10% VAT. */
+    public static BigDecimal totalWithVat(BigDecimal roomFee, BigDecimal careFee) {
+        BigDecimal room = roomFee == null ? BigDecimal.ZERO : roomFee;
+        BigDecimal care = careFee == null ? BigDecimal.ZERO : careFee;
+        BigDecimal sub = room.add(care);
+        return sub.add(vatAmount(sub));
+    }
 
     public record SyncSummary(int checked, int recorded, int alreadyProcessed, List<SepaySyncResult> applied) {}
 
     public List<Map<String, Object>> queue() throws SQLException {
         try (var connection = Database.connect()) {
-            return payments.confirmedContracts(connection);
+            var rows = payments.confirmedContracts(connection);
+            for (var row : rows) {
+                if (row.get("contractCode") instanceof String cc) {
+                    row.put("contractShortCode", AdmissionService.shortCode(cc));
+                }
+                if (row.get("starts") != null) {
+                    row.put("startsVi", AdmissionService.formatDateVi(row.get("starts")));
+                }
+                if (row.get("family") instanceof String fam) {
+                    row.put("familyClean", AdmissionService.cleanPersonName(fam));
+                }
+            }
+            return rows;
         }
     }
 
@@ -60,7 +88,6 @@ public final class AdmissionPaymentService {
         try (var connection = Database.connect()) {
             var contract = confirmedContract(connection, id);
             loadInvoiceAndPayments(connection, id, contract, config);
-            contract.put("sepayLogs", payments.sepayLogs(connection, id));
             return contract;
         }
     }
@@ -88,6 +115,25 @@ public final class AdmissionPaymentService {
     ) throws SQLException {
         var invoice = initialInvoice(connection, requestId, false);
         enrichSepay(invoice, config);
+        if (invoice.get("code") instanceof String invCode) {
+            invoice.put("shortCode", AdmissionService.shortCode(invCode));
+        }
+        if (contract.get("contractCode") instanceof String cc) {
+            contract.put("contractShortCode", AdmissionService.shortCode(cc));
+        }
+        if (contract.get("starts") != null) {
+            contract.put("startsVi", AdmissionService.formatDateVi(contract.get("starts")));
+        }
+        if (contract.get("family") instanceof String fam) {
+            contract.put("familyClean", AdmissionService.cleanPersonName(fam));
+        }
+        BigDecimal roomRate = contract.get("roomRate") instanceof BigDecimal r ? r : BigDecimal.ZERO;
+        BigDecimal careRate = contract.get("careRate") instanceof BigDecimal c ? c : BigDecimal.ZERO;
+        BigDecimal subRate = roomRate.add(careRate);
+        BigDecimal vatRate = vatAmount(subRate);
+        contract.put("subtotalRate", subRate);
+        contract.put("vatRate", vatRate);
+        contract.put("totalRateWithVat", subRate.add(vatRate));
         contract.put("invoice", invoice);
         if (invoice.get("invoiceId") != null) {
             contract.put("payments", payments.verifiedPayments(connection, invoice.get("invoiceId")));
@@ -155,10 +201,34 @@ public final class AdmissionPaymentService {
                 throw new IllegalStateException(Message.INVOICE_EXISTS);
             }
             LocalDate starts = LocalDate.parse(contract.get("starts").toString());
+            BigDecimal vat = vatAmount(room.add(care));
             payments.insertInvoice(connection, contract.get("contractId"), "IN-" + UUID.randomUUID(),
-                    starts.withDayOfMonth(1), room, care, starts, cashier.id());
+                    starts.withDayOfMonth(1), room, care, vat, starts, cashier.id());
             return null;
         });
+    }
+
+    /**
+     * Automatically creates the admission month invoice from the confirmed contract's fees if none exists yet.
+     * Intended to run inside the contract-confirmation transaction.
+     */
+    public void ensureInitialInvoice(Connection connection, int requestId) throws SQLException {
+        if (!payments.initialInvoices(connection, requestId, true).isEmpty()) {
+            return;
+        }
+        var contract = payments.confirmedContractForInvoice(connection, requestId);
+        if (contract.isEmpty()) {
+            return;
+        }
+        BigDecimal roomFee = (BigDecimal) contract.get("roomFee");
+        BigDecimal careFee = (BigDecimal) contract.get("careFee");
+        if (roomFee == null || careFee == null || roomFee.add(careFee).signum() <= 0) {
+            return;
+        }
+        LocalDate starts = LocalDate.parse(contract.get("starts").toString());
+        BigDecimal vat = vatAmount(roomFee.add(careFee));
+        payments.insertInvoice(connection, contract.get("contractId"), "IN-" + UUID.randomUUID(),
+                starts.withDayOfMonth(1), roomFee, careFee, vat, starts, (Integer) contract.get("createdBy"));
     }
 
     /** Records money the cashier has verified. The amount cannot exceed what is still owed. */
@@ -180,6 +250,16 @@ public final class AdmissionPaymentService {
                 boolean settled = amount.compareTo(balance) == 0;
                 String nextStatus = settled ? "PAID" : "OVERDUE".equals(invoice.get("invoiceStatus")) ? "OVERDUE" : "UNPAID";
                 payments.updateInvoiceStatus(connection, invoice.get("invoiceId"), nextStatus);
+                if (contract.get("familyId") instanceof Integer famId) {
+                    String title = settled ? "Đã xác nhận thanh toán đủ" : "Đã ghi nhận thanh toán một phần";
+                    String detail = "Hồ sơ #" + id + ": Đã xác minh " + formatVnd(amount) + " ₫ tại quầy Thu ngân (" + reference + ").";
+                    payments.insertAdmissionNotification(connection, famId, title, detail);
+                }
+                if (settled) {
+                    payments.notifyReceptionists(connection,
+                            "Hồ sơ đã thanh toán đủ · sẵn sàng check-in",
+                            "Hồ sơ #" + id + ": Thu ngân đã xác minh thanh toán đủ hóa đơn đầu kỳ.");
+                }
                 return null;
             });
         } catch (SQLException exception) {
@@ -200,19 +280,16 @@ public final class AdmissionPaymentService {
         try {
             return Jdbc.transaction(connection -> {
                 if (!payload.isIncoming()) {
-                    String msg = "Bỏ qua giao dịch tiền ra.";
-                    logWebhook(connection, payload, null, null, Outcome.IGNORED_OUT, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.IGNORED_OUT, null, null, null, transferAmount, null, false, msg);
+                    return new SepaySyncResult(Outcome.IGNORED_OUT, null, null, null, transferAmount, null, false,
+                            "Bỏ qua giao dịch tiền ra.");
                 }
                 if (transferAmount.signum() <= 0) {
-                    String msg = "Số tiền giao dịch không hợp lệ.";
-                    logWebhook(connection, payload, null, null, Outcome.INVALID_AMOUNT, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.INVALID_AMOUNT, null, null, null, transferAmount, null, false, msg);
+                    return new SepaySyncResult(Outcome.INVALID_AMOUNT, null, null, null, transferAmount, null, false,
+                            "Số tiền giao dịch không hợp lệ.");
                 }
                 if (!config.matchesAccount(payload.accountNumber(), payload.subAccount())) {
-                    String msg = "Số tài khoản thụ hưởng không khớp cấu hình SePay.";
-                    logWebhook(connection, payload, null, null, Outcome.ACCOUNT_MISMATCH, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.ACCOUNT_MISMATCH, null, null, null, transferAmount, null, false, msg);
+                    return new SepaySyncResult(Outcome.ACCOUNT_MISMATCH, null, null, null, transferAmount, null, false,
+                            "Số tài khoản thụ hưởng không khớp cấu hình SePay.");
                 }
                 if (payments.paymentExists(connection, txCode)) {
                     return new SepaySyncResult(Outcome.ALREADY_PROCESSED, null, null, null, transferAmount, null, false,
@@ -221,19 +298,15 @@ public final class AdmissionPaymentService {
 
                 var invoice = resolveInvoice(connection, payload.code(), payload.content(), config);
                 if (invoice.isEmpty()) {
-                    String msg = "Không tìm thấy hóa đơn phù hợp với nội dung chuyển khoản.";
-                    logWebhook(connection, payload, null, null, Outcome.UNMATCHED, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.UNMATCHED, null, null, null, transferAmount, null, false, msg);
+                    return new SepaySyncResult(Outcome.UNMATCHED, null, null, null, transferAmount, null, false,
+                            "Không tìm thấy hóa đơn phù hợp với nội dung chuyển khoản.");
                 }
 
                 var settlement = applyInvoicePayment(
                         connection, invoice, txCode, payload.effectiveReference(), "BANK_TRANSFER",
-                        transferAmount, config, "SePay"
+                        transferAmount, config, "SePay",
+                        defaultString(payload.gateway(), "SePay"), payload.content()
                 );
-                if (settlement.result().outcome() != Outcome.ALREADY_PROCESSED) {
-                    logWebhook(connection, payload, settlement.result().invoiceId(), settlement.paymentId(),
-                            settlement.result().outcome(), settlement.result().message(), rawPayload);
-                }
                 return settlement.result();
             });
         } catch (SQLException exception) {
@@ -252,24 +325,20 @@ public final class AdmissionPaymentService {
         }
         String txCode = truncate("SEPAYPG-" + order.effectiveTxKey(), 100);
         BigDecimal amount = order.effectiveAmount();
-        var logPayload = gatewayLogPayload(order);
         try {
             return Jdbc.transaction(connection -> {
                 if (!order.isCaptured()) {
-                    String msg = "Đơn cổng SePay chưa hoàn tất thanh toán (" + defaultString(order.orderStatus(), "UNKNOWN") + ").";
-                    logWebhook(connection, logPayload, null, null, Outcome.UNMATCHED, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.UNMATCHED, null, null, order.orderInvoiceNumber(), amount, null, false, msg);
+                    return new SepaySyncResult(Outcome.UNMATCHED, null, null, order.orderInvoiceNumber(), amount, null, false,
+                            "Đơn cổng SePay chưa hoàn tất thanh toán (" + defaultString(order.orderStatus(), "UNKNOWN") + ").");
                 }
                 if (order.orderCurrency() != null && !order.orderCurrency().isBlank()
                         && !"VND".equalsIgnoreCase(order.orderCurrency().strip())) {
-                    String msg = "Loại tiền tệ không hợp lệ: " + order.orderCurrency();
-                    logWebhook(connection, logPayload, null, null, Outcome.INVALID_AMOUNT, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.INVALID_AMOUNT, null, null, order.orderInvoiceNumber(), amount, null, false, msg);
+                    return new SepaySyncResult(Outcome.INVALID_AMOUNT, null, null, order.orderInvoiceNumber(), amount, null, false,
+                            "Loại tiền tệ không hợp lệ: " + order.orderCurrency());
                 }
                 if (amount.signum() <= 0) {
-                    String msg = "Số tiền giao dịch cổng SePay không hợp lệ.";
-                    logWebhook(connection, logPayload, null, null, Outcome.INVALID_AMOUNT, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.INVALID_AMOUNT, null, null, order.orderInvoiceNumber(), amount, null, false, msg);
+                    return new SepaySyncResult(Outcome.INVALID_AMOUNT, null, null, order.orderInvoiceNumber(), amount, null, false,
+                            "Số tiền giao dịch cổng SePay không hợp lệ.");
                 }
                 if (payments.paymentExists(connection, txCode)) {
                     return new SepaySyncResult(Outcome.ALREADY_PROCESSED, null, null, order.orderInvoiceNumber(), amount, null, true,
@@ -278,20 +347,16 @@ public final class AdmissionPaymentService {
 
                 var invoice = resolveInvoice(connection, order.orderInvoiceNumber(), order.orderDescription(), config);
                 if (invoice.isEmpty()) {
-                    String msg = "Không tìm thấy hóa đơn khớp mã đơn " + order.orderInvoiceNumber();
-                    logWebhook(connection, logPayload, null, null, Outcome.UNMATCHED, msg, rawPayload);
-                    return new SepaySyncResult(Outcome.UNMATCHED, null, null, order.orderInvoiceNumber(), amount, null, false, msg);
+                    return new SepaySyncResult(Outcome.UNMATCHED, null, null, order.orderInvoiceNumber(), amount, null, false,
+                            "Không tìm thấy hóa đơn khớp mã đơn " + order.orderInvoiceNumber());
                 }
 
                 String method = "CARD".equalsIgnoreCase(order.paymentMethod()) ? "CARD" : "BANK_TRANSFER";
                 String ref = defaultString(order.orderInvoiceNumber(), order.effectiveTxKey());
                 var settlement = applyInvoicePayment(
-                        connection, invoice, txCode, ref, method, amount, config, "Cổng SePay"
+                        connection, invoice, txCode, ref, method, amount, config, "Cổng SePay",
+                        "Cổng SePay (" + defaultString(order.paymentMethod(), "BANK") + ")", order.orderDescription()
                 );
-                if (settlement.result().outcome() != Outcome.ALREADY_PROCESSED) {
-                    logWebhook(connection, logPayload, settlement.result().invoiceId(), settlement.paymentId(),
-                            settlement.result().outcome(), settlement.result().message(), rawPayload);
-                }
                 return settlement.result();
             });
         } catch (SQLException exception) {
@@ -396,7 +461,9 @@ public final class AdmissionPaymentService {
             String paymentMethod,
             BigDecimal amount,
             SepayConfig config,
-            String channelLabel
+            String channelLabel,
+            String gatewayName,
+            String gatewayNote
     ) throws SQLException {
         int invoiceId = (Integer) invoice.get("invoiceId");
         int requestId = (Integer) invoice.get("requestId");
@@ -432,7 +499,8 @@ public final class AdmissionPaymentService {
         String gatewayRef = truncate(gatewayReference, 100);
         int paymentId = payments.insertVerifiedPaymentWithGateway(
                 connection, invoiceId, familyId, txCode, amount, paymentMethod,
-                gatewayRef == null || gatewayRef.isEmpty() ? null : gatewayRef);
+                gatewayRef == null || gatewayRef.isEmpty() ? null : gatewayRef,
+                truncate(gatewayName, 100), truncate(gatewayNote, 500));
 
         BigDecimal newBalance = balance.subtract(amount);
         boolean settled = newBalance.signum() <= 0;
@@ -452,6 +520,11 @@ public final class AdmissionPaymentService {
         };
         String title = settled ? "Đã xác nhận thanh toán qua SePay" : "Đã nhận thanh toán một phần qua SePay";
         payments.insertAdmissionNotification(connection, familyId, title, "Hồ sơ #" + requestId + ": " + note);
+        if (settled) {
+            payments.notifyReceptionists(connection,
+                    "Hồ sơ đã thanh toán đủ · sẵn sàng check-in",
+                    "Hồ sơ #" + requestId + ": Đã xác minh thanh toán đủ qua " + channelLabel + ".");
+        }
 
         return new Settlement(
                 new SepaySyncResult(outcome, invoiceId, requestId, paymentCode, amount,
@@ -491,64 +564,6 @@ public final class AdmissionPaymentService {
             }
         }
         return Map.of();
-    }
-
-    private void logWebhook(
-            Connection connection,
-            SepayWebhookPayload payload,
-            Integer invoiceId,
-            Integer paymentId,
-            Outcome outcome,
-            String detail,
-            String rawPayload
-    ) throws SQLException {
-        payments.logSepayWebhook(
-                connection,
-                payload.id(),
-                truncate(payload.gateway(), 100),
-                truncate(payload.accountNumber(), 50),
-                truncate(payload.subAccount(), 50),
-                truncate(defaultString(payload.transferType(), "in"), 20),
-                payload.transferAmount() == null ? BigDecimal.ZERO : payload.transferAmount(),
-                truncate(payload.effectiveReference(), 100),
-                truncate(payload.code(), 100),
-                truncate(payload.content(), 1000),
-                truncate(payload.transactionDate(), 50),
-                invoiceId,
-                paymentId,
-                outcome.name(),
-                truncate(detail, 500),
-                rawPayload
-        );
-    }
-
-    private static SepayWebhookPayload gatewayLogPayload(SepayGatewayOrder order) {
-        return new SepayWebhookPayload(
-                stablePositiveLong(order.effectiveTxKey()),
-                defaultString(order.paymentMethod(), "SEPAY_PG"),
-                null,
-                null,
-                null,
-                order.orderInvoiceNumber(),
-                order.orderDescription(),
-                "in",
-                order.orderDescription(),
-                order.effectiveAmount(),
-                null,
-                order.orderId(),
-                order.transactionId()
-        );
-    }
-
-    private static long stablePositiveLong(String key) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(key.getBytes(StandardCharsets.UTF_8));
-            long value = ByteBuffer.wrap(digest, 0, 8).getLong() & 0x7FFF_FFFF_FFFF_FFFFL;
-            return value == 0 ? 1L : value;
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 
     private Map<String, Object> confirmedContract(Connection connection, int id) throws SQLException {

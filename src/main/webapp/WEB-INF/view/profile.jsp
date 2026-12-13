@@ -14,7 +14,7 @@
     <section class="portal-banner" aria-labelledby="profile-title">
         <p class="eyebrow"><c:out value="${account.role.label}"/></p>
         <h1 id="profile-title">Hồ sơ của tôi</h1>
-        <p><c:out value="${profile.name}"/> · <c:out value="${profile.email}"/></p>
+        <p><c:out value="${profile.name}"/> · <c:out value="${profile.email}"/><c:if test="${not empty profile.citizenId}"> · CCCD: <c:out value="${profile.citizenId}"/></c:if></p>
         <c:if test="${not empty profile.position}"><p>Chức vụ <c:out value="${positionLabels[profile.position]}" default="${profile.position}"/></p></c:if>
         <c:if test="${not empty profile.specialization}"><p>Chuyên khoa <c:out value="${profile.specialization}"/></p></c:if>
     </section>
@@ -28,6 +28,7 @@
                 <label>Họ và tên<input name="name" autocomplete="name" maxlength="150" value="<c:out value='${failedAction == "profile" ? param.name : profile.name}'/>" required></label>
                 <label>Email đăng nhập<input type="email" name="email" autocomplete="email" maxlength="254" value="<c:out value='${failedAction == "profile" ? param.email : profile.email}'/>" required></label>
                 <label>Số điện thoại<input type="tel" name="phone" autocomplete="tel" maxlength="20" value="<c:out value='${failedAction == "profile" ? param.phone : profile.phone}'/>"></label>
+                <label>Số CCCD <small>12 chữ số.</small><input name="citizenId" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="Nhập đủ 12 chữ số" value="<c:out value='${failedAction == "profile" ? param.citizenId : profile.citizenId}'/>"></label>
                 <label>Mật khẩu hiện tại <small>Chỉ cần điền khi đổi email đăng nhập.</small><input type="password" name="emailPassword" autocomplete="current-password" maxlength="128"></label>
                 <button class="button" name="action" value="profile">Lưu thông tin</button>
             </form>
