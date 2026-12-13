@@ -59,6 +59,8 @@ public final class CareServlet extends HttpServlet {
             "ALL", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "CANCELLED");
     /** Medicine lines on the exam form. */
     private static final int MAX_MEDICINES = 8;
+    /** Longest reason of an urgent exam or follow-up. */
+    static final int MAX_REASON = 500;
     private static final int MAX_FEEDBACK = 4000;
     private final AccountService accounts = new AccountService();
     private final CareService care = new CareService();
@@ -215,7 +217,8 @@ public final class CareServlet extends HttpServlet {
                 View.display(request, response, "care-history");
                 return;
             } else if ("/exams".equals(path)) {
-                permit(account.role() == Role.MANAGER);
+                // Doctors book their own exams; managers follow the schedule and can call a doctor now.
+                permit(account.role() == Role.MANAGER || account.role() == Role.DOCTOR);
                 if (post) {
                     try {
                         View.redirect(request, response, "/care/exams?done=" + schedule(request, account));
@@ -335,7 +338,7 @@ public final class CareServlet extends HttpServlet {
             care.recommend(account, id, field(request, "symptoms", 4000, false),
                     field(request, "findings", 4000, true), field(request, "treatment", 4000, false),
                     field(request, "recommendation", 6000, true), prescriptions(request), stops(request),
-                    request.getParameter("allergyChecked") != null);
+                    request.getParameter("allergyChecked") != null, followUp(request));
             return "exam/" + id;
         }
         if ("task".equals(page)) {
@@ -426,14 +429,15 @@ public final class CareServlet extends HttpServlet {
         String action = field(request, "action", 10, true);
         switch (action) {
             case "create" -> exams.create(account, number(request.getParameter("resident")),
-                    field(request, "type", 10, true), examTime(request), number(request.getParameter("doctor")));
+                    field(request, "type", 10, true), examTime(request));
             case "update" -> {
-                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request),
-                        number(request.getParameter("doctor")))) {
+                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request))) {
                     return "unchanged";
                 }
             }
             case "cancel" -> exams.cancel(account, number(request.getParameter("exam")));
+            case "urgent" -> exams.callNow(account, number(request.getParameter("resident")),
+                    number(request.getParameter("doctor")), reason(request));
             default -> throw new IllegalArgumentException(Message.EXAM_ACTION_INVALID);
         }
         return action;
@@ -483,8 +487,30 @@ public final class CareServlet extends HttpServlet {
         return values == null ? List.of() : Arrays.stream(values).map(CareServlet::number).distinct().toList();
     }
 
+    static String reason(HttpServletRequest request) {
+        return Validation.text(request.getParameter("reason"), MAX_REASON, true, Message.EXAM_REASON_REQUIRED.formatted(MAX_REASON));
+    }
+
+    /** The optional follow-up on the exam form: no date and time means none, a time needs a reason. */
+    private static CareService.FollowUp followUp(HttpServletRequest request) {
+        if (Validation.trimmed(request.getParameter("followUpDate")).isEmpty()
+                && Validation.trimmed(request.getParameter("followUpTime")).isEmpty()) {
+            return null;
+        }
+        return new CareService.FollowUp(slot(request, "followUp"),
+                Validation.text(request.getParameter("followUpReason"), MAX_REASON, true,
+                        Message.EXAM_REASON_REQUIRED.formatted(MAX_REASON)));
+    }
+
     private static LocalDateTime examTime(HttpServletRequest request) {
-        return Validation.dateTime(field(request, "at", 16, true), Message.EXAM_TIME_INVALID);
+        return slot(request, "at");
+    }
+
+    /** The date and slot fields of exam-time.jspf, joined into one time. */
+    private static LocalDateTime slot(HttpServletRequest request, String name) {
+        String date = Validation.trimmed(request.getParameter(name + "Date"));
+        String time = Validation.trimmed(request.getParameter(name + "Time"));
+        return Validation.dateTime(date + "T" + time, Message.EXAM_TIME_INVALID);
     }
 
     /** Plan title and description, plus dates when a new plan is created. Dates cannot be in the past. */

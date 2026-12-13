@@ -2,7 +2,7 @@
 <%-- Prescription part of the doctor's exam form (Circular 26/2025/TT-BYT). Included inside the form in care.jsp. --%>
 <fieldset class="med-section">
     <legend><h2>Đơn thuốc</h2></legend>
-    <p class="med-intro">Để trống nếu không cần kê thuốc.
+    <p class="med-intro">Chỉ mở phần kê thuốc mới khi cần kê thêm.
         <span class="med-limit">Tối đa ${MedicationService.MAX_DAYS} ngày · mạn tính ${MedicationService.MAX_CHRONIC_DAYS} ngày</span></p>
     <c:if test="${knownAllergies}">
         <div class="med-allergy" role="note">
@@ -25,8 +25,11 @@
             </tr></c:forEach></tbody>
         </table></div>
     </c:if>
-    <%-- Only needed to tell new medicines apart from the current ones listed above. --%>
-    <c:if test="${not empty currentMeds}"><h3>Thuốc kê mới</h3></c:if>
+    <%-- New medicines are folded: many periodic exams prescribe nothing. Reopened when the form comes back with one filled in. --%>
+    <c:set var="prescribing" value="${false}"/>
+    <c:forEach begin="1" end="8" var="row"><c:if test="${not empty param['medName'.concat(row)]}"><c:set var="prescribing" value="${true}"/></c:if></c:forEach>
+    <details class="fold" ${prescribing ? 'open' : ''}>
+    <summary>Kê thuốc mới <span class="fold-note">Không bắt buộc</span></summary>
     <div class="med-rows" data-allergies="<c:out value='${knownAllergies ? exam.allergies : ""}'/>">
         <c:forEach begin="1" end="8" var="row">
             <c:set var="nameKey" value="medName${row}"/>
@@ -55,6 +58,7 @@
         </c:forEach>
     </div>
     <button type="button" class="button button-outline med-add">+ Thêm thuốc</button>
+    </details>
     <%-- Suggestions only: a name outside the list is still accepted. --%>
     <datalist id="med-names"><c:forEach items="${MedicationService.SUGGESTED_NAMES}" var="name"><option value="<c:out value='${name}'/>"></c:forEach></datalist>
 </fieldset>

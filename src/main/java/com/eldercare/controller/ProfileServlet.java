@@ -107,9 +107,17 @@ public final class ProfileServlet extends HttpServlet {
         }
         String citizenId = Validation.trimmed(request.getParameter("citizenId"));
         String current = Validation.raw(request.getParameter("emailPassword"));
-        if (name.isEmpty() || name.length() > Constants.MAX_NAME || !Validation.isEmail(email)
-                || (specialty != null && specialty.length() > Constants.MAX_NAME)
-                || phone.length() > Constants.MAX_PHONE || current.length() > Constants.MAX_PASSWORD) {
+        // One message per field, so the user knows which one to fix.
+        if (!Constants.PERSON_NAME.matcher(name).matches()) {
+            throw new IllegalArgumentException(Message.NAME_INVALID);
+        }
+        if (email.length() > Constants.MAX_EMAIL || !Validation.isEmail(email)) {
+            throw new IllegalArgumentException(Message.EMAIL_INVALID);
+        }
+        if (!phone.isEmpty() && !Constants.PHONE.matcher(phone).matches()) {
+            throw new IllegalArgumentException(Message.PHONE_INVALID);
+        }
+        if ((specialty != null && specialty.length() > Constants.MAX_NAME) || current.length() > Constants.MAX_PASSWORD) {
             throw new IllegalArgumentException(Message.PROFILE_INVALID);
         }
         if (!citizenId.isEmpty() && !Constants.CCCD.matcher(citizenId).matches()) {

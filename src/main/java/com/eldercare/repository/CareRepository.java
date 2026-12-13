@@ -260,7 +260,7 @@ public final class CareRepository {
         return rows(connection, """
                 SELECT m.MedicalRecordID AS id, m.ScheduledAt AS scheduled, m.Status AS status, m.ExaminationType AS type,
                        m.ExaminationDate AS examined, m.Diagnosis AS findings, e.ElderlyID AS resident, e.FullName AS elderly,
-                       room.name AS room
+                       room.name AS room, m.Symptoms AS reason
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
                 OUTER APPLY (SELECT TOP (1) CONCAT(l.BuildingName, N' · ', rm.RoomNumber) AS name
                              FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
@@ -269,6 +269,7 @@ public final class CareRepository {
                 WHERE e.Status = 'ACTIVE' AND m.DoctorID = ?
                 AND m.Status IN ('SCHEDULED','COMPLETED')
                 ORDER BY CASE m.Status WHEN 'SCHEDULED' THEN 0 ELSE 1 END,
+                         CASE WHEN m.Status = 'SCHEDULED' AND m.ExaminationType = 'ADDITIONAL' THEN 0 ELSE 1 END,
                          CASE m.Status WHEN 'SCHEDULED' THEN m.ScheduledAt END,
                          COALESCE(m.ExaminationDate, m.ScheduledAt) DESC
                 """, doctor);

@@ -9,7 +9,8 @@
     --green: #224b38;
     --sage: #e9eee4;
     --line: #dbe1d4;
-    --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+    /* No Georgia fallback: it lacks letters like "ề" and "ố", so their accents render detached. */
+    --serif: "Source Serif 4", "Times New Roman", serif;
     font: 16px/1.6 system-ui, sans-serif;
     background: var(--paper);
     color: var(--ink);
@@ -63,6 +64,9 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .button:disabled { opacity: .56; cursor: not-allowed; }
 .button-outline { color: var(--green); background: transparent; border-color: #aebfb1; }
 .button-outline:hover { background: var(--sage); }
+/* Urgent actions such as calling a doctor now; the same dark red as the alert badges. */
+.button-danger { background: #79251d; }
+.button-danger:hover { background: #5c1b15; }
 .button-compact { min-height: 2.2rem; padding: .38rem .78rem; font-size: .84rem; }
 .eyebrow { color: var(--green); font-size: .75rem; letter-spacing: .09em; text-transform: uppercase; font-weight: 800; }
 
@@ -1188,6 +1192,19 @@ a.adm-page-btn:hover { background: #f8fafc; border-color: #94a3b8; color: #0f172
 .med-section { margin: 1.8rem 0 1rem; padding: 0; border: 0; }
 .med-section legend h2 { margin: 0; }
 .med-intro { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: .4rem 0 1.1rem; color: var(--muted); }
+/* Optional parts of the exam form, folded behind a "+" line until the doctor needs them. */
+.fold > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem .8rem; padding: .7rem 0; cursor: pointer; list-style: none; color: var(--green); font-size: 1.15rem; font-weight: 750; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "+"; width: 1ch; }
+.fold[open] > summary::before { content: "−"; }
+.fold-note { color: var(--muted); font-size: .9rem; font-weight: 400; }
+.med-section.fold { margin-top: .4rem; }
+.fold-card > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; cursor: pointer; list-style: none; }
+.fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary h2 { margin: 0; }
+.fold-card .fold-more { margin-left: auto; color: var(--green); font-weight: 700; text-decoration: underline; }
+.fold-card[open] .fold-more { display: none; }
+.fold-card[open] > summary { margin-bottom: 1rem; }
 .med-limit { padding: .2rem .7rem; border-radius: 99rem; background: var(--sage); font-size: .82rem; font-weight: 700; }
 /* Medicine rows: no box, a line between rows; "Thuốc 1" is read by screen readers only. */
 .med-row { position: relative; margin: 0; padding: 0 0 1rem; border: 0; }
@@ -1275,7 +1292,11 @@ label.med-check { display: flex; align-items: center; gap: .5rem; font-weight: 6
 a.stat-tile { text-decoration: none; transition: box-shadow .18s ease; }
 a.stat-tile:hover { box-shadow: 0 .4rem 1rem rgb(32 59 46 / .1); }
 /* Tabs: panels are cards (display: grid), so hidden needs restating. */
-.tabs { display: flex; gap: .25rem; margin: 0 0 1rem; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: .25rem; margin: 0 0 1rem; overflow-x: auto; overflow-y: hidden; border-bottom: 1px solid var(--line); }
+/* Tabs on the left, the name search on the right of the same row. */
+.tabs-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+.tabs-bar .tabs { flex: 1 1 auto; min-width: 0; margin: 0; border-bottom: 0; }
+.tabs-bar .name-search { margin: .25rem 0 .5rem auto; }
 .tabs a { display: inline-flex; align-items: center; gap: .45rem; min-height: 2.75rem; margin-bottom: -1px; padding: 0 1rem; border-bottom: 3px solid transparent; color: var(--muted); font-weight: 700; text-decoration: none; white-space: nowrap; }
 .tabs a:hover { color: var(--ink); }
 .tabs a[aria-selected="true"] { border-bottom-color: var(--green); color: var(--green); }
@@ -1294,7 +1315,21 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 
 /* Care dashboard */
 .care-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
+.name-search { position: relative; display: flex; align-items: center; }
+.name-search svg { position: absolute; left: .75rem; width: 1rem; height: 1rem; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .workflow-card input.care-filter { width: min(100%, 17rem); padding: .45rem .85rem; border: 1px solid #a9b8a9; border-radius: 99rem; background: var(--paper); color: var(--ink); font-size: .9rem; }
+.name-search input.care-filter { width: min(100%, 17rem); padding: .45rem 2.2rem .45rem 2.1rem; border: 1px solid #a9b8a9; border-radius: 99rem; background: var(--paper); color: var(--ink); font-size: .9rem; }
+.name-search input::-webkit-search-cancel-button { display: none; }
+.name-search-clear { position: absolute; right: .35rem; width: 1.75rem; height: 1.75rem; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.2rem; line-height: 1; cursor: pointer; }
+.name-search-clear:hover { background: var(--line); color: var(--ink); }
+/* Page links under a list, built by name-search.jspf. */
+.pager { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: .9rem 0 0; }
+.pager span { margin-right: auto; color: var(--muted); font-size: .9rem; }
+.pager button { min-width: 2.4rem; min-height: 2.4rem; padding: 0 .7rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--white); color: var(--ink); font: inherit; font-weight: 650; cursor: pointer; }
+.pager button:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
+.pager button[aria-current="page"] { border-color: var(--green); background: var(--green); color: var(--white); }
+.pager button:disabled { opacity: .45; cursor: default; }
+.pager-empty { margin: 0; color: var(--muted); }
 .care-resident-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: .75rem; }
 .care-resident-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); transition: border-color .18s ease, box-shadow .18s ease; }
 .care-resident-card[hidden] { display: none; }

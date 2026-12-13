@@ -20,14 +20,20 @@
             <p class="eyebrow">Điều dưỡng</p>
             <h1>Chỉ số sức khỏe</h1>
         </div>
+        <c:if test="${not empty doctors}"><button class="button button-danger" type="button" onclick="document.getElementById('call-dialog').showModal()">Gọi bác sĩ khám ngay</button></c:if>
     </div>
-    <c:if test="${not empty error}">
+    <c:set var="callAction" value="${ctx}/care/health"/>
+    <%@ include file="exam-call.jspf" %>
+    <c:if test="${not empty error and param.action != 'urgent'}">
         <div class="error" role="alert"><c:out value="${error}"/>
             <c:if test="${not empty errors}"><ul class="health-errors">
                 <c:forEach items="${errors}" var="item" end="49"><li><c:out value="${item}"/></li></c:forEach>
                 <c:if test="${errors.size() > 50}"><li>… và ${errors.size() - 50} lỗi khác.</li></c:if>
             </ul></c:if>
         </div>
+    </c:if>
+    <c:if test="${empty error and not empty param.called}">
+        <p class="notice" role="status">Đã gọi bác sĩ khám ngay. Bác sĩ, quản lý và điều dưỡng đã nhận thông báo khẩn.</p>
     </c:if>
     <c:if test="${empty error and not empty param.saved}">
         <p class="notice" role="status">Đã lưu <c:out value="${param.saved}"/> lần đo.

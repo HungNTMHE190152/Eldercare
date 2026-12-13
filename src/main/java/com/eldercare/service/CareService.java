@@ -19,6 +19,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.Period;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -52,6 +53,8 @@ public final class CareService {
 
     private final CareRepository care = new CareRepository();
     private final MedicationService medications = new MedicationService();
+    private final ExamService exams = new ExamService();
+    private static final DateTimeFormatter EXAM_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     // ---- Reading ----
 
@@ -254,11 +257,12 @@ public final class CareService {
 
     /**
      * Saves the exam result, care recommendation and prescriptions, stops prescriptions the doctor no longer wants,
-     * completes the exam, sends the result and prescriptions to the family and notifies managers.
+     * completes the exam, books the follow-up if any, sends the result and prescriptions to the family and
+     * notifies managers.
      */
     public void recommend(Account doctor, int exam, String symptoms, String findings, String treatment,
                           String recommendation, List<PrescriptionDraft> drafts, List<Integer> stops,
-                          boolean allergyChecked) throws SQLException {
+                          boolean allergyChecked, FollowUp followUp) throws SQLException {
         transaction(connection -> {
             var row = required(care.findExam(connection, exam, doctor.id()));
             int resident = (Integer) row.get("resident");
@@ -267,6 +271,9 @@ public final class CareService {
             LocalDate stayEnds = row.get("stayEnds") == null ? null : LocalDate.parse(row.get("stayEnds").toString());
             var prescribed = medications.prescribe(connection, exam, resident, row.get("allergies"), stayEnds, drafts,
                     stops, allergyChecked);
+            if (followUp != null) {
+                exams.bookFollowUp(connection, doctor, resident, followUp.at(), followUp.reason());
+            }
             care.notifyManagers(connection, Message.NOTICE_RECOMMENDATION,
                     Message.NOTICE_RECOMMENDATION_BODY.formatted(row.get("elderly"), doctor.fullName()));
             String body = Message.NOTICE_EXAM_RESULT_BODY.formatted(row.get("elderly"), doctor.fullName(), findings,
@@ -277,10 +284,16 @@ public final class CareService {
             if (!prescribed.stopped().isEmpty()) {
                 body += Message.NOTICE_EXAM_RESULT_STOPPED.formatted(String.join(", ", prescribed.stopped()));
             }
+            if (followUp != null) {
+                body += Message.NOTICE_EXAM_RESULT_FOLLOW_UP.formatted(followUp.at().format(EXAM_TIME), followUp.reason());
+            }
             care.notifyVerifiedFamily(connection, resident, Message.NOTICE_EXAM_RESULT, body, "EXAMINATION");
             return null;
         });
     }
+
+    /** A follow-up exam the doctor books at the end of an exam. */
+    public record FollowUp(LocalDateTime at, String reason) {}
 
     // ---- Plans ----
 

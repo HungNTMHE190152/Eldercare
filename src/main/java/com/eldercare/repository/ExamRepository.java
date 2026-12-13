@@ -19,7 +19,8 @@ public final class ExamRepository {
     private static final int RECENT_DAYS = 30;
     private static final String EXAM = """
             SELECT m.MedicalRecordID AS id, m.ElderlyID AS resident, e.FullName AS elderly, m.ExaminationType AS type,
-                   m.ScheduledAt AS scheduled, m.DoctorID AS doctorId, u.FullName AS doctor, m.Status AS status
+                   m.ScheduledAt AS scheduled, m.DoctorID AS doctorId, u.FullName AS doctor, m.Status AS status,
+                   m.Symptoms AS reason
             FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
             LEFT JOIN dbo.Users u ON u.UserID = m.DoctorID
             """;
@@ -46,7 +47,7 @@ public final class ExamRepository {
                           AND (c.lastAt IS NULL OR m.ScheduledAt > c.lastAt)) AS missedAt,
                        CASE WHEN EXISTS (SELECT 1 FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
                           AND m.ExaminationType = 'INITIAL' AND m.Status = 'COMPLETED') THEN 1 ELSE 0 END AS initialDone,
-                       s.ScheduledAt AS examAt, d.FullName AS examDoctor
+                       s.ScheduledAt AS examAt, d.FullName AS examDoctor, p.DoctorID AS lastDoctor, p.FullName AS lastDoctorName
                 FROM dbo.ElderlyProfiles e
                 JOIN dbo.ResidencyRecords r ON r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE'
                 JOIN dbo.Beds b ON b.BedID = r.BedID JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID
@@ -57,6 +58,11 @@ public final class ExamRepository {
                              WHERE m.ElderlyID = e.ElderlyID AND m.Status = 'SCHEDULED'
                                AND m.ExaminationType IN ('INITIAL','PERIODIC') ORDER BY m.ScheduledAt) s
                 LEFT JOIN dbo.Users d ON d.UserID = s.DoctorID
+                -- The doctor of the latest completed exam, while still active, is suggested for the next one.
+                OUTER APPLY (SELECT TOP (1) m.DoctorID, u.FullName FROM dbo.MedicalRecords m
+                             JOIN dbo.Users u ON u.UserID = m.DoctorID AND u.Status = 'ACTIVE'
+                             WHERE m.ElderlyID = e.ElderlyID AND m.Status = 'COMPLETED'
+                             ORDER BY m.ExaminationDate DESC) p
                 WHERE e.Status = 'ACTIVE' ORDER BY e.FullName
                 """);
     }
@@ -110,6 +116,12 @@ public final class ExamRepository {
                 """, resident, exceptExam).isEmpty();
     }
 
+    public boolean hasPendingOfType(Connection connection, int resident, String type) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) MedicalRecordID FROM dbo.MedicalRecords WHERE ElderlyID = ? AND Status = 'SCHEDULED' AND ExaminationType = ?
+                """, resident, type).isEmpty();
+    }
+
     /** Locks an active doctor account. Returns false when there is none. */
     public boolean lockDoctor(Connection connection, int doctor) throws SQLException {
         return !one(connection, """
@@ -130,11 +142,13 @@ public final class ExamRepository {
 
     // ---- Changes ----
 
-    public int insertExam(Connection connection, int resident, int doctor, LocalDateTime at, String type) throws SQLException {
+    /** The reason of an urgent exam or follow-up is kept in Symptoms until the doctor records the result. */
+    public int insertExam(Connection connection, int resident, int doctor, LocalDateTime at, String type, String reason)
+            throws SQLException {
         return insert(connection, """
-                INSERT INTO dbo.MedicalRecords (ElderlyID, DoctorID, ScheduledAt, ExaminationType, Status)
-                OUTPUT inserted.MedicalRecordID VALUES (?, ?, ?, ?, 'SCHEDULED')
-                """, resident, doctor, at, type);
+                INSERT INTO dbo.MedicalRecords (ElderlyID, DoctorID, ScheduledAt, ExaminationType, Status, Symptoms)
+                OUTPUT inserted.MedicalRecordID VALUES (?, ?, ?, ?, 'SCHEDULED', ?)
+                """, resident, doctor, at, type, reason);
     }
 
     /** Locks one exam. Empty map when it does not exist. */

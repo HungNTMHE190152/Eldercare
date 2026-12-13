@@ -611,11 +611,12 @@ public final class AdmissionRepository {
     }
 
     /** Sends an examination notification to every active manager. */
-    public void notifyManagers(Connection connection, String title, String content) throws SQLException {
+    /** Doctors book the exams, so they are told a new resident needs an initial exam. */
+    public void notifyDoctors(Connection connection, String title, String content) throws SQLException {
         update(connection, """
                 INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)
                 SELECT u.UserID, ?, ?, 'EXAMINATION' FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
-                WHERE r.RoleName = 'Manager' AND u.Status = 'ACTIVE'
+                WHERE r.RoleName = 'Doctor' AND u.Status = 'ACTIVE'
                 """, title, content);
     }
 

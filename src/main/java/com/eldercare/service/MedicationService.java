@@ -37,13 +37,13 @@ import static com.eldercare.utils.Jdbc.transaction;
  * Medication management after an exam.
  *
  * <pre>
- * Doctor prescribes at the exam -> WAITING_FAMILY (family notified)
- *   family asks   -> QUESTION (doctor notified) --doctor answers--> WAITING_FAMILY
- *   family confirms and buys -> CONFIRMED (nurses notified)
+ * Doctor prescribes at the exam -> CONFIRMED: the family is told to buy the medicine, nurses to expect it.
+ *   The family may ask the doctor a question at any time; the doctor's answer is sent back to them.
  * Nurse receives medicine: checks name, strength, packaging and expiry against the prescription.
  *   rejected -> family notified to replace it
  *   accepted -> stock grows; the first accepted receipt creates the dose schedule -> ACTIVE
  * Nurse records each dose: GIVEN (stock goes down), REFUSED (reason required) or MISSED.
+ *   due and not recorded -> the nurses on shift are reminded every 15 minutes (all nurses when no shift is set)
  *   pending 2 hours after its time -> MISSED
  *   3 refusals in a row -> doctor and family notified
  *   less than 3 days of medicine left -> family notified to buy more
@@ -61,6 +61,8 @@ public final class MedicationService {
     public static final int DOSE_WINDOW_MINUTES = 30;
     /** A dose can be recorded at most this many hours before its time. */
     public static final int EARLY_DOSE_HOURS = 1;
+    /** A due dose not recorded yet is reminded again this often, until it is recorded or becomes MISSED. */
+    public static final int REMIND_EVERY_MINUTES = 15;
     /** Medicine names suggested in the prescription form, read once from medicines.txt (no table needed). */
     public static final List<String> SUGGESTED_NAMES = readNames("/medicines.txt");
 
@@ -69,8 +71,7 @@ public final class MedicationService {
             "TOPICAL", "Bôi ngoài da", "INJECTION", "Tiêm", "OTHER", "Khác");
     public static final List<String> UNITS = List.of("viên", "gói", "ml", "ống", "giọt", "nhát xịt", "miếng dán", "lần");
     public static final Map<String, String> STATUSES = labels(
-            "WAITING_FAMILY", "Chờ gia đình xác nhận", "QUESTION", "Gia đình đang hỏi bác sĩ",
-            "CONFIRMED", "Chờ nhận thuốc", "ACTIVE", "Đang dùng", "COMPLETED", "Đã hết đợt", "STOPPED", "Đã ngưng");
+            "CONFIRMED", "Chờ gia đình mang thuốc", "ACTIVE", "Đang dùng", "COMPLETED", "Đã hết đợt", "STOPPED", "Đã ngưng");
     public static final Map<String, String> DOSE_STATUSES = labels(
             "PENDING", "Chưa cho uống", "GIVEN", "Đã uống", "REFUSED", "Từ chối", "MISSED", "Bỏ lỡ");
 
@@ -119,6 +120,10 @@ public final class MedicationService {
             medications.insertPrescription(connection, exam, draft);
             lines.add(line(draft.name(), draft.strength(), draft.dose(), draft.unit(), draft.route(),
                     MedicationRepository.times(timesText(draft.times())), draft.starts(), draft.ends()));
+        }
+        if (!drafts.isEmpty()) {
+            medications.notifyNurses(connection, Message.NOTICE_MED_NEW, Message.NOTICE_MED_NEW_BODY.formatted(
+                    medications.residentName(connection, resident), String.join(", ", drafts.stream().map(PrescriptionDraft::name).toList())));
         }
         return new Prescribed(lines, stopped);
     }
@@ -247,7 +252,7 @@ public final class MedicationService {
         for (var row : decorate(rows)) {
             var order = orders.computeIfAbsent(row.get("exam"), key -> {
                 var created = new LinkedHashMap<String, Object>();
-                for (String field : List.of("exam", "resident", "elderly", "doctor", "examined", "findings", "question", "answer", "confirmedAt")) {
+                for (String field : List.of("exam", "resident", "elderly", "doctor", "examined", "findings", "question", "answer")) {
                     created.put(field, row.get(field));
                 }
                 created.put("items", new ArrayList<Map<String, Object>>());
@@ -257,7 +262,8 @@ public final class MedicationService {
             @SuppressWarnings("unchecked")
             var items = (List<Map<String, Object>>) order.get("items");
             items.add(row);
-            if ("WAITING_FAMILY".equals(row.get("status")) || "QUESTION".equals(row.get("status"))) {
+            // The order waits for medicine while any of its lines does.
+            if ("CONFIRMED".equals(row.get("status"))) {
                 order.put("status", row.get("status"));
             }
         }
@@ -285,24 +291,9 @@ public final class MedicationService {
         return rows;
     }
 
-    // ---- Family and doctor: confirming the prescription ----
+    // ---- Family and doctor: questions about the prescription ----
 
-    /** The family confirms the prescription of an exam and will buy the medicine. Nurses are told to expect it. */
-    public void confirm(Account family, int exam) throws SQLException {
-        requireRole(family, Role.FAMILY);
-        transaction(connection -> {
-            var order = familyOrder(connection, family, exam);
-            if (medications.confirm(connection, exam, family.id()) == 0) {
-                throw new IllegalStateException(Message.MED_NOT_WAITING);
-            }
-            medications.notifyNurses(connection, Message.NOTICE_MED_CONFIRMED,
-                    Message.NOTICE_MED_CONFIRMED_BODY.formatted(family.fullName(), order.getFirst().get("elderly"),
-                            names(order)));
-            return null;
-        });
-    }
-
-    /** The family asks the doctor about a prescription before confirming it. */
+    /** The family asks the doctor about a prescription still in use; one open question per prescription. */
     public void ask(Account family, int exam, String question) throws SQLException {
         requireRole(family, Role.FAMILY);
         transaction(connection -> {
@@ -318,7 +309,7 @@ public final class MedicationService {
         });
     }
 
-    /** The doctor who wrote the prescription answers the family's question; the family can then confirm. */
+    /** The doctor who wrote the prescription answers the family's question. */
     public void answer(Account doctor, int exam, String answer) throws SQLException {
         requireRole(doctor, Role.DOCTOR);
         transaction(connection -> {
@@ -489,6 +480,31 @@ public final class MedicationService {
         }
     }
 
+    /** Run every few minutes by the reminder job: reminds the nurses on shift of each due dose not yet recorded. */
+    public void remindDueDoses() throws SQLException {
+        transaction(connection -> {
+            sweep(connection);
+            LocalDateTime now = now();
+            for (var dose : medications.doses(connection, now.minusHours(MISSED_AFTER_HOURS), now.plusMinutes(1))) {
+                if (!"PENDING".equals(dose.get("status"))) {
+                    continue;
+                }
+                int resident = (Integer) dose.get("resident");
+                String body = Message.NOTICE_DOSE_DUE_BODY.formatted(
+                        ((Timestamp) dose.get("scheduled")).toLocalDateTime().toLocalTime(), dose.get("elderly"),
+                        dose.get("room") == null ? "" : " (" + dose.get("room") + ")", dose.get("name"),
+                        dose.get("strength") == null ? "" : " " + dose.get("strength"), number(dose.get("dosage")), dose.get("unit"));
+                var nurses = medications.nursesOnShift(connection, resident, now);
+                for (int nurse : nurses.isEmpty() ? medications.activeNurses(connection) : nurses) {
+                    if (!medications.notifiedWithin(connection, nurse, body, REMIND_EVERY_MINUTES)) {
+                        medications.notifyUser(connection, nurse, Message.NOTICE_DOSE_DUE, body);
+                    }
+                }
+            }
+            return null;
+        });
+    }
+
     private void sweep(Connection connection) throws SQLException {
         medications.sweep(connection, now().minusHours(MISSED_AFTER_HOURS), LocalDate.now(CenterTime.ZONE));
     }
@@ -522,10 +538,6 @@ public final class MedicationService {
 
     private static String timesText(List<LocalTime> times) {
         return String.join(", ", times.stream().map(time -> time.toString()).toList());
-    }
-
-    private static String names(List<Map<String, Object>> order) {
-        return String.join(", ", order.stream().map(row -> (String) row.get("name")).toList());
     }
 
     private static String number(Object value) {

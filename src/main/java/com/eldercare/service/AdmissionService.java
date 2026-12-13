@@ -868,7 +868,7 @@ public final class AdmissionService {
         checked(admissions.occupyBed(connection, request.get("bedId")));
         checked(admissions.activateStay(connection, id, now));
         admissions.activateElderly(connection, request.get("elderlyId"));
-        admissions.notifyManagers(connection, Message.NOTICE_EXAM_NEEDED,
+        admissions.notifyDoctors(connection, Message.NOTICE_EXAM_NEEDED,
                 Message.NOTICE_EXAM_NEEDED_BODY.formatted(admissions.elderlyName(connection, request.get("elderlyId"))));
     }
 

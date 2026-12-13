@@ -23,8 +23,7 @@
     </div>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
     <c:if test="${empty error and not empty param.done}">
-        <p class="notice" role="status">${param.done == 'confirm' ? 'Đã xác nhận đơn thuốc. Điều dưỡng đã được thông báo để chuẩn bị nhận thuốc.'
-            : param.done == 'ask' ? 'Đã gửi câu hỏi cho bác sĩ. Bạn sẽ nhận thông báo khi bác sĩ trả lời.'
+        <p class="notice" role="status">${param.done == 'ask' ? 'Đã gửi câu hỏi cho bác sĩ. Bạn sẽ nhận thông báo khi bác sĩ trả lời.'
             : param.done == 'answer' ? 'Đã gửi câu trả lời cho gia đình.'
             : param.done == 'accept' ? 'Đã nhận thuốc và cộng vào tồn kho.'
             : param.done == 'reject' ? 'Đã từ chối thuốc và thông báo gia đình bổ sung hoặc thay thế.'
@@ -37,7 +36,7 @@
     <%-- Family and doctor: prescriptions grouped by exam --%>
     <c:if test="${role == 'FAMILY' or role == 'DOCTOR'}">
         <c:if test="${role == 'FAMILY'}">
-            <p class="notice">Gia đình kiểm tra đơn, xác nhận rồi tự mua thuốc theo đơn tại nhà thuốc và gửi cho điều dưỡng của trung tâm.
+            <p class="notice">Gia đình tự mua thuốc theo đơn tại nhà thuốc và gửi cho điều dưỡng của trung tâm.
                 Điều dưỡng sẽ kiểm tra tên thuốc, hàm lượng, bao bì và hạn dùng khi nhận.</p>
         </c:if>
         <c:if test="${empty orders}"><p>${role == 'FAMILY' ? 'Chưa có đơn thuốc nào.' : 'Không có câu hỏi nào đang chờ bạn trả lời.'}</p></c:if>
@@ -46,7 +45,7 @@
             <section class="workflow-card workflow-action">
                 <h2><c:out value="${order.elderly}"/></h2>
                 <p>Khám ngày <fmt:formatDate value="${order.examined}" pattern="dd/MM/yyyy"/> · <c:out value="${order.doctor}" default="—"/>
-                    · <span class="workflow-status${order.status == 'WAITING_FAMILY' or order.status == 'QUESTION' ? ' status-warn' : ''}"><c:out value="${medStatuses[order.status]}"/></span></p>
+                    · <span class="workflow-status${order.status == 'CONFIRMED' ? ' status-warn' : ''}"><c:out value="${medStatuses[order.status]}"/></span></p>
                 <p><strong>Chẩn đoán:</strong> <c:out value="${order.findings}" default="—"/></p>
                 <div class="workflow-table-wrap"><table class="workflow-table">
                     <thead><tr><th scope="col">Thuốc</th><th scope="col">Cách dùng</th><th scope="col">Hướng dẫn</th><th scope="col">Trạng thái</th></tr></thead>
@@ -64,17 +63,15 @@
                         <dt>Bác sĩ trả lời</dt><dd><c:out value="${order.answer}" default="Đang chờ bác sĩ trả lời."/></dd>
                     </dl>
                 </c:if>
-                <c:if test="${role == 'FAMILY' and order.status == 'WAITING_FAMILY'}">
+                <c:set var="asking" value="${not empty order.question and empty order.answer}"/>
+                <c:if test="${role == 'FAMILY' and not asking and (order.status == 'CONFIRMED' or order.status == 'ACTIVE')}">
                     <form method="post" class="workflow-action-form">
                         <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="exam" value="${order.exam}">
-                        <label>Có thắc mắc về đơn thuốc? Gửi câu hỏi cho bác sĩ<textarea name="question" maxlength="2000"><c:out value="${param.exam == order.exam.toString() ? param.question : ''}"/></textarea></label>
-                        <div class="actions">
-                            <button class="button" name="action" value="confirm" formnovalidate>Xác nhận đơn và mua thuốc</button>
-                            <button class="button button-outline" name="action" value="ask">Gửi câu hỏi cho bác sĩ</button>
-                        </div>
+                        <label>Có thắc mắc về đơn thuốc? Gửi câu hỏi cho bác sĩ<textarea name="question" maxlength="2000" required><c:out value="${param.exam == order.exam.toString() ? param.question : ''}"/></textarea></label>
+                        <button class="button button-outline" name="action" value="ask">Gửi câu hỏi cho bác sĩ</button>
                     </form>
                 </c:if>
-                <c:if test="${role == 'DOCTOR' and order.status == 'QUESTION'}">
+                <c:if test="${role == 'DOCTOR' and asking}">
                     <form method="post" class="workflow-action-form">
                         <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="exam" value="${order.exam}">
                         <label>Trả lời gia đình<textarea name="answer" maxlength="2000" required><c:out value="${param.exam == order.exam.toString() ? param.answer : ''}"/></textarea></label>
@@ -89,7 +86,10 @@
     <%-- Nurse and caregiver: today's doses --%>
     <c:if test="${role == 'STAFF'}">
         <section class="workflow-card workflow-action">
-            <h2>Thuốc hôm nay</h2>
+            <div class="care-card-head">
+                <h2>Thuốc hôm nay</h2>
+                <%@ include file="name-search.jspf" %>
+            </div>
             <c:if test="${not nurse}"><p>Chỉ điều dưỡng ghi nhận cho uống thuốc. Bạn có thể xem giờ uống để nhắc cư dân.</p></c:if>
             <c:choose>
                 <c:when test="${empty doses}"><p>Hôm nay không có lượt dùng thuốc nào.</p></c:when>
@@ -97,7 +97,7 @@
                     <div class="workflow-table-wrap"><table class="workflow-table">
                         <thead><tr><th scope="col">Giờ</th><th scope="col">Cư dân</th><th scope="col">Thuốc và liều</th><th scope="col">Trạng thái</th>${nurse ? '<th scope="col">Ghi nhận</th>' : ''}</tr></thead>
                         <tbody><c:forEach items="${doses}" var="dose">
-                            <tr class="${dose.status == 'PENDING' and dose.late ? 'dose-late' : ''}">
+                            <tr class="${dose.status == 'PENDING' and dose.late ? 'dose-late' : ''}" data-name="<c:out value='${dose.elderly}'/>">
                                 <th scope="row"><fmt:formatDate value="${dose.scheduled}" pattern="HH:mm"/>
                                     <c:if test="${dose.status == 'PENDING' and dose.late}"><br><small>Quá giờ</small></c:if></th>
                                 <td><c:out value="${dose.elderly}"/><br><small><c:out value="${dose.room}" default=""/></small></td>
@@ -134,9 +134,9 @@
             <section class="workflow-card workflow-action">
                 <h2>Tiếp nhận thuốc và tồn kho</h2>
                 <c:choose>
-                    <c:when test="${empty stock}"><p>Chưa có đơn thuốc nào đã được gia đình xác nhận.</p></c:when>
+                    <c:when test="${empty stock}"><p>Chưa có đơn thuốc nào cần nhận thuốc.</p></c:when>
                     <c:otherwise><div class="exam-list"><c:forEach items="${stock}" var="med">
-                        <details class="exam-item" ${param.prescription == med.id.toString() ? 'open' : ''}>
+                        <details class="exam-item" data-name="<c:out value='${med.elderly}'/>" ${param.prescription == med.id.toString() ? 'open' : ''}>
                             <summary>
                                 <strong><c:out value="${med.elderly}"/></strong>
                                 <span><c:out value="${med.name}"/> <c:out value="${med.strength}"/></span>
