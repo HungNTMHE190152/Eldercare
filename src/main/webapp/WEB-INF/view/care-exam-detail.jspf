@@ -1,0 +1,172 @@
+<%@ page pageEncoding="UTF-8" %>
+<c:set var="typeLabels" value="${{'INITIAL':'Khám ban đầu', 'PERIODIC':'Khám định kỳ', 'ADDITIONAL':'Khám bổ sung'}}"/>
+<header class="draft-resident exam-banner">
+    <div>
+        <p>Lịch khám #${exam.id} · <c:out value="${typeLabels[exam.type]}" default="${exam.type}"/></p>
+        <h2><c:out value="${exam.elderly}"/></h2>
+        <p>Lịch hẹn <fmt:formatDate value="${exam.scheduled}" pattern="HH:mm · dd/MM/yyyy"/></p>
+    </div>
+    <span class="workflow-status">${exam.status == 'COMPLETED' ? 'Đã khám' : exam.status == 'SCHEDULED' ? 'Đã lên lịch' : ''}<c:if test="${exam.status != 'COMPLETED' and exam.status != 'SCHEDULED'}"><c:out value="${exam.status}"/></c:if></span>
+</header>
+<nav class="exam-jump" aria-label="Các phần của lịch khám">
+    <a class="quiet-link" href="#exam-intake">Hồ sơ tiếp nhận</a>
+    <a class="quiet-link" href="#exam-result">Kết quả khám</a>
+    <a class="quiet-link" href="#exam-readings">Chỉ số sức khỏe</a>
+    <c:if test="${exam.type == 'INITIAL' and exam.status == 'SCHEDULED'}"><a class="quiet-link" href="#exam-care-proposal">Đề xuất chăm sóc</a></c:if>
+    <a class="quiet-link" href="#exam-prescription">Đơn thuốc</a>
+</nav>
+<div class="exam-layout">
+    <aside class="exam-reference" aria-label="Thông tin trước khi khám">
+            <section class="workflow-card workflow-action exam-intake" id="exam-intake">
+                <header class="exam-section-heading">
+                    <h2>Hồ sơ sức khỏe khi tiếp nhận</h2>
+                    <p>Thông tin đối chiếu từ hồ sơ đăng ký.</p>
+                </header>
+                <dl class="workflow-facts">
+                    <dt>Tuổi và giới tính</dt><dd><c:if test="${not empty exam.age}">${exam.age} tuổi · </c:if><c:out value="${exam.gender}" default="Chưa ghi nhận"/></dd>
+                    <dt>Tiền sử bệnh</dt><dd id="exam-intake-history"><c:out value="${exam.history}" default="Chưa ghi nhận"/></dd>
+                    <dt>Dị ứng</dt><dd id="exam-intake-allergy" class="${not knownAllergies ? '' : 'exam-allergy'}"><c:out value="${exam.allergies}" default="Chưa ghi nhận"/></dd>
+                    <dt>Nhu cầu chăm sóc</dt><dd id="exam-intake-needs"><c:out value="${empty exam.needs ? 'Chưa ghi nhận' : exam.needs}"/></dd>
+                    <dt>Dịch vụ đăng ký</dt>
+                    <dd><c:choose>
+                        <c:when test="${empty examAdmissionServices}">Chưa ghi nhận</c:when>
+                        <c:otherwise><ul class="exam-services"><c:forEach items="${examAdmissionServices}" var="service"><li><c:out value="${service.label}"/></li></c:forEach></ul></c:otherwise>
+                    </c:choose></dd>
+                    <c:if test="${empty exam.medicalDoc}">
+                        <dt>Giấy khám / bệnh án</dt><dd>Chưa có tệp đính kèm</dd>
+                    </c:if>
+                    <c:if test="${not empty exam.medicalDoc and not empty exam.admissionId}">
+                        <dt>Hồ sơ bệnh án gốc</dt><dd><a class="button button-outline button-small" href="${pageContext.request.contextPath}/admissions/${exam.admissionId}/medical" target="_blank" rel="noopener">Xem giấy khám hoặc bệnh án ↗</a></dd>
+                    </c:if>
+                </dl>
+            </section>
+            <c:if test="${not empty previous}">
+                <section class="workflow-card workflow-action">
+                    <h2>Lần khám trước</h2>
+                    <dl class="workflow-facts">
+                        <dt>Ngày khám</dt><dd><fmt:formatDate value="${previous.examined}" pattern="dd/MM/yyyy HH:mm"/> · ${typeLabels[previous.type]} · <c:out value="${previous.doctor}" default="—"/></dd>
+                        <dt>Chẩn đoán</dt><dd><c:out value="${previous.findings}" default="—"/></dd>
+                        <dt>Khuyến nghị</dt><dd><c:out value="${previous.recommendation}" default="—"/></dd>
+                    </dl>
+                </section>
+            </c:if>
+    </aside>
+    <div class="exam-result" id="exam-result">
+            <c:choose>
+                <c:when test="${exam.status == 'SCHEDULED'}">
+                    <form method="post" class="workflow-card workflow-action workflow-action-form exam-form">
+                        <h2>Ghi nhận kết quả khám</h2>
+                        <input type="hidden" name="csrf" value="${csrf}">
+                        <div class="workflow-fields">
+                            <label>Triệu chứng<textarea name="symptoms" rows="3" placeholder="Ghi triệu chứng và diễn biến được ghi nhận" maxlength="4000"><c:out value="${param.symptoms}"/></textarea></label>
+                            <label>Chẩn đoán <small>Bắt buộc</small><textarea name="findings" rows="3" placeholder="Nhập chẩn đoán hoặc nhận định sau khám" maxlength="4000" required><c:out value="${param.findings}"/></textarea></label>
+                            <label class="workflow-wide">Hướng điều trị<textarea name="treatment" rows="3" placeholder="Ghi hướng xử trí hoặc theo dõi đã xác định" maxlength="4000"><c:out value="${param.treatment}"/></textarea></label>
+                            <c:if test="${exam.type == 'INITIAL'}">
+                                <section class="exam-plan-builder workflow-wide" id="exam-care-proposal" data-exam-plan-builder hidden>
+                                    <header class="exam-section-heading">
+                                        <h3>Đề xuất chăm sóc sau khám</h3>
+                                        <span class="workflow-status">Bàn giao cho Quản lý</span>
+                                    </header>
+                                    <p>Đối chiếu hồ sơ và kết quả khám, sau đó chọn nhu cầu đã xác nhận. Rà soát mục tiêu, việc hỗ trợ và nội dung theo dõi trước khi bàn giao.</p>
+                                    <div class="exam-plan-options">
+                                        <label>Nhu cầu đã xác nhận
+                                            <select data-handoff-category>
+                                                <option value="">Chọn nhu cầu</option>
+                                                <option>Hỗ trợ sinh hoạt</option>
+                                                <option>Ăn uống</option>
+                                                <option>Vệ sinh cá nhân</option>
+                                                <option>Di chuyển</option>
+                                                <option>Theo dõi và bàn giao</option>
+                                                <option>Lưu ý khác</option>
+                                            </select>
+                                        </label>
+                                        <label>Mục tiêu, hỗ trợ và theo dõi
+                                            <textarea data-handoff-note rows="5" maxlength="1000" placeholder="Chọn nhu cầu rồi tạo bản nháp, hoặc tự nhập nội dung"></textarea>
+                                        </label>
+                                    </div>
+                                    <div class="exam-plan-actions">
+                                        <button type="button" class="button button-outline" data-generate-handoff>Tạo bản nháp</button>
+                                        <button type="button" class="button" data-add-handoff>Thêm vào khuyến nghị</button>
+                                    </div>
+                                    <p data-exam-plan-status role="status"></p>
+                                </section>
+                                <script defer src="${pageContext.request.contextPath}/assets/js/care-exam-plan.js?v=3"></script>
+                            </c:if>
+                            <label class="workflow-wide exam-final-note">Khuyến nghị chăm sóc gửi Quản lý <small>Bắt buộc · Kiểm tra lại nội dung trước khi hoàn tất khám.</small><textarea placeholder="Ghi nội dung để Quản lý lập kế hoạch chăm sóc" name="recommendation" rows="6" maxlength="6000" required><c:out value="${param.recommendation}"/></textarea></label>
+                        </div>
+                        <div class="exam-prescription" id="exam-prescription">
+                            <%@ include file="care-prescription.jspf" %>
+                        </div>
+                        <div class="exam-submit"><button class="button" type="submit">Hoàn tất khám và gửi kết quả</button></div>
+                    </form>
+                </c:when>
+                <c:otherwise>
+                    <section class="workflow-card workflow-action">
+                        <h2>Kết quả khám</h2>
+                        <dl class="workflow-facts">
+                            <dt>Ngày khám</dt><dd><fmt:formatDate value="${exam.examined}" pattern="dd/MM/yyyy HH:mm"/></dd>
+                            <dt>Triệu chứng</dt><dd><c:out value="${exam.symptoms}" default="—"/></dd>
+                            <dt>Chẩn đoán</dt><dd><c:out value="${exam.findings}" default="—"/></dd>
+                            <dt>Hướng điều trị</dt><dd><c:out value="${exam.treatment}" default="—"/></dd>
+                            <dt>Khuyến nghị chăm sóc</dt><dd><c:out value="${exam.recommendation}" default="—"/></dd>
+                        </dl>
+                    </section>
+                    <section class="workflow-card workflow-action" id="exam-prescription">
+                        <h2>Đơn thuốc</h2>
+                        <c:choose>
+                            <c:when test="${empty examMeds}"><p>Không kê thuốc.</p></c:when>
+                            <c:otherwise><div class="workflow-table-wrap"><table class="workflow-table">
+                                <thead><tr><th scope="col">Thuốc</th><th scope="col">Cách dùng</th><th scope="col">Hướng dẫn</th><th scope="col">Trạng thái</th></tr></thead>
+                                <tbody><c:forEach items="${examMeds}" var="med"><tr>
+                                    <th scope="row"><c:out value="${med.name}"/> <c:out value="${med.strength}"/></th>
+                                    <td><c:out value="${med.line}"/></td>
+                                    <td><c:out value="${med.instructions}" default="—"/></td>
+                                    <td><span class="workflow-status"><c:out value="${medStatuses[med.status]}"/></span></td>
+                                </tr></c:forEach></tbody>
+                            </table></div></c:otherwise>
+                        </c:choose>
+                    </section>
+                </c:otherwise>
+            </c:choose>
+    </div>
+</div>
+            <section class="workflow-card workflow-action exam-readings" id="exam-readings">
+                <h2>Chỉ số sức khỏe ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám</h2>
+                <c:choose>
+                    <c:when test="${empty readings}">
+                        <p class="notice">Chưa có chỉ số nào trong ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám.</p>
+                        <c:if test="${not empty baselineReadings}">
+                            <p style="margin-top:.6rem; font-weight:600;">Chỉ số sức khỏe đã ghi nhận gần nhất (bao gồm chỉ số lúc nhập hồ sơ):</p>
+                            <div class="workflow-table-wrap"><table class="workflow-table">
+                                <thead><tr><th scope="col">Thời điểm</th><th scope="col">Nhịp tim (lần/phút)</th><th scope="col">Huyết áp (mmHg)</th><th scope="col">SpO2 (%)</th><th scope="col">Nhiệt độ (°C)</th><th scope="col">Đường huyết (mg/dL)</th></tr></thead>
+                                <tbody><c:forEach items="${baselineReadings}" var="reading"><tr>
+                                    <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM/yyyy HH:mm"/></th>
+                                    <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/></td>
+                                    <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/></td>
+                                    <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/></td>
+                                    <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/></td>
+                                    <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/></td>
+                                </tr></c:forEach></tbody>
+                            </table></div>
+                        </c:if>
+                    </c:when>
+                    <c:otherwise>
+                        <c:choose>
+                            <c:when test="${abnormalCount > 0}"><p class="error" role="status">Có ${abnormalCount} chỉ số vượt ngưỡng cảnh báo.</p></c:when>
+                            <c:otherwise><p class="notice">Các chỉ số trong ngưỡng bình thường.</p></c:otherwise>
+                        </c:choose>
+                        <div class="workflow-table-wrap"><table class="workflow-table">
+                            <thead><tr><th scope="col">Thời điểm</th><th scope="col">Nhịp tim (lần/phút)</th><th scope="col">Huyết áp (mmHg)</th><th scope="col">SpO2 (%)</th><th scope="col">Nhiệt độ (°C)</th><th scope="col">Đường huyết (mg/dL)</th></tr></thead>
+                            <tbody><c:forEach items="${readings}" var="reading"><tr>
+                                <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM/yyyy HH:mm"/></th>
+                                <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/></td>
+                                <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/></td>
+                                <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/></td>
+                                <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/></td>
+                                <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/></td>
+                            </tr></c:forEach></tbody>
+                        </table></div>
+                        <p>Ngưỡng cảnh báo: nhịp tim &lt;50 hoặc &gt;120; huyết áp tâm thu &lt;90 hoặc ≥180; tâm trương ≥110; SpO2 &lt;92; nhiệt độ &lt;35.5 hoặc ≥38.0; đường huyết &lt;70 hoặc &gt;250.</p>
+                    </c:otherwise>
+                </c:choose>
+            </section>

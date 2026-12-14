@@ -8,6 +8,7 @@ import com.eldercare.dto.CareTaskAssignment;
 import com.eldercare.dto.PrescriptionDraft;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
+import com.eldercare.repository.AdmissionRepository;
 import com.eldercare.repository.CareRepository;
 import com.eldercare.utils.Database;
 
@@ -188,6 +189,9 @@ public final class CareService {
             }
             var data = new LinkedHashMap<String, Object>();
             data.put("exam", exam);
+            if (exam.get("admissionId") instanceof Integer admissionId) {
+                data.put("examAdmissionServices", new AdmissionRepository().requestServices(connection, admissionId));
+            }
             data.put("readings", readings);
             data.put("abnormalCount", abnormal);
             if (readings.isEmpty()) {
