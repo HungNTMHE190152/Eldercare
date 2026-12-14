@@ -127,6 +127,38 @@
                 <c:if test="${task.incident}"><p class="error">Báo cáo có đánh dấu sự cố.</p></c:if>
             </section>
         </c:if>
+        <c:if test="${task.diaryStatus == 'REVISION_REQUIRED' and not empty task.reportedAt and not empty taskReturnDiary}">
+            <section class="workflow-card workflow-action">
+                <h3>Chỉnh sửa báo cáo theo góp ý của Manager</h3>
+                <p class="notice"><c:out value="${task.diaryReviewNotes}"/></p>
+                <p>Chỉ sửa báo cáo task được giao cho bạn. Nhật ký sẽ được tạo lại từ các báo cáo sau khi bạn gửi lại.</p>
+                <form class="workflow-action-form task-report-form" method="post" action="${root}/task/${task.id}?revisionDiary=${taskReturnDiary}">
+                    <input type="hidden" name="csrf" value="${csrf}">
+                    <input type="hidden" name="action" value="editReport">
+                    <input type="hidden" name="revisionDiary" value="${taskReturnDiary}">
+                    <fmt:formatDate value="${task.performedAt}" pattern="yyyy-MM-dd'T'HH:mm" var="performedTimeValue"/>
+                    <label>Trạng thái báo cáo
+                        <select name="outcome" required>
+                            <option value="COMPLETED" ${task.status == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
+                            <option value="NOT_COMPLETED" ${task.status == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
+                            <option value="CANCELLED" ${task.status == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối hoặc không thể thực hiện</option>
+                            <option value="DEFERRED" ${task.status == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển sang ca sau</option>
+                        </select>
+                    </label>
+                    <label>Thời gian thực hiện
+                        <input type="datetime-local" name="actualTime" value="${not empty param.actualTime ? fn:escapeXml(param.actualTime) : performedTimeValue}" required>
+                    </label>
+                    <label>Kết quả hoặc lý do / tình trạng
+                        <textarea name="result" maxlength="4000" rows="4" required><c:out value="${not empty param.result ? param.result : task.result}"/></textarea>
+                    </label>
+                    <label>Ghi chú bổ sung
+                        <textarea name="notes" maxlength="1000" rows="3"><c:out value="${not empty param.notes ? param.notes : task.notes}"/></textarea>
+                    </label>
+                    <label class="task-incident-field"><input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.incident and task.incident) ? 'checked' : ''}> Có sự cố cần lưu ý</label>
+                    <button class="button" type="submit">Lưu sửa báo cáo</button>
+                </form>
+            </section>
+        </c:if>
     </section>
 </main>
 </body>

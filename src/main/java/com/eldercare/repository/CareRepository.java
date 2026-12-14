@@ -49,6 +49,7 @@ public final class CareRepository {
                    CASE WHEN t.Status='IN_PROGRESS' AND t.ReportedAt IS NULL
                         THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS reportable,
                    p.ElderlyID AS resident,e.MedicalHistory AS history,e.Allergies AS allergies,residentNeeds.needs,
+                   dailyDiary.Status AS diaryStatus,dailyDiary.ManagerReviewNotes AS diaryReviewNotes,
                    CASE WHEN l.FloorID IS NOT NULL THEN CONCAT(l.BuildingName,N' · Tầng ',l.FloorNumber) END AS location
             FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID = t.CarePlanID
             JOIN dbo.ElderlyProfiles e ON e.ElderlyID = p.ElderlyID
@@ -62,6 +63,11 @@ public final class CareRepository {
                 WHERE r.ElderlyID=e.ElderlyID AND r.Status='ACTIVE'
                 ORDER BY r.StartDate DESC
             ) residentNeeds
+            OUTER APPLY (
+                SELECT TOP (1) d.Status,d.ManagerReviewNotes
+                FROM dbo.DailyResidentDiaries d
+                WHERE d.ElderlyID=p.ElderlyID AND d.DiaryDate=CAST(t.ScheduledTime AS date)
+            ) dailyDiary
             """;
     private static final String DAILY_DIARY = """
             SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.Status AS status,
@@ -171,6 +177,7 @@ public final class CareRepository {
                 WHERE d.Status IN ('DRAFT','REVISION_REQUIRED') AND EXISTS (
                     SELECT 1 FROM dbo.CarePlans p JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                     WHERE p.ElderlyID=d.ElderlyID
+                      AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
                       AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.AssignedEmployeeID=?
                       AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL))
                 ORDER BY d.DiaryDate DESC,e.FullName
@@ -325,11 +332,13 @@ public final class CareRepository {
                 SELECT t.TaskID AS id,p.PlanName AS planName,t.TaskName AS title,t.Description AS description,
                        t.CareCategory AS category,t.Status AS status,
                        t.ScheduledTime AS scheduled,t.PerformedAt AS performedAt,t.ReportedAt AS reportedAt,
-                       t.Result AS result,t.Notes AS notes,t.IncidentOccurred AS incident,u.FullName AS staff
+                       t.Result AS result,t.Notes AS notes,t.IncidentOccurred AS incident,
+                       t.AssignedEmployeeID AS employeeId,u.FullName AS staff
                 FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID AND CAST(t.ScheduledTime AS date)=d.DiaryDate
                 LEFT JOIN dbo.Users u ON u.UserID=t.AssignedEmployeeID
-                WHERE d.DiaryID=? AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
+                WHERE d.DiaryID=? AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
+                  AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 ORDER BY CASE WHEN t.CareCategory='MEDICATION' THEN 0 ELSE 1 END,t.ScheduledTime,t.TaskID
                 """, diary);
     }
@@ -682,10 +691,16 @@ public final class CareRepository {
     public Map<String, Object> lockTask(Connection connection, int task, int employee) throws SQLException {
         return one(connection, """
                 SELECT t.Status AS status,t.CareCategory AS category,t.ScheduledTime AS scheduled,
-                       p.ElderlyID AS resident,e.FullName AS elderly,t.TaskName AS title,t.ReportedAt AS reportedAt
+                       p.ElderlyID AS resident,e.FullName AS elderly,t.TaskName AS title,t.ReportedAt AS reportedAt,
+                       diary.Status AS diaryStatus,diary.ManagerReviewNotes AS diaryReviewNotes
                 FROM dbo.CareTasks t WITH (UPDLOCK,HOLDLOCK)
                 JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID=p.ElderlyID
+                OUTER APPLY (
+                    SELECT TOP (1) d.Status,d.ManagerReviewNotes
+                    FROM dbo.DailyResidentDiaries d
+                    WHERE d.ElderlyID=p.ElderlyID AND d.DiaryDate=CAST(t.ScheduledTime AS date)
+                ) diary
                 WHERE t.TaskID=? AND t.AssignedEmployeeID=? AND p.Status='ACTIVE'
                 """, task, employee);
     }
@@ -704,6 +719,20 @@ public final class CareRepository {
                 SET Status=?,PerformedAt=?,ReportedAt=SYSDATETIME(),Result=?,FailureReason=NULL,Notes=?,IncidentOccurred=?
                 WHERE TaskID=? AND AssignedEmployeeID=? AND Status='IN_PROGRESS' AND ReportedAt IS NULL
                 """, outcome, actualTime, result, notes, incident, task, employee);
+    }
+
+    public int reviseTaskReport(Connection connection, int task, int employee, int diary, String outcome,
+                                LocalDateTime actualTime, String result, String notes, boolean incident)
+            throws SQLException {
+        return update(connection, """
+                UPDATE t
+                SET Status=?,PerformedAt=?,ReportedAt=SYSDATETIME(),Result=?,FailureReason=NULL,Notes=?,IncidentOccurred=?
+                FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
+                WHERE t.TaskID=? AND t.AssignedEmployeeID=? AND t.ReportedAt IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM dbo.DailyResidentDiaries d
+                              WHERE d.DiaryID=? AND d.ElderlyID=p.ElderlyID
+                                AND d.DiaryDate=CAST(t.ScheduledTime AS date) AND d.Status='REVISION_REQUIRED')
+                """, outcome, actualTime, result, notes, incident, task, employee, diary);
     }
 
     public int ensureDiaryDraft(Connection connection, int resident, LocalDate day) throws SQLException {
@@ -731,19 +760,20 @@ public final class CareRepository {
                 """, diary);
     }
 
-    public int submitDailyDiary(Connection connection, int diary, Map<String, String> summary, String taskSummary)
+    public int submitGeneratedDailyDiary(Connection connection, int diary, String expectedStatus,
+                                         Map<String, String> summary, String taskSummary)
             throws SQLException {
         return update(connection, """
                 UPDATE dbo.DailyResidentDiaries
                 SET MealsSummary=?,PersonalCareSummary=?,MobilitySummary=?,ExerciseSummary=?,RecreationSummary=?,
                     RestSummary=?,MedicationSummary=?,HealthSummary=?,MentalSummary=?,OtherSummary=?,
                     IncompleteTasksSummary=?,IncidentsSummary=?,StaffNotesSummary=?,Status='PENDING_REVIEW',
-                    SubmittedAt=SYSDATETIME(),StaffEditedAt=SYSDATETIME(),ManagerReviewNotes=NULL
-                WHERE DiaryID=? AND Status IN ('DRAFT','REVISION_REQUIRED')
+                    SubmittedAt=SYSDATETIME(),StaffEditedAt=NULL,ManagerReviewNotes=NULL
+                WHERE DiaryID=? AND Status=?
                 """, summary.get("MEAL"), summary.get("PERSONAL_CARE"), summary.get("MOBILITY"),
                 summary.get("EXERCISE"), summary.get("RECREATION"), summary.get("REST"),
                 summary.get("MEDICATION"), summary.get("HEALTH"), summary.get("MENTAL"), summary.get("OTHER"), taskSummary,
-                summary.get("INCIDENTS"), summary.get("NOTES"), diary);
+                summary.get("INCIDENTS"), summary.get("NOTES"), diary, expectedStatus);
     }
 
     public boolean diaryTasksReported(Connection connection, int diary) throws SQLException {
@@ -752,6 +782,18 @@ public final class CareRepository {
                 FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID AND CAST(t.ScheduledTime AS date)=d.DiaryDate
                 WHERE d.DiaryID=? AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL) AND t.ReportedAt IS NULL
+                  AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
+                """, diary).isEmpty();
+    }
+
+    public boolean diaryTaskReportUpdatedSinceRevision(Connection connection, int diary) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) t.TaskID AS id
+                FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
+                JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
+                  AND CAST(t.ScheduledTime AS date)=d.DiaryDate
+                WHERE d.DiaryID=? AND d.Status='REVISION_REQUIRED'
+                  AND t.ReportedAt>d.RevisionRequestedAt
                 """, diary).isEmpty();
     }
 
@@ -761,6 +803,7 @@ public final class CareRepository {
                 JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                   AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.AssignedEmployeeID=?
+                  AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
                   AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 WHERE d.DiaryID=?
                 """, staff, diary).isEmpty();

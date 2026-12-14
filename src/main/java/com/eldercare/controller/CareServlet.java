@@ -294,6 +294,7 @@ public final class CareServlet extends HttpServlet {
                         request.setAttribute("taskReturnWeek", weekStart(request).toString());
                         request.setAttribute("taskFilterSearch", searchValue(request.getParameter("q")));
                         request.setAttribute("taskReturnStatus", taskStatusValue(request.getParameter("status")));
+                        request.setAttribute("taskReturnDiary", optionalPositiveId(request.getParameter("revisionDiary")));
                         View.display(request, response, "care-task");
                         return;
                     }
@@ -327,6 +328,7 @@ public final class CareServlet extends HttpServlet {
                             request.setAttribute("taskReturnWeek", weekStart(request).toString());
                             request.setAttribute("taskFilterSearch", searchValue(request.getParameter("listSearch")));
                             request.setAttribute("taskReturnStatus", taskStatusValue(request.getParameter("listStatus")));
+                            request.setAttribute("taskReturnDiary", optionalPositiveId(request.getParameter("revisionDiary")));
                             View.display(request, response, "care-task");
                             return;
                         }
@@ -407,6 +409,14 @@ public final class CareServlet extends HttpServlet {
                 care.startTask(account, id);
                 return null;
             }
+            if ("editReport".equals(action)) {
+                int diaryId = number(request.getParameter("revisionDiary"));
+                var actualTime = Validation.dateTime(field(request, "actualTime", 16, true), Message.TASK_TIME_INVALID);
+                care.reviseTaskReport(account, id, diaryId, field(request, "outcome", 30, true), actualTime,
+                        field(request, "result", 4000, true), field(request, "notes", 1000, false),
+                        request.getParameter("incident") != null);
+                return null;
+            }
             String outcome = field(request, "outcome", 30, true);
             var actualTime = Validation.dateTime(field(request, "actualTime", 16, true), Message.TASK_TIME_INVALID);
             String result = field(request, "result", 4000, true);
@@ -421,8 +431,8 @@ public final class CareServlet extends HttpServlet {
         }
         if ("diary".equals(page)) {
             String action = field(request, "action", 20, true);
-            if ("submit".equals(action)) {
-                care.submitDailyDiary(account, id, diarySummary(request));
+            if ("resubmitGenerated".equals(action)) {
+                care.resubmitGeneratedDiary(account, id);
             } else if ("feedback".equals(action)) {
                 care.submitDailyDiaryFeedback(account, id, field(request, "feedback", 4000, true));
             } else if ("acknowledgeFeedback".equals(action)) {
@@ -594,28 +604,18 @@ public final class CareServlet extends HttpServlet {
         return Validation.text(request.getParameter(key), max, required, Message.CARE_FIELD_INVALID);
     }
 
-    private static Map<String, String> diarySummary(HttpServletRequest request) {
-        var summary = new LinkedHashMap<String, String>();
-        summary.put("MEAL", field(request, "meals", 4000, true));
-        summary.put("PERSONAL_CARE", field(request, "personalCare", 4000, false));
-        summary.put("MOBILITY", field(request, "mobility", 4000, false));
-        summary.put("EXERCISE", field(request, "exercise", 4000, false));
-        summary.put("RECREATION", field(request, "recreation", 4000, false));
-        summary.put("REST", field(request, "rest", 4000, false));
-        summary.put("MEDICATION", field(request, "medication", 4000, true));
-        summary.put("HEALTH", field(request, "health", 4000, false));
-        summary.put("MENTAL", field(request, "mental", 4000, true));
-        summary.put("OTHER", field(request, "other", 4000, false));
-        summary.put("INCIDENTS", field(request, "incidents", 4000, false));
-        summary.put("NOTES", field(request, "staffNotes", 4000, false));
-        return summary;
-    }
-
     private static int number(String value) {
         return Validation.positiveId(value, Message.CARE_ID_INVALID);
     }
 
+    private static Integer optionalPositiveId(String value) {
+        return value == null || value.isBlank() ? null : number(value);
+    }
+
     private static String staffTaskTarget(HttpServletRequest request, int taskId, String updated) {
+        if ("editReport".equals(request.getParameter("action"))) {
+            return "/care/diary/" + number(request.getParameter("revisionDiary")) + "?updated=taskRevised";
+        }
         String search = searchValue(Objects.toString(request.getParameter("listSearch"),
                 request.getParameter("q")));
         String status = taskStatusValue(Objects.toString(request.getParameter("listStatus"),
