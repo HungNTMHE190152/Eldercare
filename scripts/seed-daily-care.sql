@@ -262,13 +262,19 @@ BEGIN TRY
           AND CONVERT(DATE, existing.ScheduledTime) = @Today
     );
 
-    IF NOT EXISTS (
-        SELECT 1 FROM dbo.DailyResidentDiaries WHERE ElderlyID = @ResidentID AND DiaryDate = @Today
+    INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,ShiftName,Status)
+    SELECT DISTINCT @ResidentID,@Today,shift.ShiftName,'DRAFT'
+    FROM @TaskSeed seed JOIN dbo.ShiftAssignments shift ON shift.AssignmentID=seed.AssignmentID
+    WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.DailyResidentDiaries diary
+        WHERE diary.ElderlyID=@ResidentID AND diary.DiaryDate=@Today
+          AND diary.ShiftName=shift.ShiftName
     )
-    BEGIN
-        INSERT INTO dbo.DailyResidentDiaries (ElderlyID, DiaryDate, Status)
-        VALUES (@ResidentID, @Today, 'DRAFT');
-    END;
+      AND NOT EXISTS (
+        SELECT 1 FROM dbo.DailyResidentDiaries diary
+        WHERE diary.ElderlyID=@ResidentID AND diary.DiaryDate=@Today
+          AND diary.ShiftName='FULL_DAY' AND diary.Status<>'DRAFT'
+    );
 
     COMMIT TRANSACTION;
 

@@ -80,7 +80,9 @@ public final class Constants {
             Map.entry("MEDICATION", "Sử dụng thuốc"), Map.entry("HEALTH", "Tình trạng sức khỏe"),
             Map.entry("MENTAL", "Tình trạng tinh thần"), Map.entry("OTHER", "Khác"));
     public static final Map<String, String> DAILY_DIARY_STATUS_LABELS = Map.of(
-            "DRAFT", "Đang tổng hợp", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
+            "DRAFT", "Chờ Staff gửi", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
             "REVISION_REQUIRED", "Cần bổ sung", "APPROVED", "Đã phê duyệt", "PUBLISHED", "Đã công bố");
+    public static final Map<String, String> SHIFT_LABELS = Map.of(
+            "Morning", "Ca sáng", "Afternoon", "Ca chiều", "Night", "Ca tối", "FULL_DAY", "Cả ngày");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
 }

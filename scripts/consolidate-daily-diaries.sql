@@ -1,5 +1,5 @@
 /* Remove the unused legacy DailyDiaries table after verifying it has no data or incoming foreign keys.
-   The active workflow stores its three current rows in dbo.DailyResidentDiaries. */
+   The active workflow stores resident/date/shift rows in dbo.DailyResidentDiaries. */
 SET NOCOUNT ON;
 
 IF OBJECT_ID(N'dbo.DailyDiaries', N'U') IS NULL

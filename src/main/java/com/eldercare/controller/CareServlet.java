@@ -118,6 +118,7 @@ public final class CareServlet extends HttpServlet {
             request.setAttribute("categoryLabels", Constants.CARE_CATEGORY_LABELS);
             request.setAttribute("categoryOptions", Constants.CARE_CATEGORIES);
             request.setAttribute("diaryLabels", Constants.DAILY_DIARY_STATUS_LABELS);
+            request.setAttribute("shiftLabels", Constants.SHIFT_LABELS);
             request.setAttribute("today", LocalDate.now(CenterTime.ZONE).toString());
             request.setAttribute("now", LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0).toString());
             String path = Objects.toString(request.getPathInfo(), "/");
@@ -306,6 +307,7 @@ public final class CareServlet extends HttpServlet {
                         String destination = process(request, account, page, id);
                         String target = destination != null ? "/care/" + destination
                                 : "diary".equals(page) ? "/care/diary/" + id
+                                    + ("saveNotes".equals(request.getParameter("action")) ? "?updated=notesSaved" : "")
                                 : "task".equals(page) && account.role() == Role.STAFF
                                     ? staffTaskTarget(request, id, taskSuccessStatus(request))
                                     : "task".equals(page) ? "/care?view=tasks" : "/care";
@@ -431,8 +433,10 @@ public final class CareServlet extends HttpServlet {
         }
         if ("diary".equals(page)) {
             String action = field(request, "action", 20, true);
-            if ("resubmitGenerated".equals(action)) {
-                care.resubmitGeneratedDiary(account, id);
+            if ("saveNotes".equals(action)) {
+                care.saveDailyDiaryNotes(account, id, field(request, "staffNotes", 4000, false));
+            } else if ("submit".equals(action)) {
+                care.submitDailyDiary(account, id, field(request, "staffNotes", 4000, false));
             } else if ("feedback".equals(action)) {
                 care.submitDailyDiaryFeedback(account, id, field(request, "feedback", 4000, true));
             } else if ("acknowledgeFeedback".equals(action)) {

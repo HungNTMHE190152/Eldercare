@@ -179,7 +179,8 @@ public final class Message {
     public static final String DIARY_FEEDBACK_WAITING_MANAGER = "Góp ý đang chờ Manager tiếp nhận trước khi bạn gửi phản hồi tiếp theo.";
     public static final String DIARY_FEEDBACK_NOT_PENDING = "Không tìm thấy góp ý đang chờ tiếp nhận của người thân.";
     public static final String DIARY_FEEDBACK_TOO_LONG = "Tổng nội dung góp ý tối đa 4000 ký tự. Hãy rút gọn phần trao đổi tiếp theo.";
-    public static final String DIARY_TASKS_PENDING = "Cần có báo cáo cho tất cả công việc trong ngày trước khi gửi nhật ký cho Manager.";
+    public static final String DIARY_TASKS_PENDING = "Cần có báo cáo cho tất cả hoạt động trong buổi trước khi gửi nhật ký cho Manager.";
+    public static final String DIARY_SHIFT_ALREADY_SUBMITTED = "Nhật ký của buổi này đã gửi Manager; không thể bổ sung hoặc đổi lịch công việc.";
     public static final String DIARY_ALREADY_SUBMITTED = "Ngày này đã gửi hoặc công bố nhật ký, không thể thêm công việc mới.";
     public static final String DIARY_NO_MANAGER = "Chưa có tài khoản quản lý đang hoạt động để duyệt nhật ký.";
 
