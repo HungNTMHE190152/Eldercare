@@ -67,12 +67,19 @@ public final class CareService {
                 case MANAGER -> Map.of("plans", care.allPlans(connection), "residents", care.activeResidents(connection),
                         "managerTasks", care.managerTasks(connection),
                         "dailyDiaries", addDiaryDeadlineState(care.dailyDiariesForManager(connection)));
-                case FAMILY -> Map.of("plans", care.familyPlans(connection, account.id()),
-                        "dailyDiaries", care.familyDailyDiaries(connection, account.id()));
+                case FAMILY -> {
+                    var diaries = care.familyDailyDiaries(connection, account.id());
+                    refreshDiarySummaries(connection, diaries);
+                    yield Map.of("plans", care.familyPlans(connection, account.id()), "dailyDiaries", diaries);
+                }
                 case DOCTOR -> doctorList(connection, account.id());
                 case STAFF -> Map.of("tasks", care.staffTasks(connection, account.id()),
                         "dailyDiaries", addDiaryDeadlineState(care.dailyDiariesForStaff(connection, account.id())));
-                case ELDERLY -> Map.of("dailyDiaries", care.residentDailyDiaries(connection, account.id()));
+                case ELDERLY -> {
+                    var diaries = care.residentDailyDiaries(connection, account.id());
+                    refreshDiarySummaries(connection, diaries);
+                    yield Map.of("dailyDiaries", diaries);
+                }
                 default -> throw new SecurityException();
             };
         }
@@ -202,9 +209,11 @@ public final class CareService {
         if (actor.role() == Role.FAMILY) {
             try (var connection = Database.connect()) {
                 var diary = required(care.familyDailyDiary(connection, id, actor.id()));
+                var taskReports = diaryTaskRows(connection, id);
+                refreshDiarySummary(diary, taskReports);
                 var data = new LinkedHashMap<String, Object>();
                 data.put("dailyDiary", diary);
-                data.put("taskReports", diaryTaskRows(connection, id));
+                data.put("taskReports", taskReports);
                 var feedback = care.familyDiaryFeedback(connection, id, actor.id());
                 data.put("familyDiaryFeedback", feedback);
                 data.put("canContinueFeedback", feedback.isEmpty() || feedback.get("acknowledgedAt") != null);
@@ -221,9 +230,10 @@ public final class CareService {
                     || !List.of("DRAFT", "PENDING_REVIEW", "REVISION_REQUIRED").contains(status))) {
                 throw new SecurityException();
             }
+            var taskReports = diaryTaskRows(connection, id);
+            refreshDiarySummary(diary, taskReports);
             var data = new LinkedHashMap<String, Object>();
             data.put("dailyDiary", diary);
-            var taskReports = diaryTaskRows(connection, id);
             for (var task : taskReports) {
                 task.put("canEditReport", actor.isCareWorker()
                         && "REVISION_REQUIRED".equals(status)
@@ -342,6 +352,29 @@ public final class CareService {
             row.put("medicationPriority", "MEDICATION".equals(row.get("category")));
         }
         return rows;
+    }
+
+    /** Keeps the activity table and category summaries on screen based on the same current task reports. */
+    private void refreshDiarySummaries(Connection connection, List<Map<String, Object>> diaries) throws SQLException {
+        for (var diary : diaries) {
+            refreshDiarySummary(diary, diaryTaskRows(connection, (Integer) diary.get("id")));
+        }
+    }
+
+    private void refreshDiarySummary(Map<String, Object> diary, List<Map<String, Object>> taskRows) {
+        var summary = generatedDiarySummary(taskRows, null);
+        diary.put("meals", summary.get("MEAL"));
+        diary.put("personalCare", summary.get("PERSONAL_CARE"));
+        diary.put("mobility", summary.get("MOBILITY"));
+        diary.put("exercise", summary.get("EXERCISE"));
+        diary.put("recreation", summary.get("RECREATION"));
+        diary.put("rest", summary.get("REST"));
+        diary.put("medication", summary.get("MEDICATION"));
+        diary.put("health", summary.get("HEALTH"));
+        diary.put("mental", summary.get("MENTAL"));
+        diary.put("other", summary.get("OTHER"));
+        diary.put("incidents", summary.get("INCIDENTS"));
+        diary.put("taskSummary", diaryTaskSummary(taskRows));
     }
 
     /** Uses every activity row for the date to decide whether the daily diary can be submitted. */

@@ -98,7 +98,7 @@
                             </tr></c:forEach></tbody>
                         </table></div></c:otherwise>
                     </c:choose>
-                    <c:if test="${role == 'MANAGER' and not empty dailyDiary.taskSummary}"><details><summary>Chi tiết hoạt động đã ghi nhận</summary><pre class="diary-task-snapshot"><c:out value="${dailyDiary.taskSummary}"/></pre></details></c:if>
+                    <c:if test="${role == 'MANAGER' and not empty dailyDiary.taskSummary}"><details><summary>Tổng hợp tất cả hoạt động trong ngày</summary><pre class="diary-task-snapshot"><c:out value="${dailyDiary.taskSummary}"/></pre></details></c:if>
                 </section>
                 <c:if test="${role == 'STAFF' and (dailyDiary.status == 'DRAFT' or dailyDiary.status == 'REVISION_REQUIRED')}">
                     <section class="workflow-card workflow-action">
