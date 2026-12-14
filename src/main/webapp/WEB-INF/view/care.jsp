@@ -239,13 +239,35 @@
                     <form method="post" class="workflow-card workflow-action workflow-action-form">
                         <h2>Kết quả khám</h2>
                         <input type="hidden" name="csrf" value="${csrf}">
-                        <div class="workflow-fields">
-                            <%-- An urgent exam or follow-up starts with its reason as the symptoms. --%>
-                            <label>Triệu chứng<textarea name="symptoms" maxlength="4000"><c:out value="${pageContext.request.method == 'POST' ? param.symptoms : exam.symptoms}"/></textarea></label>
-                            <label>Chẩn đoán<textarea name="findings" maxlength="4000" required><c:out value="${param.findings}"/></textarea></label>
-                            <label class="workflow-wide">Hướng điều trị<textarea name="treatment" maxlength="4000"><c:out value="${param.treatment}"/></textarea></label>
-                            <label class="workflow-wide">Khuyến nghị chăm sóc<textarea name="recommendation" rows="6" maxlength="6000" required><c:out value="${param.recommendation}"/></textarea></label>
-                        </div>
+                        <%-- Two groups in exam order: what was found, then what to do. Required fields carry a red *. --%>
+                        <fieldset class="exam-group">
+                            <legend>Đánh giá</legend>
+                            <div class="workflow-fields">
+                                <%-- An urgent exam or follow-up starts with its reason as the symptoms. --%>
+                                <label><span>Triệu chứng <span class="field-note">Không bắt buộc</span></span>
+                                    <textarea name="symptoms" rows="3" maxlength="4000" class="auto-grow" placeholder="Ví dụ: khó thở khi gắng sức, phù nhẹ hai chân"><c:out value="${pageContext.request.method == 'POST' ? param.symptoms : exam.symptoms}"/></textarea></label>
+                                <label><span>Chẩn đoán <span class="field-req" aria-hidden="true">*</span></span>
+                                    <textarea name="findings" rows="3" maxlength="4000" class="auto-grow" required placeholder="Ví dụ: suy tim độ II"><c:out value="${param.findings}"/></textarea></label>
+                            </div>
+                        </fieldset>
+                        <fieldset class="exam-group">
+                            <legend>Kế hoạch</legend>
+                            <div class="workflow-fields">
+                                <label><span>Hướng điều trị <span class="field-note">Không bắt buộc</span></span>
+                                    <textarea name="treatment" rows="3" maxlength="4000" class="auto-grow" placeholder="Ví dụ: tiếp tục lợi tiểu, tái khám sau 1 tuần"><c:out value="${param.treatment}"/></textarea></label>
+                                <label><span>Khuyến nghị chăm sóc <span class="field-req" aria-hidden="true">*</span></span>
+                                    <textarea name="recommendation" rows="3" maxlength="6000" class="auto-grow" required aria-describedby="recommendation-hint" placeholder="Ví dụ: ăn nhạt dưới 5g muối/ngày, đo huyết áp 2 lần/ngày"><c:out value="${param.recommendation}"/></textarea>
+                                    <small id="recommendation-hint">Gia đình và hộ lý sẽ nhận nội dung này, hãy viết dễ hiểu.</small></label>
+                            </div>
+                        </fieldset>
+                        <script>
+                            // Boxes start at 3 lines and grow with the text instead of showing large empty areas.
+                            document.querySelectorAll('textarea.auto-grow').forEach(function (box) {
+                                var fit = function () { box.style.height = 'auto'; box.style.height = box.scrollHeight + 2 + 'px'; };
+                                box.addEventListener('input', fit);
+                                fit();
+                            });
+                        </script>
                         <%@ include file="care-prescription.jspf" %>
                         <%-- Optional, so folded; it reopens when the doctor already filled it in and the form came back with an error. --%>
                         <details class="med-section fold" ${not empty param.followUpDate or not empty param.followUpTime or not empty param.followUpReason ? 'open' : ''}>

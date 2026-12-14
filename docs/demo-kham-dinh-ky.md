@@ -1,6 +1,6 @@
 # Kịch bản demo: Khám sức khỏe định kỳ
 
-Luồng: **Bác sĩ đặt lịch → Y tá đo chỉ số (gọi bác sĩ khám ngay nếu cần) → Bác sĩ khám, kê đơn, hẹn tái khám →
+Luồng: **Quản lý đặt khám ban đầu, bác sĩ đặt khám định kỳ → Y tá đo chỉ số (gọi bác sĩ khám ngay nếu cần) → Bác sĩ khám, kê đơn, hẹn tái khám →
 Gia đình mua thuốc → Y tá nhận thuốc và cho uống (hệ thống nhắc theo ca) → Quản lý theo dõi**.
 
 Thời lượng khoảng 12–15 phút. Mật khẩu các tài khoản demo xem trong `SeedSepayDemo.DEMO_PASSWORD`.
@@ -20,14 +20,14 @@ sqlcmd -S localhost,1433 -E -C -b -f 65001 -d ElderCareDB_V3_Simple -i scripts/r
 | Phạm Văn Cường | family | Lịch hôm qua **chưa khám** → thành "Bỏ lỡ", **quá hạn**; chỉ số sáng nay **bất thường** |
 | Hoàng Thị Dung | family2 | **Sắp đến hạn** (2 ngày nữa), chưa có lịch; đang uống Paracetamol |
 
-## 1. Bác sĩ đặt lịch khám — `doctor1@eldercare.demo`
+## 1. Bác sĩ đặt lịch khám định kỳ — `doctor1@eldercare.demo`
 
-Menu **Đặt lịch khám** (`/care/exams`).
+Menu **Đặt lịch khám** (`/care/exams`), tab **Khám định kỳ** (tab **Khám ban đầu** bác sĩ chỉ xem: quản lý đặt).
 
 1. Ô thống kê: **Quá hạn · Sắp đến hạn · Đã có lịch**. Lịch hôm qua của ông Cường không ai khám nên tự chuyển "Bỏ lỡ".
-   Bác sĩ khám lần trước được nhắc trước hạn **3 ngày**; cư dân mới check-in thì mọi bác sĩ được báo.
+   Bác sĩ khám lần trước được nhắc trước hạn **3 ngày**.
 2. Cột **Bác sĩ lần trước** cho biết ai nên nhận cư dân này (theo dõi liên tục).
-3. Ở dòng **Phạm Văn Cường** bấm **Đặt lịch**: loại khám tự chọn; lịch luôn là **của bác sĩ đang đăng nhập**.
+3. Ở dòng **Phạm Văn Cường** bấm **Đặt lịch**: lịch luôn là **của bác sĩ đang đăng nhập**.
 4. Chọn **ngày** rồi chọn **giờ** trong danh sách ca 30 phút (07:00–11:00, 13:00–16:30): giờ nghỉ trưa và ngoài giờ không có
    trong danh sách. Thử đặt trùng giờ một ca khác của chính bác sĩ → báo bác sĩ bận.
 5. Đặt **hôm nay**, giờ sắp tới → **Tạo lịch và thông báo**. Quản lý và điều dưỡng nhận thông báo.
@@ -72,7 +72,8 @@ Menu **Thuốc** (có ô tìm theo tên).
 
 ## 6. Quản lý theo dõi — `manager@eldercare.demo`
 
-Menu **Lịch khám**: chỉ **xem** (không tạo/sửa/hủy lịch) và **gọi bác sĩ khám ngay**.
+Menu **Lịch khám**: tab **Khám ban đầu** để **đặt lịch và chọn bác sĩ** cho người mới vào ở (check-in xong quản lý được
+báo); tab **Khám định kỳ** chỉ xem. Nút **Gọi bác sĩ khám ngay** vẫn có.
 
 1. Ông Cường hết quá hạn; hạn tiếp theo **1 tháng** sau lần khám vừa xong.
 2. Tab **Tái khám & khám gấp**: lịch tái khám bác sĩ vừa hẹn và ca khám gấp của bà Dung, kèm lý do.

@@ -196,6 +196,12 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
     border-radius: .5rem; background: white; color: var(--ink); font: inherit; font-weight: 400;
 }
 .workflow-card textarea { min-height: 4rem; resize: vertical; }
+/* Exam result form: field groups, required marks and boxes that grow with the text. */
+.exam-group { min-width: 0; margin: 0 0 1.1rem; padding: 0; border: 0; }
+.exam-group legend { margin-bottom: .55rem; padding: 0; color: var(--muted); font-size: .8rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
+.field-req { margin-left: .1rem; color: #a8322a; }
+.field-note { margin-left: .3rem; color: var(--muted); font-size: .85rem; font-weight: 400; }
+.workflow-card textarea.auto-grow { overflow: hidden; resize: none; }
 .workflow-card input[type="checkbox"], .workflow-card input[type="radio"] { accent-color: var(--green); }
 .workflow-subheading, .workflow-hint { margin-top: 1rem; }
 .workflow-options { margin-top: .55rem; }

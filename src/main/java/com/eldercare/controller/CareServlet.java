@@ -217,7 +217,7 @@ public final class CareServlet extends HttpServlet {
                 View.display(request, response, "care-history");
                 return;
             } else if ("/exams".equals(path)) {
-                // Doctors book their own exams; managers follow the schedule and can call a doctor now.
+                // Managers book initial exams and can call a doctor now; doctors book periodic exams with themselves.
                 permit(account.role() == Role.MANAGER || account.role() == Role.DOCTOR);
                 if (post) {
                     try {
@@ -433,9 +433,9 @@ public final class CareServlet extends HttpServlet {
         String action = field(request, "action", 10, true);
         switch (action) {
             case "create" -> exams.create(account, number(request.getParameter("resident")),
-                    field(request, "type", 10, true), examTime(request));
+                    field(request, "type", 10, true), examTime(request), doctor(request));
             case "update" -> {
-                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request))) {
+                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request), doctor(request))) {
                     return "unchanged";
                 }
             }
@@ -505,6 +505,12 @@ public final class CareServlet extends HttpServlet {
         return new CareService.FollowUp(slot(request, "followUp"),
                 Validation.text(request.getParameter("followUpReason"), MAX_REASON, true,
                         Message.EXAM_REASON_REQUIRED.formatted(MAX_REASON)));
+    }
+
+    /** The doctor picked by the manager for an initial exam; doctors book with themselves and send none. */
+    private static int doctor(HttpServletRequest request) {
+        String doctor = Validation.trimmed(request.getParameter("doctor"));
+        return doctor.isEmpty() ? 0 : number(doctor);
     }
 
     private static LocalDateTime examTime(HttpServletRequest request) {

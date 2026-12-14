@@ -214,6 +214,7 @@ public final class Message {
     public static final String EXAM_TYPE_INVALID = "Vui lòng chọn loại khám trong danh sách.";
     public static final String EXAM_TIME_INVALID = "Vui lòng nhập đủ ngày và giờ khám.";
     public static final String EXAM_TIME_PAST = "Ngày giờ khám không được ở quá khứ.";
+    public static final String EXAM_DOCTOR_REQUIRED = "Vui lòng chọn bác sĩ khám.";
     public static final String EXAM_SLOT_INVALID = "Giờ khám phải chọn theo ca %d phút trong danh sách, ví dụ 07:00 hoặc 07:30.";
     public static final String EXAM_OUTSIDE_HOURS = "Giờ khám phải trong giờ làm việc từ %s đến %s.";
     public static final String EXAM_LUNCH_BREAK = "Ca khám không được rơi vào giờ nghỉ trưa từ %s đến %s.";

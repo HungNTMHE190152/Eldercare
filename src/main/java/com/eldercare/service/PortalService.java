@@ -78,11 +78,11 @@ public final class PortalService {
     private void doctor(Account account, List<Card> cards) throws SQLException {
         @SuppressWarnings("unchecked")
         var states = (Map<String, Integer>) exams.board().get("counts");
-        int overdue = states.getOrDefault("OVERDUE", 0);
-        cards.add(new Card("Cần đặt lịch khám", overdue + states.getOrDefault("DUE_SOON", 0), "người",
-                overdue > 0 ? overdue + " người đã quá hạn khám. Hãy đặt lịch khám cho họ."
+        int overdue = states.getOrDefault("OVERDUE_PERIODIC", 0);
+        cards.add(new Card("Cần đặt lịch khám định kỳ", states.getOrDefault("TO_BOOK_PERIODIC", 0), "người",
+                overdue > 0 ? overdue + " người đã quá hạn khám định kỳ. Hãy đặt lịch khám cho họ."
                         : "Sắp đến hạn khám trong %d ngày tới. Hãy đặt lịch khám.".formatted(ExamService.REMIND_DAYS),
-                "Mọi cư dân đều đã có lịch khám.", "/care/exams", overdue > 0));
+                "Mọi cư dân đều đã có lịch khám định kỳ.", "/care/exams#dinh-ky", overdue > 0));
         var start = care.list(account);
         var pending = list(start.get("pending"));
         cards.add(new Card("Lịch khám hôm nay", count(pending, "today", true), "lượt",
@@ -103,12 +103,11 @@ public final class PortalService {
         var board = exams.board();
         @SuppressWarnings("unchecked")
         var states = (Map<String, Integer>) board.get("counts");
-        int overdue = states.getOrDefault("OVERDUE", 0);
-        int due = overdue + states.getOrDefault("DUE_SOON", 0);
-        cards.add(new Card("Cư dân chưa có lịch khám", due, "người",
-                overdue > 0 ? overdue + " người đã quá hạn khám. Bác sĩ đã được nhắc đặt lịch."
-                        : "Sắp đến hạn khám trong %d ngày tới. Bác sĩ đã được nhắc đặt lịch.".formatted(ExamService.REMIND_DAYS),
-                "Mọi cư dân đều đã có lịch khám.", "/care/exams", overdue > 0));
+        int overdue = states.getOrDefault("OVERDUE_INITIAL", 0);
+        cards.add(new Card("Cần đặt lịch khám ban đầu", states.getOrDefault("TO_BOOK_INITIAL", 0), "người",
+                overdue > 0 ? overdue + " người mới vào ở đã quá hạn khám ban đầu. Hãy đặt lịch và chọn bác sĩ."
+                        : "Người mới vào ở cần khám ban đầu trong %d ngày sau check-in. Hãy đặt lịch và chọn bác sĩ.".formatted(ExamService.INITIAL_EXAM_DAYS),
+                "Mọi người mới vào ở đều đã có lịch khám ban đầu.", "/care/exams#ban-dau", overdue > 0));
         LocalDate today = LocalDate.now(CenterTime.ZONE);
         int examsToday = (int) list(board.get("exams")).stream()
                 .filter(exam -> at(exam.get("scheduled")).toLocalDate().equals(today)).count();
