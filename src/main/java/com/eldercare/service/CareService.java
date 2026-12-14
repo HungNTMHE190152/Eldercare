@@ -231,7 +231,9 @@ public final class CareService {
                         && task.get("reportedAt") != null);
             }
             data.put("taskReports", taskReports);
-            data.put("allTasksReported", care.diaryTasksReported(connection, id));
+            var pendingDiaryTasks = pendingDiaryTasks(taskReports);
+            data.put("pendingDiaryTasks", pendingDiaryTasks);
+            data.put("allTasksReported", pendingDiaryTasks.isEmpty());
             data.put("canSubmitDiary", actor.isCareWorker()
                     && List.of("DRAFT", "REVISION_REQUIRED").contains(status));
             data.put("diaryLate", isDiaryLate(diary));
@@ -340,6 +342,11 @@ public final class CareService {
             row.put("medicationPriority", "MEDICATION".equals(row.get("category")));
         }
         return rows;
+    }
+
+    /** Uses the same activity rows shown in the diary to decide whether the shift can be submitted. */
+    private static List<Map<String, Object>> pendingDiaryTasks(List<Map<String, Object>> taskRows) {
+        return taskRows.stream().filter(task -> task.get("reportedAt") == null).toList();
     }
 
     private String diaryTaskSummary(List<Map<String, Object>> taskRows) {
@@ -721,10 +728,10 @@ public final class CareService {
             if (!care.staffHasTaskForDiary(connection, diaryId, staff.id())) {
                 throw new SecurityException();
             }
-            if (!care.diaryTasksReported(connection, diaryId)) {
+            var taskRows = diaryTaskRows(connection, diaryId);
+            if (!pendingDiaryTasks(taskRows).isEmpty()) {
                 throw new IllegalStateException(Message.DIARY_TASKS_PENDING);
             }
-            var taskRows = diaryTaskRows(connection, diaryId);
             var summary = generatedDiarySummary(taskRows, staffNotes);
             check(care.submitGeneratedDailyDiary(connection, diaryId, status, summary, diaryTaskSummary(taskRows)),
                     Message.DIARY_WRONG_STEP);

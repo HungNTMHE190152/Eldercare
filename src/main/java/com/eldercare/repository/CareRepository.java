@@ -796,18 +796,6 @@ public final class CareRepository {
                 """, notes == null || notes.isBlank() ? null : notes.strip(), diary, expectedStatus);
     }
 
-    public boolean diaryTasksReported(Connection connection, int diary) throws SQLException {
-        return one(connection, """
-                SELECT TOP (1) t.TaskID AS id
-                FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
-                JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID AND CAST(t.ScheduledTime AS date)=d.DiaryDate
-                JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
-                WHERE d.DiaryID=? AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL) AND t.ReportedAt IS NULL
-                  AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
-                  AND (d.ShiftName='FULL_DAY' OR d.ShiftName=s.ShiftName)
-                """, diary).isEmpty();
-    }
-
     public boolean staffHasTaskForDiary(Connection connection, int diary, int staff) throws SQLException {
         return !one(connection, """
                 SELECT TOP (1) t.TaskID FROM dbo.DailyResidentDiaries d

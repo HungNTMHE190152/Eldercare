@@ -98,7 +98,6 @@
                             </tr></c:forEach></tbody>
                         </table></div></c:otherwise>
                     </c:choose>
-                    <c:if test="${role == 'STAFF' and not allTasksReported}"><p class="notice">Còn hoạt động trong buổi chưa có kết quả. Hãy hoàn tất báo cáo công việc; sau đó bạn có thể gửi nhật ký ca cho Manager. <a href="${root}?view=tasks">Mở danh sách công việc</a></p></c:if>
                     <c:if test="${role == 'MANAGER' and not empty dailyDiary.taskSummary}"><details><summary>Chi tiết hoạt động đã ghi nhận</summary><pre class="diary-task-snapshot"><c:out value="${dailyDiary.taskSummary}"/></pre></details></c:if>
                 </section>
                 <c:if test="${role == 'STAFF' and (dailyDiary.status == 'DRAFT' or dailyDiary.status == 'REVISION_REQUIRED')}">
@@ -111,7 +110,10 @@
                             <label>Ghi chú bổ sung<textarea name="staffNotes" rows="4" maxlength="4000" placeholder="Ghi nhận thêm tình trạng hoặc thông tin cần Manager biết"><c:out value="${pageContext.request.method == 'POST' ? param.staffNotes : dailyDiary.staffNotes}"/></textarea></label>
                             <c:choose>
                                 <c:when test="${allTasksReported}"><p>Tất cả hoạt động trong buổi đã có kết quả. Bạn có thể gửi nhật ký cho Manager duyệt.</p></c:when>
-                                <c:otherwise><p class="notice">Chưa thể gửi: vẫn còn hoạt động chưa được Staff báo cáo. Mở danh sách công việc để hoàn tất các báo cáo.</p></c:otherwise>
+                                <c:otherwise><p class="notice">Chưa thể gửi: các hoạt động sau chưa có báo cáo:</p>
+                                    <ul><c:forEach items="${pendingDiaryTasks}" var="pendingTask"><li><c:out value="${pendingTask.title}"/> · <fmt:formatDate value="${pendingTask.scheduled}" pattern="HH:mm"/> · <c:out value="${pendingTask.staff}" default="Chưa phân công"/></li></c:forEach></ul>
+                                    <p><a href="${root}?view=tasks">Mở danh sách công việc</a> để hoàn tất các báo cáo.</p>
+                                </c:otherwise>
                             </c:choose>
                             <div class="actions">
                                 <button class="button button-outline" name="action" value="saveNotes">Lưu ghi chú</button>
