@@ -6,8 +6,11 @@ import com.eldercare.constants.SessionKeys;
 import com.eldercare.model.Account;
 import com.eldercare.service.AccountService;
 import com.eldercare.service.AdmissionPaymentService;
+import com.eldercare.service.AdmissionService;
+import com.eldercare.utils.AdmissionPdfDocuments;
 import com.eldercare.utils.SepayClient;
 import com.eldercare.utils.SepayConfig;
+import com.eldercare.utils.PageWindow;
 import com.eldercare.utils.Validation;
 import com.eldercare.view.View;
 
@@ -33,6 +36,7 @@ public final class AdmissionPaymentServlet extends HttpServlet {
     private static final String SYNC_NOTICE_KEY = "paymentSyncNotice";
     private final AccountService accounts = new AccountService();
     private final AdmissionPaymentService payments = new AdmissionPaymentService();
+    private final AdmissionService admissions = new AdmissionService();
     private final SepayClient sepayClient = new SepayClient();
 
     @Override
@@ -66,10 +70,27 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 return;
             }
             Object csrf = session.getAttribute(SessionKeys.CSRF);
+            request.setAttribute("account", account.get());
+            request.setAttribute("role", account.get().role().name());
             request.setAttribute("csrf", csrf);
             String path = Objects.toString(request.getPathInfo(), "/");
             if (!post && "/".equals(path)) {
-                request.setAttribute("requests", payments.queue());
+                var page = PageWindow.of(payments.queue(), request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
+                request.setAttribute("requests", page.getItems());
+                request.setAttribute("pagination", page);
+                request.setAttribute("paginationPath", "/admissions/payments");
+            } else if (!post && path.matches("/[1-9][0-9]{0,8}/(contract-pdf|invoice-pdf)")) {
+                String[] segments = path.split("/");
+                int admission = Integer.parseInt(segments[1]);
+                boolean asAttachment = "1".equals(request.getParameter("download"));
+                var docData = admissions.cashierDocumentData(account.get(), admission);
+                boolean served = "contract-pdf".equals(segments[2])
+                        ? AdmissionPdfDocuments.writeContractPdfResponse(response, docData, "hop-dong-" + admission + ".pdf", request.getMethod(), asAttachment)
+                        : AdmissionPdfDocuments.writeInvoicePdfResponse(response, docData, "hoa-don-" + admission + ".pdf", request.getMethod(), asAttachment);
+                if (!served) {
+                    View.displayError(response, 404);
+                }
+                return;
             } else {
                 if (!path.matches("/[1-9][0-9]{0,8}")) {
                     View.displayError(response, 404);
@@ -78,7 +99,7 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 int admission = Integer.parseInt(path.substring(1));
                 if (post) {
                     if (csrf == null || !csrf.equals(request.getParameter("csrf"))) {
-                        View.displayError(response, 403);
+                        View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                         return;
                     }
                     try {
@@ -103,6 +124,9 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 }
                 request.setAttribute("entry", entry);
             }
+            var tray = admissions.notificationTray(account.get());
+            request.setAttribute("headerNotifications", tray.get("items"));
+            request.setAttribute("unreadNotifications", tray.get("unread"));
             View.display(request, response, "admission-payments");
         } catch (NoSuchElementException exception) {
             View.displayError(response, 404);

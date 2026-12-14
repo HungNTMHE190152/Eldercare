@@ -1,0 +1,23 @@
+<%@ page pageEncoding="UTF-8" %>
+<footer class="site-footer adm-footer">
+    <div class="shell footer-inner">
+        <div class="adm-footer-brand">
+            <%@ include file="brand.jspf" %>
+            <span class="adm-footer-note">Hệ thống quản lý lưu trú &amp; chăm sóc người cao tuổi</span>
+        </div>
+        <nav class="adm-footer-links" aria-label="Liên kết nhanh">
+            <a href="${pageContext.request.contextPath}/portal">Tổng quan</a>
+            <c:choose>
+                <c:when test="${role == 'CASHIER'}">
+                    <a href="${pageContext.request.contextPath}/admissions/payments">Đối soát thanh toán</a>
+                </c:when>
+                <c:otherwise>
+                    <a href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
+                </c:otherwise>
+            </c:choose>
+            <a href="${pageContext.request.contextPath}/prices">Bảng giá</a>
+            <a href="${pageContext.request.contextPath}/facilities">Cơ sở vật chất</a>
+            <a href="#top">Lên đầu trang <span aria-hidden="true">↑</span></a>
+        </nav>
+    </div>
+</footer>

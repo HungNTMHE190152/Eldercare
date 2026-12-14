@@ -16,9 +16,12 @@ public final class Constants {
     public static final int MAX_NAME = 150;
     public static final int MAX_EMAIL = 254;
     public static final int MAX_PHONE = 20;
+    public static final Pattern CCCD = Pattern.compile("[0-9]{12}");
     public static final int MIN_PASSWORD = 15;
     public static final int MAX_PASSWORD = 128;
-    public static final Pattern OTP = Pattern.compile("[0-9]{6}");
+    public static final int OTP_LENGTH = 6;
+    public static final int OTP_VALID_MINUTES = 10;
+    public static final Pattern OTP = Pattern.compile("[0-9]{" + OTP_LENGTH + "}");
 
     // SQL Server error codes for a duplicate unique key
     public static final Set<Integer> DUPLICATE_KEY_ERRORS = Set.of(2601, 2627);
@@ -33,6 +36,9 @@ public final class Constants {
     public static final List<String> INTERNAL_ROLES = List.of("Staff", "Manager", "Doctor");
 
     // Admissions
+    public static final int BED_RESERVATION_HOURS = 72;
+    public static final int VAT_PERCENT = 10;
+    public static final List<Integer> STAY_TERM_MONTHS = List.of(1, 2, 3, 6, 12);
     public static final Set<String> GENDERS = Set.of("Nam", "Nữ", "Khác");
     public static final Map<String, String> ADMISSION_STATUS_LABELS = Map.ofEntries(
             Map.entry("PENDING", "Chờ xác minh hồ sơ"),
@@ -44,11 +50,15 @@ public final class Constants {
             Map.entry("WAITING_CONTRACT_APPROVAL", "Chờ duyệt hợp đồng"),
             Map.entry("CONTRACT_CHANGES", "Cần chỉnh sửa hợp đồng"),
             Map.entry("WAITING_CONFIRMATION", "Chờ người thân xác nhận"),
-            Map.entry("CONFIRMED", "Đã xác nhận · chờ check-in"),
+            Map.entry("CONFIRMED", "Đã xác nhận · chờ tiếp nhận vào ở"),
             Map.entry("ADMITTED", "Đã tiếp nhận"),
             Map.entry("CANCELLED", "Đã hủy"));
     /** Statuses a manager cannot see because staff have not verified the documents yet. */
     public static final Set<String> UNVERIFIED_ADMISSIONS = Set.of("PENDING", "NEEDS_DOCUMENTS");
+    public static final Map<String, String> TRANSFER_STATUS_LABELS = Map.of(
+            "PENDING", "Chờ tiếp nhận xử lý",
+            "APPROVED", "Đã đổi phòng",
+            "REJECTED", "Đã từ chối");
 
     // Initial payment
     public static final Set<String> PAYMENT_METHODS = Set.of("CASH", "BANK_TRANSFER");
@@ -58,7 +68,25 @@ public final class Constants {
     public static final Map<String, String> CARE_PLAN_STATUS_LABELS = Map.of(
             "DRAFT", "Bản nháp", "WAITING_FEEDBACK", "Chờ gia đình phản hồi",
             "REVISION_REQUIRED", "Gia đình đã góp ý", "FAMILY_ACCEPTED", "Gia đình không có thêm góp ý",
-            "CONFIRMED", "Đã xác nhận · chờ phân công", "ACTIVE", "Đang thực hiện", "SUPERSEDED", "Phiên bản trước");
+            "CONFIRMED", "Đã xác nhận · chờ phân công", "ACTIVE", "Đang thực hiện", "SUPERSEDED", "Phiên bản trước",
+            "COMPLETED", "Đã hoàn tất", "CANCELLED", "Đã hủy");
+    public static final Map<String, String> CARE_TASK_STATUS_LABELS = Map.of(
+            "PENDING", "Chưa thực hiện", "IN_PROGRESS", "Đang thực hiện", "COMPLETED", "Đã hoàn thành",
+            "NOT_COMPLETED", "Chưa hoàn thành", "CANCELLED", "Đã hủy");
+    public static final Map<String, String> CARE_TASK_TYPE_LABELS = Map.of(
+            "DAILY_CARE", "Chăm sóc hằng ngày", "NURSING", "Điều dưỡng");
+    public static final List<String> CARE_CATEGORIES = List.of(
+            "MEAL", "PERSONAL_CARE", "MOBILITY", "EXERCISE", "RECREATION", "REST",
+            "MEDICATION", "HEALTH", "MENTAL", "OTHER");
+    public static final Map<String, String> CARE_CATEGORY_LABELS = Map.ofEntries(
+            Map.entry("MEAL", "Ăn uống"), Map.entry("PERSONAL_CARE", "Vệ sinh cá nhân"),
+            Map.entry("MOBILITY", "Di chuyển"), Map.entry("EXERCISE", "Tập thể dục"),
+            Map.entry("RECREATION", "Sinh hoạt và giải trí"), Map.entry("REST", "Nghỉ ngơi"),
+            Map.entry("MEDICATION", "Sử dụng thuốc"), Map.entry("HEALTH", "Tình trạng sức khỏe"),
+            Map.entry("MENTAL", "Tình trạng tinh thần"), Map.entry("OTHER", "Khác"));
+    public static final Map<String, String> DAILY_DIARY_STATUS_LABELS = Map.of(
+            "DRAFT", "Đang tổng hợp", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
+            "REVISION_REQUIRED", "Cần bổ sung", "APPROVED", "Đã phê duyệt", "PUBLISHED", "Đã công bố");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
 
     // Scheduled video calls (SW05)

@@ -2,7 +2,7 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
-<c:set var="serviceNames" value="${{'Basic Daily Care':'Hỗ trợ sinh hoạt hằng ngày','Nursing Care':'Chăm sóc điều dưỡng','Physical Rehabilitation':'Hỗ trợ phục hồi thể chất','Special Nutrition':'Dinh dưỡng theo nhu cầu'}}"/>
+<c:set var="serviceNames" value="${{'Basic Daily Care':'Chăm sóc sinh hoạt hằng ngày','Nursing Care':'Chăm sóc điều dưỡng 24/7','Physical Rehabilitation':'Vật lý trị liệu & phục hồi','Special Nutrition':'Chế độ dinh dưỡng chuyên biệt','Guided Excursions & Travel':'Du lịch & dã ngoại định kỳ','Wellness & Therapeutic Spa':'Xông hơi, massage & thư giãn','Hospital Escort & Transport':'Xe đưa đón & hộ tống khám viện','Social Clubs & Recreation':'Câu lạc bộ & giải trí tinh thần'}}"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -48,7 +48,8 @@
                             <c:if test="${not empty service.description}"><p><c:out value="${service.description}"/></p></c:if>
                             <p class="public-price"><strong><fmt:formatNumber value="${service.price}"/> ₫</strong> / tháng</p>
                         </article></c:forEach>
-                    </div></c:otherwise>
+                    </div>
+                    <p>Có thể chọn nhiều dịch vụ cùng lúc. Giá dịch vụ chưa gồm tiền phòng.</p></c:otherwise>
                 </c:choose>
             </div>
         </section>
@@ -76,7 +77,7 @@
                 <li><span class="step-number" aria-hidden="true">01</span><div><h3>Gia đình gửi yêu cầu lưu trú</h3><p>Người thân tạo hồ sơ, chọn loại phòng và dịch vụ, ghi thời gian dự kiến rồi đính kèm giấy tờ chứng minh mối quan hệ.</p></div></li>
                 <li><span class="step-number" aria-hidden="true">02</span><div><h3>Xác minh và xét duyệt</h3><p>Nhân viên xác minh giấy tờ và yêu cầu bổ sung khi cần. Hồ sơ đầy đủ được chuyển cho quản lý xét duyệt.</p></div></li>
                 <li><span class="step-number" aria-hidden="true">03</span><div><h3>Thống nhất phòng và giường</h3><p>Sau khi yêu cầu được duyệt, nhân viên trao đổi với gia đình về các phòng và giường còn trống.</p></div></li>
-                <li><span class="step-number" aria-hidden="true">04</span><div><h3>Xác nhận hợp đồng và tiếp nhận</h3><p>Gia đình xác nhận hợp đồng đã được quản lý phê duyệt. Nhân viên làm thủ tục tiếp nhận và hệ thống tạo lịch khám ban đầu.</p></div></li>
+                <li><span class="step-number" aria-hidden="true">04</span><div><h3>Xác nhận hợp đồng và tiếp nhận</h3><p>Gia đình xác nhận hợp đồng đã được quản lý phê duyệt. Nhân viên làm thủ tục tiếp nhận và quản lý sắp xếp lịch khám ban đầu.</p></div></li>
             </ol>
         </section>
 

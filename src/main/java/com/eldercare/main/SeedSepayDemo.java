@@ -26,10 +26,10 @@ public final class SeedSepayDemo {
     public static void main(String[] args) throws Exception {
         var result = Jdbc.transaction(connection -> {
             String passwordHash = Passwords.hash(DEMO_PASSWORD);
-            int adminId = ensureUser(connection, "Administrator", null, "Quản trị viên Demo", "admin@eldercare.demo", passwordHash);
-            int managerId = ensureUser(connection, "Manager", null, "Quản lý Demo", "manager@eldercare.demo", passwordHash);
-            int receptionId = ensureUser(connection, "Staff", "Receptionist", "Tiếp nhận Demo", "reception@eldercare.demo", passwordHash);
-            int cashierId = ensureUser(connection, "Staff", "Cashier", "Thu ngân Demo", "cashier@eldercare.demo", passwordHash);
+            int adminId = ensureUser(connection, "Administrator", null, "Quản trị viên Phan Anh Tú", "admin@eldercare.demo", passwordHash);
+            int managerId = ensureUser(connection, "Manager", null, "Quản lý Trần Quốc Bảo", "manager@eldercare.demo", passwordHash);
+            int receptionId = ensureUser(connection, "Staff", "Receptionist", "Tiếp nhận Lý Thu Trang", "reception@eldercare.demo", passwordHash);
+            int cashierId = ensureUser(connection, "Staff", "Cashier", "Thu ngân Hoàng Mỹ Linh", "cashier@eldercare.demo", passwordHash);
             int familyId = ensureUser(connection, "Family", null, "Nguyễn Thị Lan (Người thân)", "family@eldercare.demo", passwordHash);
 
             var existingContract = Jdbc.one(connection, """

@@ -1,0 +1,169 @@
+# Tên hoạt chất gợi ý khi bác sĩ kê đơn (ô "Tên thuốc"). Bác sĩ vẫn gõ được tên khác.
+# Nguồn: Phụ lục I, Thông tư 20/2022/TT-BYT (bản hợp nhất 15/VBHN-BYT, hiệu lực 01/01/2025)
+# và Danh mục thuốc thiết yếu, Thông tư 19/2018/TT-BYT. Chỉ chọn nhóm thuốc hay dùng cho người cao tuổi.
+# Mỗi dòng một tên; dòng bắt đầu bằng # là ghi chú.
+
+# Tim mạch, huyết áp
+Amlodipin
+Nifedipin
+Losartan
+Telmisartan
+Valsartan
+Irbesartan
+Captopril
+Enalapril
+Perindopril
+Lisinopril
+Bisoprolol
+Metoprolol
+Carvedilol
+Atenolol
+Hydroclorothiazid
+Indapamid
+Furosemid
+Spironolacton
+Digoxin
+Nitroglycerin
+Isosorbid mononitrat
+Trimetazidin
+Amiodaron
+
+# Chống đông, chống kết tập tiểu cầu
+Acid acetylsalicylic
+Clopidogrel
+Warfarin
+Rivaroxaban
+Apixaban
+
+# Mỡ máu
+Atorvastatin
+Rosuvastatin
+Simvastatin
+Fenofibrat
+
+# Đái tháo đường, tuyến giáp
+Metformin
+Gliclazid
+Glimepirid
+Sitagliptin
+Acarbose
+Pioglitazon
+Insulin glargin
+Insulin aspart
+Insulin người tác dụng nhanh
+Insulin người trộn, hỗn hợp
+Levothyroxin
+Thiamazol
+
+# Giảm đau, chống viêm, gout, xương khớp
+Paracetamol
+Ibuprofen
+Diclofenac
+Meloxicam
+Celecoxib
+Tramadol
+Morphin
+Colchicin
+Allopurinol
+Glucosamin
+Alendronat
+Calcitriol
+Calci carbonat
+
+# Tiêu hóa
+Omeprazol
+Esomeprazol
+Pantoprazol
+Famotidin
+Sucralfat
+Domperidon
+Metoclopramid
+Lactulose
+Bisacodyl
+Loperamid
+Simethicon
+Ursodeoxycholic acid
+
+# Kháng sinh, kháng nấm, kháng virus
+Amoxicilin
+Amoxicilin + acid clavulanic
+Cefuroxim
+Cefixim
+Azithromycin
+Clarithromycin
+Ciprofloxacin
+Levofloxacin
+Metronidazol
+Nitrofurantoin
+Fluconazol
+Aciclovir
+
+# Hô hấp, dị ứng
+Salbutamol
+Budesonid
+Ipratropium
+Tiotropium
+Theophylin
+Montelukast
+Acetylcystein
+Ambroxol
+Bromhexin
+Dextromethorphan
+Loratadin
+Cetirizin
+Fexofenadin
+Clorphenamin
+Prednisolon
+Methylprednisolon
+Dexamethason
+
+# Thần kinh, sa sút trí tuệ, Parkinson
+Donepezil
+Galantamin
+Memantin
+Levodopa + carbidopa
+Pramipexol
+Piracetam
+Citicolin
+Betahistin
+Gabapentin
+Pregabalin
+Carbamazepin
+Valproat natri
+Levetiracetam
+
+# Tâm thần, giấc ngủ
+Sertralin
+Fluoxetin
+Escitalopram
+Mirtazapin
+Amitriptylin
+Diazepam
+Lorazepam
+Zolpidem
+Haloperidol
+Risperidon
+Quetiapin
+Olanzapin
+
+# Tiết niệu
+Tamsulosin
+Alfuzosin
+Finasterid
+Dutasterid
+Oxybutynin
+
+# Mắt
+Timolol
+Latanoprost
+Natri hyaluronat
+
+# Vitamin, khoáng chất, điện giải
+Kali clorid
+Sắt sulfat
+Acid folic
+Vitamin B1
+Vitamin B6
+Vitamin B12
+Vitamin D3
+Magnesi hydroxyd + nhôm hydroxyd

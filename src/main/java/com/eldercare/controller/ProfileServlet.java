@@ -53,7 +53,7 @@ public final class ProfileServlet extends HttpServlet {
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post) {
                 if (csrf == null || !csrf.equals(request.getParameter("csrf"))) {
-                    View.displayError(response, 403);
+                    View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                     return;
                 }
                 String action = Validation.raw(request.getParameter("action"));
@@ -85,6 +85,7 @@ public final class ProfileServlet extends HttpServlet {
                 return;
             }
             request.setAttribute("profile", profile);
+            request.setAttribute("positionLabels", Constants.POSITION_LABELS);
             request.setAttribute("account", account.get());
             request.setAttribute("csrf", csrf);
             request.setAttribute("notice", session.getAttribute("profileNotice"));
@@ -100,12 +101,21 @@ public final class ProfileServlet extends HttpServlet {
         String name = Validation.trimmed(request.getParameter("name"));
         String email = Validation.trimmed(request.getParameter("email")).toLowerCase(Locale.ROOT);
         String phone = Validation.trimmed(request.getParameter("phone"));
+        String specialty = request.getParameter("specialty");
+        if (specialty != null) {
+            specialty = specialty.strip();
+        }
+        String citizenId = Validation.trimmed(request.getParameter("citizenId"));
         String current = Validation.raw(request.getParameter("emailPassword"));
         if (name.isEmpty() || name.length() > Constants.MAX_NAME || !Validation.isEmail(email)
+                || (specialty != null && specialty.length() > Constants.MAX_NAME)
                 || phone.length() > Constants.MAX_PHONE || current.length() > Constants.MAX_PASSWORD) {
             throw new IllegalArgumentException(Message.PROFILE_INVALID);
         }
-        if (!accounts.updateProfile(id, name, email, phone, current)) {
+        if (!citizenId.isEmpty() && !Constants.CCCD.matcher(citizenId).matches()) {
+            throw new IllegalArgumentException(Message.CCCD_INVALID);
+        }
+        if (!accounts.updateProfile(id, name, email, phone, specialty, citizenId, current)) {
             throw new IllegalArgumentException(Message.PROFILE_CHANGED);
         }
         return Message.PROFILE_UPDATED;
@@ -115,7 +125,7 @@ public final class ProfileServlet extends HttpServlet {
         String current = Validation.raw(request.getParameter("currentPassword"));
         String next = Validation.raw(request.getParameter("newPassword"));
         if (current.isEmpty() || current.length() > Constants.MAX_PASSWORD || !Validation.isPasswordLength(next)) {
-            throw new IllegalArgumentException(Message.NEW_PASSWORD_INVALID);
+            throw new IllegalArgumentException(Message.NEW_PASSWORD_INVALID.formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
         }
         if (!next.equals(Validation.raw(request.getParameter("confirmPassword")))) {
             throw new IllegalArgumentException(Message.NEW_PASSWORD_MISMATCH);

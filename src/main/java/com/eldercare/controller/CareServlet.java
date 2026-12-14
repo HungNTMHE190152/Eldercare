@@ -6,10 +6,14 @@ import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
 import com.eldercare.dto.CarePlanDraft;
 import com.eldercare.dto.CareTaskAssignment;
+import com.eldercare.dto.PrescriptionDraft;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
 import com.eldercare.service.AccountService;
 import com.eldercare.service.CareService;
+import com.eldercare.service.ExamService;
+import com.eldercare.service.MedicationService;
+import com.eldercare.utils.PageWindow;
 import com.eldercare.utils.Validation;
 import com.eldercare.view.View;
 
@@ -20,26 +24,45 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Care planning pages.
  * <ul>
- *   <li>/care: start page for managers, doctors, families and care staff</li>
+ *   <li>/care: role-specific start page, including daily-care work and published resident diaries</li>
  *   <li>/care/resident/{id}: manager creates a plan</li>
  *   <li>/care/plan/{id}: plan page; POST sends, revises, confirms, assigns or records family feedback</li>
  *   <li>/care/exam/{id}: doctor records findings and a recommendation</li>
+ *   <li>/care/task/{id}: assigned caregiver or nurse starts a task and submits its report</li>
+ *   <li>/care/diary/{id}: manager reviews an aggregated daily diary or staff resubmits revisions</li>
+ *   <li>/care/exams: manager's examination schedule; POST creates, reschedules or cancels an exam</li>
  * </ul>
  */
 @WebServlet("/care/*")
 public final class CareServlet extends HttpServlet {
+    private static final Set<String> TASK_FILTER_STATUSES = Set.of(
+            "ALL", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "CANCELLED");
+    /** Medicine lines on the exam form. */
+    private static final int MAX_MEDICINES = 8;
+    private static final int MAX_FEEDBACK = 4000;
     private final AccountService accounts = new AccountService();
     private final CareService care = new CareService();
+    private final ExamService exams = new ExamService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
@@ -68,32 +91,173 @@ public final class CareServlet extends HttpServlet {
                 return;
             }
             Account account = signedIn.get();
-            permit(Set.of(Role.MANAGER, Role.DOCTOR, Role.FAMILY).contains(account.role()) || account.isCareWorker());
+            permit(Set.of(Role.MANAGER, Role.DOCTOR, Role.FAMILY, Role.ELDERLY).contains(account.role())
+                    || account.isCareWorker());
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post && (csrf == null || !csrf.equals(request.getParameter("csrf")))) {
-                View.displayError(response, 403);
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                 return;
             }
             request.setAttribute("csrf", csrf);
             request.setAttribute("role", account.role().name());
+            request.setAttribute("account", account);
+            request.setAttribute("nurse", MedicationService.isNurse(account));
             request.setAttribute("labels", Constants.CARE_PLAN_STATUS_LABELS);
+            request.setAttribute("taskLabels", Constants.CARE_TASK_STATUS_LABELS);
+            request.setAttribute("taskTypeLabels", Constants.CARE_TASK_TYPE_LABELS);
+            request.setAttribute("categoryLabels", Constants.CARE_CATEGORY_LABELS);
+            request.setAttribute("categoryOptions", Constants.CARE_CATEGORIES);
+            request.setAttribute("diaryLabels", Constants.DAILY_DIARY_STATUS_LABELS);
             request.setAttribute("today", LocalDate.now(CenterTime.ZONE).toString());
+            request.setAttribute("now", LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0).toString());
             String path = Objects.toString(request.getPathInfo(), "/");
             if ("/".equals(path) && !post) {
-                care.list(account).forEach(request::setAttribute);
-            } else if (path.matches("/(resident|plan|exam)/[1-9][0-9]{0,9}")) {
+                if (account.role() == Role.DOCTOR) {
+                    exams.sweep();
+                }
+                String requestedView = Objects.toString(request.getParameter("view"), "");
+                Set<String> allowedViews = switch (account.role()) {
+                    case MANAGER -> Set.of("overview", "residents", "plans", "tasks", "diaries");
+                    case STAFF -> Set.of("tasks", "diaries");
+                    case DOCTOR -> Set.of("exams");
+                    case FAMILY -> Set.of("plans", "diaries");
+                    case ELDERLY -> Set.of("diaries");
+                    default -> Set.of();
+                };
+                String defaultView = switch (account.role()) {
+                    case MANAGER -> "overview";
+                    case STAFF -> "tasks";
+                    case DOCTOR -> null;
+                    case FAMILY -> "plans";
+                    case ELDERLY -> "diaries";
+                    default -> "";
+                };
+                request.setAttribute("careView", allowedViews.contains(requestedView) ? requestedView : defaultView);
+                Map<String, Object> listing = care.list(account);
+                listing.forEach(request::setAttribute);
+                String listName = switch (account.role()) {
+                    case MANAGER -> switch ((String) request.getAttribute("careView")) {
+                        case "residents" -> "residents";
+                        case "plans" -> "plans";
+                        case "tasks" -> "managerTasks";
+                        case "diaries" -> "dailyDiaries";
+                        default -> null;
+                    };
+                    case STAFF -> "tasks".equals(request.getAttribute("careView")) ? "tasks" : "dailyDiaries";
+                    case DOCTOR -> null;
+                    case FAMILY -> "plans".equals(request.getAttribute("careView")) ? "plans" : "dailyDiaries";
+                    case ELDERLY -> "dailyDiaries";
+                    default -> null;
+                };
+                if (listName != null) {
+                    Object rows = listing.get(listName);
+                    if ("tasks".equals(request.getAttribute("careView"))) {
+                        String taskStatus = Objects.toString(request.getParameter("status"), "ALL")
+                                .strip().toUpperCase(Locale.ROOT);
+                        if (!TASK_FILTER_STATUSES.contains(taskStatus)) {
+                            taskStatus = "ALL";
+                        }
+                        String taskSearch = Objects.toString(request.getParameter("q"), "").strip();
+                        if (taskSearch.length() > 100) {
+                            taskSearch = taskSearch.substring(0, 100);
+                        }
+                        request.setAttribute("taskFilterStatus", taskStatus);
+                        request.setAttribute("taskFilterSearch", taskSearch);
+                        request.setAttribute("paginationSearch", taskSearch);
+                        request.setAttribute("paginationStatus", "ALL".equals(taskStatus) ? null : taskStatus);
+                        rows = filterTaskRows(rows, taskStatus, taskSearch);
+                    }
+                    paginate(request, rows, listName, "/care", (String) request.getAttribute("careView"));
+                }
+            } else if (!post && "/residents".equals(path)) {
+                permit(account.role() == Role.MANAGER);
+                View.redirect(request, response, "/care?view=residents");
+                return;
+            } else if (path.matches("/plan/[1-9][0-9]{0,9}/tasks")) {
+                permit(account.role() == Role.MANAGER);
+                int id = number(path.split("/")[2]);
+                request.setAttribute("taskPage", true);
+                if (post) {
+                    try {
+                        if (!Set.of("assign", "editTask", "cancelTask").contains(field(request, "action", 20, true))) {
+                            throw new IllegalArgumentException(Message.INVALID_ACTION);
+                        }
+                        View.redirect(request, response, "/care/" + process(request, account, "plan", id));
+                        return;
+                    } catch (IllegalStateException | IllegalArgumentException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                    }
+                }
+                care.planAssignments(id).forEach(request::setAttribute);
+            } else if ("/assignments".equals(path)) {
+                permit(account.role() == Role.MANAGER);
+                assignmentBoard(request, response, account, post);
+                return;
+            } else if (path.matches("/plan/[1-9][0-9]{0,9}/history")) {
+                permit(account.role() == Role.MANAGER || account.role() == Role.FAMILY);
+                int id = number(path.split("/")[2]);
+                if (post) {
+                    permit(account.role() == Role.MANAGER);
+                    try {
+                        if (!"copyDraft".equals(request.getParameter("action"))) {
+                            throw new IllegalArgumentException(Message.INVALID_ACTION);
+                        }
+                        int copied = care.copyAsDraft(account, id, draft(request, true));
+                        View.redirect(request, response, "/care/plan/" + copied + "?updated=copyDraft");
+                        return;
+                    } catch (IllegalArgumentException | IllegalStateException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                    }
+                }
+                care.history(account, id).forEach(request::setAttribute);
+                View.display(request, response, "care-history");
+                return;
+            } else if ("/exams".equals(path)) {
+                permit(account.role() == Role.MANAGER);
+                if (post) {
+                    try {
+                        View.redirect(request, response, "/care/exams?done=" + schedule(request, account));
+                        return;
+                    } catch (IllegalStateException | IllegalArgumentException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                    }
+                }
+                exams.board().forEach(request::setAttribute);
+                View.display(request, response, "care-exams");
+                return;
+            } else if (path.matches("/(resident|plan|exam|task|diary)/[1-9][0-9]{0,9}")) {
                 String[] parts = path.split("/");
                 int id = number(parts[2]);
                 String page = parts[1];
+                request.setAttribute("careView", switch (page) {
+                    case "resident" -> "residents";
+                    case "plan" -> "plans";
+                    case "exam" -> "exams";
+                    case "diary" -> "diaries";
+                    default -> "tasks";
+                });
                 permit(switch (page) {
                     case "resident" -> account.role() == Role.MANAGER;
                     case "exam" -> account.role() == Role.DOCTOR;
+                    case "task" -> account.role() == Role.MANAGER || account.isCareWorker();
+                    case "diary" -> account.role() == Role.MANAGER || account.role() == Role.FAMILY
+                            || account.isCareWorker();
                     default -> account.role() == Role.MANAGER || account.role() == Role.FAMILY;
                 });
+                if (!post && "task".equals(page)) {
+                    View.redirect(request, response, "/care?view=tasks");
+                    return;
+                }
                 if (post) {
                     try {
                         String destination = process(request, account, page, id);
-                        View.redirect(request, response, "/care/" + destination);
+                        String target = destination != null ? "/care/" + destination
+                                : "diary".equals(page) ? "/care?view=diaries"
+                                : "task".equals(page) ? "/care?view=tasks" : "/care";
+                        View.redirect(request, response, target);
                         return;
                     } catch (IllegalStateException | IllegalArgumentException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
@@ -103,6 +267,14 @@ public final class CareServlet extends HttpServlet {
                 switch (page) {
                     case "resident" -> care.resident(id).forEach(request::setAttribute);
                     case "exam" -> care.exam(account, id).forEach(request::setAttribute);
+                    case "diary" -> {
+                        care.dailyDiary(account, id).forEach(request::setAttribute);
+                    }
+                    case "task" -> {
+                        Map<String, Object> listing = care.list(account);
+                        listing.forEach(request::setAttribute);
+                        paginate(request, listing.get("tasks"), "tasks", "/care", "tasks");
+                    }
                     default -> care.plan(account, id).forEach(request::setAttribute);
                 }
             } else {
@@ -115,9 +287,43 @@ public final class CareServlet extends HttpServlet {
         } catch (NoSuchElementException | IllegalArgumentException exception) {
             View.displayError(response, 404);
         } catch (SQLException exception) {
-            log("Care planning operation failed", exception);
+            log("Care workflow operation failed", exception);
             View.displayError(response, 503, Message.CARE_UNAVAILABLE);
         }
+    }
+
+    private void assignmentBoard(HttpServletRequest request, HttpServletResponse response, Account manager, boolean post)
+            throws IOException, ServletException, SQLException {
+        LocalDate day = LocalDate.now(CenterTime.ZONE);
+        try {
+            if (request.getParameter("day") != null) {
+                day = Validation.date(field(request, "day", 10, true), "Ngày ca làm không hợp lệ.");
+            }
+            if (post) {
+                int task = number(request.getParameter("task"));
+                int plan = number(request.getParameter("plan"));
+                if ("cancelTask".equals(request.getParameter("action"))) {
+                    requireTaskCancellation(request);
+                    care.cancelTask(plan, task);
+                    View.redirect(request, response, "/care/assignments?day=" + day + "&cancelled=" + task + "#task-" + task);
+                    return;
+                }
+                LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
+                String shift = field(request, "shift", 12, true);
+                care.reassign(manager, plan, task,
+                        number(request.getParameter("employee")), shift, at);
+                LocalDate workDay = "Night".equals(shift) && at.getHour() < 6
+                        ? at.toLocalDate().minusDays(1) : at.toLocalDate();
+                View.redirect(request, response, "/care/assignments?day=" + workDay + "&saved=" + task + "#task-" + task);
+                return;
+            }
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+            request.setAttribute("error", exception.getMessage());
+        }
+        request.setAttribute("boardDay", day.toString());
+        care.shiftBoard(day).forEach(request::setAttribute);
+        View.display(request, response, "care-assignments");
     }
 
     /** Runs the posted action and returns the page to open next, relative to /care/. */
@@ -126,11 +332,71 @@ public final class CareServlet extends HttpServlet {
             return "plan/" + care.create(account, id, draft(request, true));
         }
         if ("exam".equals(page)) {
-            care.recommend(account, id, field(request, "findings", 4000, false),
-                    field(request, "recommendation", 6000, true));
+            care.recommend(account, id, field(request, "symptoms", 4000, false),
+                    field(request, "findings", 4000, true), field(request, "treatment", 4000, false),
+                    field(request, "recommendation", 6000, true), prescriptions(request), stops(request),
+                    request.getParameter("allergyChecked") != null);
             return "exam/" + id;
         }
+        if ("task".equals(page)) {
+            String action = field(request, "action", 20, true);
+            if ("remind".equals(action)) {
+                care.remindTask(account, id);
+                return null;
+            }
+            if ("start".equals(action)) {
+                care.startTask(account, id);
+                return null;
+            }
+            String outcome = field(request, "outcome", 30, true);
+            var actualTime = Validation.dateTime(field(request, "actualTime", 16, true), Message.TASK_TIME_INVALID);
+            String result = field(request, "result", 4000, "COMPLETED".equals(outcome));
+            String notes = field(request, "notes", 1000, false);
+            boolean incident = request.getParameter("incident") != null;
+            if ("report".equals(action)) {
+                care.reportTask(account, id, outcome, actualTime, result, notes, incident);
+            } else {
+                throw new IllegalArgumentException(Message.TASK_REPORT_INVALID);
+            }
+            return null;
+        }
+        if ("diary".equals(page)) {
+            String action = field(request, "action", 20, true);
+            if ("submit".equals(action)) {
+                care.submitDailyDiary(account, id, diarySummary(request));
+            } else if ("feedback".equals(action)) {
+                care.submitDailyDiaryFeedback(account, id, field(request, "feedback", 4000, true));
+            } else {
+                String notes = field(request, "reviewNotes", 1000, "return".equals(action));
+                care.reviewDailyDiary(account, id, action, notes);
+            }
+            return null;
+        }
         String action = field(request, "action", 20, true);
+        if ("editDraft".equals(action)) {
+            permit(account.role() == Role.MANAGER);
+            care.editDraft(id, draft(request, true, true));
+            return "plan/" + id + "?updated=editDraft";
+        }
+        if ("deleteDraft".equals(action)) {
+            permit(account.role() == Role.MANAGER);
+            if (!"yes".equals(request.getParameter("agreed"))) {
+                throw new IllegalArgumentException("Cần xác nhận trước khi xóa bản nháp.");
+            }
+            return "resident/" + care.deleteDraft(id) + "?updated=deleteDraft";
+        }
+        if ("editTask".equals(action) || "cancelTask".equals(action)) {
+            permit(account.role() == Role.MANAGER);
+            int task = number(request.getParameter("task"));
+            if ("editTask".equals(action)) {
+                care.editTask(id, task, field(request, "taskTitle", 150, true),
+                        field(request, "taskDescription", 4000, false));
+            } else {
+                requireTaskCancellation(request);
+                care.cancelTask(id, task);
+            }
+            return "plan/" + id + "/tasks?updated=" + action + "#care-tasks";
+        }
         if ("assign".equals(action)) {
             permit(account.role() == Role.MANAGER);
             String type = field(request, "type", 30, true);
@@ -139,23 +405,100 @@ public final class CareServlet extends HttpServlet {
             }
             LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
             care.assign(account, id, new CareTaskAssignment(number(request.getParameter("employee")),
-                    field(request, "title", 150, true), type, field(request, "description", 4000, false),
-                    field(request, "shift", 12, true), at));
-            return "plan/" + id;
+                    field(request, "title", 150, true), type, field(request, "category", 30, true),
+                    field(request, "description", 4000, false), field(request, "shift", 12, true), at));
+            return "plan/" + id + "/tasks?updated=assign#care-tasks";
         }
         return "plan/" + care.transition(account, id, action,
-                "feedback".equals(action) ? field(request, "feedback", 4000, true) : null,
+                "feedback".equals(action) ? Validation.text(request.getParameter("feedback"), MAX_FEEDBACK, true,
+                        Message.CARE_FEEDBACK_REQUIRED.formatted(MAX_FEEDBACK)) : null,
                 "revise".equals(action) ? draft(request, false) : null);
+    }
+
+    private static void requireTaskCancellation(HttpServletRequest request) {
+        if (!"yes".equals(request.getParameter("agreed"))) {
+            throw new IllegalArgumentException("Cần xác nhận trước khi hủy công việc.");
+        }
+    }
+
+    /** Manager's examination actions: create, update (time or doctor) or cancel. Returns the action done. */
+    private String schedule(HttpServletRequest request, Account account) throws SQLException {
+        String action = field(request, "action", 10, true);
+        switch (action) {
+            case "create" -> exams.create(account, number(request.getParameter("resident")),
+                    field(request, "type", 10, true), examTime(request), number(request.getParameter("doctor")));
+            case "update" -> {
+                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request),
+                        number(request.getParameter("doctor")))) {
+                    return "unchanged";
+                }
+            }
+            case "cancel" -> exams.cancel(account, number(request.getParameter("exam")));
+            default -> throw new IllegalArgumentException(Message.EXAM_ACTION_INVALID);
+        }
+        return action;
+    }
+
+    /**
+     * Medicine lines from the exam form. Each line is a set of parameters ending in its row number, for example
+     * medName1, medDose1, medTimes1 ("08:00, 20:00"). Lines without a medicine name are ignored.
+     */
+    private static List<PrescriptionDraft> prescriptions(HttpServletRequest request) {
+        var drafts = new ArrayList<PrescriptionDraft>();
+        for (int row = 1; row <= MAX_MEDICINES; row++) {
+            String name = Validation.trimmed(request.getParameter("medName" + row));
+            if (name.isEmpty()) {
+                continue;
+            }
+            String invalid = Message.MED_ROW_INVALID.formatted(row);
+            try {
+                BigDecimal dose = new BigDecimal(Validation.trimmed(request.getParameter("medDose" + row)).replace(',', '.'));
+                if (dose.signum() <= 0 || dose.compareTo(BigDecimal.valueOf(100)) > 0 || dose.scale() > 2) {
+                    throw new IllegalArgumentException(invalid);
+                }
+                var times = new TreeSet<LocalTime>();
+                for (String time : Validation.trimmed(request.getParameter("medTimes" + row)).split("[,;\\s]+")) {
+                    if (!time.isEmpty()) {
+                        times.add(LocalTime.parse(time.length() == 4 ? "0" + time : time));
+                    }
+                }
+                drafts.add(new PrescriptionDraft(Validation.text(name, 150, true, invalid),
+                        Validation.text(request.getParameter("medStrength" + row), 100, false, invalid),
+                        Validation.trimmed(request.getParameter("medRoute" + row)), dose,
+                        Validation.trimmed(request.getParameter("medUnit" + row)), List.copyOf(times),
+                        Validation.date(request.getParameter("medStarts" + row), invalid),
+                        Validation.date(request.getParameter("medEnds" + row), invalid),
+                        Validation.text(request.getParameter("medNote" + row), 1000, false, invalid),
+                        request.getParameter("medChronic" + row) != null));
+            } catch (NumberFormatException | DateTimeParseException exception) {
+                throw new IllegalArgumentException(invalid);
+            }
+        }
+        return drafts;
+    }
+
+    /** Current prescriptions the doctor ticked to stop. */
+    private static List<Integer> stops(HttpServletRequest request) {
+        var values = request.getParameterValues("stop");
+        return values == null ? List.of() : Arrays.stream(values).map(CareServlet::number).distinct().toList();
+    }
+
+    private static LocalDateTime examTime(HttpServletRequest request) {
+        return Validation.dateTime(field(request, "at", 16, true), Message.EXAM_TIME_INVALID);
     }
 
     /** Plan title and description, plus dates when a new plan is created. Dates cannot be in the past. */
     private static CarePlanDraft draft(HttpServletRequest request, boolean withDates) {
+        return draft(request, withDates, false);
+    }
+
+    private static CarePlanDraft draft(HttpServletRequest request, boolean withDates, boolean allowExistingDates) {
         LocalDate starts = null;
         LocalDate ends = null;
         if (withDates) {
             starts = Validation.date(field(request, "starts", 10, true), Message.PLAN_DATES_INVALID);
             ends = Validation.date(field(request, "ends", 10, true), Message.PLAN_DATES_INVALID);
-            if (starts.isBefore(LocalDate.now(CenterTime.ZONE)) || ends.isBefore(starts)) {
+            if ((!allowExistingDates && starts.isBefore(LocalDate.now(CenterTime.ZONE))) || ends.isBefore(starts)) {
                 throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
             }
         }
@@ -167,8 +510,54 @@ public final class CareServlet extends HttpServlet {
         return Validation.text(request.getParameter(key), max, required, Message.CARE_FIELD_INVALID);
     }
 
+    private static Map<String, String> diarySummary(HttpServletRequest request) {
+        var summary = new LinkedHashMap<String, String>();
+        summary.put("MEAL", field(request, "meals", 4000, true));
+        summary.put("PERSONAL_CARE", field(request, "personalCare", 4000, false));
+        summary.put("MOBILITY", field(request, "mobility", 4000, false));
+        summary.put("EXERCISE", field(request, "exercise", 4000, false));
+        summary.put("RECREATION", field(request, "recreation", 4000, false));
+        summary.put("REST", field(request, "rest", 4000, false));
+        summary.put("MEDICATION", field(request, "medication", 4000, true));
+        summary.put("HEALTH", field(request, "health", 4000, false));
+        summary.put("MENTAL", field(request, "mental", 4000, true));
+        summary.put("OTHER", field(request, "other", 4000, false));
+        summary.put("INCIDENTS", field(request, "incidents", 4000, false));
+        summary.put("NOTES", field(request, "staffNotes", 4000, false));
+        return summary;
+    }
+
     private static int number(String value) {
         return Validation.positiveId(value, Message.CARE_ID_INVALID);
+    }
+
+    private static void paginate(HttpServletRequest request, Object rows, String attribute, String path, String view) {
+        if (attribute == null || !(rows instanceof List<?> list)) {
+            return;
+        }
+        var page = PageWindow.of(list, request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
+        request.setAttribute(attribute, page.getItems());
+        request.setAttribute("pagination", page);
+        request.setAttribute("paginationPath", path);
+        request.setAttribute("paginationView", view);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> filterTaskRows(Object rows, String status, String search) {
+        if (!(rows instanceof List<?> list)) {
+            return List.of();
+        }
+        String needle = search.toLowerCase(Locale.ROOT);
+        return list.stream()
+                .filter(Map.class::isInstance)
+                .map(row -> (Map<String, Object>) row)
+                .filter(task -> "ALL".equals(status) || status.equals(task.get("status")))
+                .filter(task -> needle.isEmpty() || List.of("title", "elderly", "staff").stream()
+                        .map(task::get)
+                        .filter(Objects::nonNull)
+                        .map(value -> value.toString().toLowerCase(Locale.ROOT))
+                        .anyMatch(value -> value.contains(needle)))
+                .toList();
     }
 
     private static void permit(boolean allowed) {

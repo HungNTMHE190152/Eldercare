@@ -1,5 +1,6 @@
 package com.eldercare.utils;
 
+import com.eldercare.constants.Constants;
 import com.eldercare.dto.ResetDelivery;
 
 import jakarta.mail.Authenticator;
@@ -26,7 +27,7 @@ public final class ResetMailer {
 
     public void send(ResetDelivery delivery) throws Exception {
         String body = "Bạn đã yêu cầu đặt lại mật khẩu ElderCare.\n\n"
-                + "Mã OTP: " + delivery.code() + "\nMã có hiệu lực trong 10 phút."
+                + "Mã OTP: " + delivery.code() + "\nMã có hiệu lực trong " + Constants.OTP_VALID_MINUTES + " phút."
                 + "\n\nNếu bạn không yêu cầu, hãy bỏ qua thư này.";
         if (host.isBlank()) {
             var directory = Path.of(outbox);

@@ -42,6 +42,21 @@ public final class AccountRepository {
         }
     }
 
+    public Optional<AccountCredential> findCredentialById(Connection connection, int id) throws SQLException {
+        String query = "SELECT u.UserID, u.FullName, r.RoleName, u.Position, u.PasswordHash "
+                + ACTIVE_USERS + " AND u.UserID = ?";
+        try (var statement = connection.prepareStatement(query)) {
+            statement.setInt(1, id);
+            try (var rows = statement.executeQuery()) {
+                if (!rows.next()) {
+                    return Optional.empty();
+                }
+                String hash = rows.getNString("PasswordHash");
+                return read(rows).map(account -> new AccountCredential(account, hash));
+            }
+        }
+    }
+
     public Optional<Account> findActiveById(Connection connection, int id) throws SQLException {
         try (var statement = connection.prepareStatement("SELECT u.UserID, u.FullName, r.RoleName, u.Position "
                 + ACTIVE_USERS + " AND u.UserID = ?")) {
@@ -55,21 +70,32 @@ public final class AccountRepository {
     /** Inserts a user with the named role. Throws SQLException for a duplicate email. */
     public void insert(Connection connection, String name, String email, String phone, String passwordHash,
                        String role, String position) throws SQLException {
-        String query = """
-                INSERT INTO dbo.Users (RoleID, FullName, Email, Phone, PasswordHash, Position)
-                SELECT RoleID, ?, ?, ?, ?, ? FROM dbo.Roles WHERE RoleName = ?
-                """;
-        try (var statement = connection.prepareStatement(query)) {
-            statement.setNString(1, name);
-            statement.setNString(2, email);
-            statement.setNString(3, phone == null || phone.isEmpty() ? null : phone);
-            statement.setNString(4, passwordHash);
-            statement.setNString(5, position);
-            statement.setNString(6, role);
-            if (statement.executeUpdate() != 1) {
-                throw new SQLException("Account role is missing from dbo.Roles");
-            }
-        }
+        insertWithCitizenId(connection, name, email, phone, null, passwordHash, role, position);
+    }
+
+    public int insertWithCitizenId(Connection connection, String name, String email, String phone, String citizenId,
+                                   String passwordHash, String role, String position) throws SQLException {
+        return Jdbc.insert(connection, """
+                INSERT INTO dbo.Users (RoleID, FullName, Email, Phone, CitizenId, PasswordHash, Position)
+                OUTPUT inserted.UserID
+                SELECT RoleID, ?, ?, ?, ?, ?, ? FROM dbo.Roles WHERE RoleName = ?
+                """, name, email, phone == null || phone.isEmpty() ? null : phone,
+                citizenId == null || citizenId.isEmpty() ? null : citizenId, passwordHash, position, role);
+    }
+
+    public boolean elderlyUserExistsByCitizenId(Connection connection, String citizenId) throws SQLException {
+        return !Jdbc.one(connection, """
+                SELECT TOP (1) u.UserID AS id
+                FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = 'Elderly' AND u.CitizenId = ?
+                """, citizenId).isEmpty();
+    }
+
+    public int linkElderlyProfilesByCitizenId(Connection connection, String citizenId, int userId) throws SQLException {
+        return Jdbc.update(connection, """
+                UPDATE dbo.ElderlyProfiles SET UserID = ?
+                WHERE CitizenId = ? AND UserID IS NULL
+                """, userId, citizenId);
     }
 
     public List<Map<String, Object>> unlinkedResidents(Connection connection) throws SQLException {
@@ -146,8 +172,15 @@ public final class AccountRepository {
 
     public Map<String, Object> profile(Connection connection, int id) throws SQLException {
         return Jdbc.one(connection, """
-                SELECT FullName AS name, Email AS email, Phone AS phone, Position AS position,
-                       Specialization AS specialization FROM dbo.Users WHERE UserID=? AND Status='ACTIVE'
+                SELECT u.FullName AS name,u.Email AS email,u.Phone AS phone,u.CitizenId AS citizenId,u.Position AS position,u.Specialization AS specialization,
+                       u.CreatedAt AS created,r.ElderlyID AS residentId,r.DateOfBirth AS birth,r.Gender AS gender,
+                       r.Address AS address
+                FROM dbo.Users u
+                LEFT JOIN dbo.Roles roles ON u.RoleID=roles.RoleID
+                OUTER APPLY (SELECT TOP (1) e.ElderlyID,e.DateOfBirth,e.Gender,e.Address FROM dbo.ElderlyProfiles e
+                             WHERE e.UserID=u.UserID AND roles.RoleName='Elderly'
+                             ORDER BY CASE WHEN e.Status='ACTIVE' THEN 0 ELSE 1 END,e.ElderlyID DESC) r
+                WHERE u.UserID=? AND u.Status='ACTIVE'
                 """, id);
     }
 
@@ -160,11 +193,16 @@ public final class AccountRepository {
 
     /** Updates the profile only if email and password hash are still the ones read before. */
     public int updateProfile(Connection connection, int id, String name, String email, String phone,
-                             Object previousEmail, Object previousHash) throws SQLException {
+                             String specialty, String citizenId, Object previousEmail, Object previousHash)
+            throws SQLException {
         return Jdbc.update(connection, """
-                UPDATE dbo.Users SET FullName=?, Email=?, Phone=?
-                WHERE UserID=? AND Status='ACTIVE' AND Email=? AND PasswordHash=?
-                """, name, email, phone.isEmpty() ? null : phone, id, previousEmail, previousHash);
+                UPDATE u SET FullName=?, Email=?, Phone=?, CitizenId=?,
+                    Specialization=CASE WHEN r.RoleName='Doctor' AND ? IS NOT NULL THEN NULLIF(?, N'') ELSE u.Specialization END
+                FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
+                WHERE u.UserID=? AND u.Status='ACTIVE' AND u.Email=? AND u.PasswordHash=?
+                """, name, email, phone.isEmpty() ? null : phone,
+                citizenId == null || citizenId.isEmpty() ? null : citizenId,
+                specialty, specialty, id, previousEmail, previousHash);
     }
 
     /** Replaces the password hash only if it is still the one read before. */

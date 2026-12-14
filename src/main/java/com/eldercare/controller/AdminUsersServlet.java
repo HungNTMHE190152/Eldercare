@@ -5,6 +5,7 @@ import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
 import com.eldercare.model.Role;
 import com.eldercare.service.AccountService;
+import com.eldercare.utils.PageWindow;
 import com.eldercare.utils.Validation;
 import com.eldercare.view.View;
 
@@ -58,7 +59,7 @@ public final class AdminUsersServlet extends HttpServlet {
             }
             Object token = session.getAttribute(SessionKeys.CSRF);
             if (post && (token == null || !token.equals(request.getParameter("csrf")))) {
-                View.displayError(response, 403);
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                 return;
             }
             if (post) {
@@ -76,7 +77,14 @@ public final class AdminUsersServlet extends HttpServlet {
                 session.removeAttribute("adminUsersNotice");
             }
             String search = Validation.trimmed(request.getParameter("q"));
-            request.setAttribute("accounts", accounts.managedUsers(search.substring(0, Math.min(search.length(), Constants.MAX_EMAIL))));
+            request.setAttribute("account", account.get());
+            request.setAttribute("role", account.get().role().name());
+            var userRows = accounts.managedUsers(search.substring(0, Math.min(search.length(), Constants.MAX_EMAIL)));
+            var usersPage = PageWindow.of(userRows, request.getParameter("page"), PageWindow.DEFAULT_PAGE_SIZE);
+            request.setAttribute("accounts", usersPage.getItems());
+            request.setAttribute("pagination", usersPage);
+            request.setAttribute("paginationPath", "/admin/users");
+            request.setAttribute("paginationSearch", search);
             request.setAttribute("csrf", token);
             request.setAttribute("positions", Constants.POSITIONS);
             request.setAttribute("positionLabels", Constants.POSITION_LABELS);
@@ -103,7 +111,7 @@ public final class AdminUsersServlet extends HttpServlet {
             if ((!resident && (!Constants.INTERNAL_ROLES.contains(role) || name.isEmpty() || name.length() > Constants.MAX_NAME))
                     || !Validation.isEmail(email) || phone.length() > Constants.MAX_PHONE
                     || !Validation.isPasswordLength(password) || !password.equals(request.getParameter("confirmPassword"))) {
-                throw new IllegalArgumentException(Message.ACCOUNT_FORM_INVALID);
+                throw new IllegalArgumentException(Message.ACCOUNT_FORM_INVALID.formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
             }
             boolean created = resident ? accounts.createResident(userId(request), email, phone, password)
                     : accounts.create(name, email, phone, password, role, "Staff".equals(role) ? position(request) : null);

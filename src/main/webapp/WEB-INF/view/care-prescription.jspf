@@ -1,0 +1,118 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Prescription part of the doctor's exam form (Circular 26/2025/TT-BYT). Included inside the form in care.jsp. --%>
+<fieldset class="med-section">
+    <legend><h2>Đơn thuốc</h2></legend>
+    <p class="med-intro">Để trống nếu không cần kê thuốc.
+        <span class="med-limit">Tối đa ${MedicationService.MAX_DAYS} ngày · mạn tính ${MedicationService.MAX_CHRONIC_DAYS} ngày</span></p>
+    <c:if test="${knownAllergies}">
+        <div class="med-allergy" role="note">
+            <strong>Dị ứng đã ghi nhận:</strong> <c:out value="${exam.allergies}"/>
+            <label class="med-check"><input type="checkbox" name="allergyChecked" ${not empty param.allergyChecked ? 'checked' : ''}>
+                Tôi đã đối chiếu thuốc với tiền sử dị ứng và vẫn kê nếu có cảnh báo</label>
+        </div>
+    </c:if>
+    <c:if test="${not empty currentMeds}">
+        <h3>Thuốc đang dùng hoặc chờ bắt đầu</h3>
+        <p>Đánh dấu thuốc cần ngưng. Thuốc không đánh dấu được giữ nguyên.</p>
+        <div class="workflow-table-wrap"><table class="workflow-table">
+            <thead><tr><th scope="col">Thuốc</th><th scope="col">Cách dùng</th><th scope="col">Trạng thái</th><th scope="col">Ngưng</th></tr></thead>
+            <tbody><c:forEach items="${currentMeds}" var="med"><tr>
+                <th scope="row"><c:out value="${med.name}"/> <c:out value="${med.strength}"/></th>
+                <td><c:out value="${med.line}"/></td>
+                <td><span class="workflow-status"><c:out value="${medStatuses[med.status]}"/></span></td>
+                <td><input type="checkbox" name="stop" value="${med.id}" aria-label="Ngưng <c:out value='${med.name}'/>"
+                    <c:forEach items="${paramValues.stop}" var="stopped">${stopped == med.id.toString() ? 'checked' : ''}</c:forEach>></td>
+            </tr></c:forEach></tbody>
+        </table></div>
+    </c:if>
+    <%-- Only needed to tell new medicines apart from the current ones listed above. --%>
+    <c:if test="${not empty currentMeds}"><h3>Thuốc kê mới</h3></c:if>
+    <div class="med-rows" data-allergies="<c:out value='${knownAllergies ? exam.allergies : ""}'/>">
+        <c:forEach begin="1" end="8" var="row">
+            <c:set var="nameKey" value="medName${row}"/>
+            <c:set var="shown" value="${row == 1 or not empty param[nameKey]}"/>
+            <fieldset class="med-row" ${shown ? '' : 'hidden'}>
+                <legend>Thuốc ${row}</legend>
+                <button type="button" class="med-remove" aria-label="Xóa thuốc ${row}">Xóa</button>
+                <div class="workflow-fields">
+                    <label>Tên thuốc<input name="medName${row}" maxlength="150" value="<c:out value='${param[nameKey]}'/>" class="med-name" list="med-names" autocomplete="off"></label>
+                    <label>Hàm lượng<input name="medStrength${row}" maxlength="100" placeholder="Ví dụ 5mg" value="<c:out value='${param["medStrength".concat(row)]}'/>"></label>
+                    <label>Đường dùng<select name="medRoute${row}">
+                        <c:forEach items="${routes}" var="route"><option value="${route.key}" ${param['medRoute'.concat(row)] == route.key ? 'selected' : ''}>${route.value}</option></c:forEach>
+                    </select></label>
+                    <label>Liều mỗi lần<input name="medDose${row}" inputmode="decimal" placeholder="Ví dụ 1 hoặc 0.5" value="<c:out value='${param["medDose".concat(row)]}'/>"></label>
+                    <label>Đơn vị<select name="medUnit${row}">
+                        <c:forEach items="${units}" var="unit"><option ${param['medUnit'.concat(row)] == unit ? 'selected' : ''}>${unit}</option></c:forEach>
+                    </select></label>
+                    <label>Giờ uống trong ngày<input name="medTimes${row}" placeholder="08:00, 20:00" value="<c:out value='${param["medTimes".concat(row)]}'/>"></label>
+                    <label>Từ ngày<input name="medStarts${row}" type="date" min="${today}" value="<c:out value='${empty param["medStarts".concat(row)] ? today : param["medStarts".concat(row)]}'/>"></label>
+                    <label>Đến ngày<input name="medEnds${row}" type="date" min="${today}" value="<c:out value='${param["medEnds".concat(row)]}'/>"></label>
+                    <label class="workflow-wide">Hướng dẫn thêm<input name="medNote${row}" maxlength="1000" placeholder="Ví dụ uống sau ăn" value="<c:out value='${param["medNote".concat(row)]}'/>"></label>
+                    <label class="med-check"><input type="checkbox" name="medChronic${row}" ${not empty param['medChronic'.concat(row)] ? 'checked' : ''}> Bệnh mạn tính (kê đến ${MedicationService.MAX_CHRONIC_DAYS} ngày)</label>
+                </div>
+                <p class="med-warning" role="alert" hidden></p>
+            </fieldset>
+        </c:forEach>
+    </div>
+    <button type="button" class="button button-outline med-add">+ Thêm thuốc</button>
+    <%-- Suggestions only: a name outside the list is still accepted. --%>
+    <datalist id="med-names"><c:forEach items="${MedicationService.SUGGESTED_NAMES}" var="name"><option value="<c:out value='${name}'/>"></c:forEach></datalist>
+</fieldset>
+<script>
+(function () {
+    var box = document.querySelector('.med-rows');
+    if (!box) return;
+    var plain = function (text) {
+        return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/^\s*di ung\s*/, '').trim();
+    };
+    // Same rules as MedicationService.allergyMatch: skip "no allergy" entries.
+    var none = ['khong', 'khong co', 'chua ghi nhan', 'none', 'khong di ung'];
+    var allergies = (box.dataset.allergies || '').split(/[,;\n/]/).map(plain)
+        .filter(function (a) { return a.length >= 3 && none.indexOf(a) < 0; });
+    box.querySelectorAll('.med-name').forEach(function (input) {
+        var warn = input.closest('.med-row').querySelector('.med-warning');
+        var check = function () {
+            var name = plain(input.value);
+            var hit = name.length >= 3 && allergies.find(function (a) { return name.indexOf(a) >= 0 || a.indexOf(name) >= 0; });
+            warn.hidden = !hit;
+            warn.textContent = hit ? 'Cảnh báo: thuốc này có thể trùng với dị ứng "' + hit + '" của cư dân.' : '';
+        };
+        input.addEventListener('input', check);
+        check();
+    });
+    var add = document.querySelector('.med-add');
+    var visible = function () { return Array.from(box.querySelectorAll('.med-row:not([hidden])')); };
+    // "Xóa" only makes sense while there is more than one medicine.
+    var refresh = function () {
+        var rows = visible();
+        rows.forEach(function (row) { row.querySelector('.med-remove').hidden = rows.length < 2; });
+        add.hidden = !box.querySelector('.med-row[hidden]');
+    };
+    var fields = function (row) { return row.querySelectorAll('input, select'); };
+    add.addEventListener('click', function () {
+        var next = box.querySelector('.med-row[hidden]');
+        if (next) { next.hidden = false; next.querySelector('.med-name').focus(); }
+        refresh();
+    });
+    // Removing a medicine moves the ones below it up, so the rows stay numbered 1, 2, 3
+    // like the server's error messages ("Thuốc 2: ...").
+    box.querySelectorAll('.med-remove').forEach(function (button) {
+        button.addEventListener('click', function () {
+            var rows = visible(), from = rows.indexOf(button.closest('.med-row'));
+            for (var i = from; i < rows.length - 1; i++) {
+                var target = fields(rows[i]), source = fields(rows[i + 1]);
+                target.forEach(function (field, k) { field.value = source[k].value; field.checked = source[k].checked; });
+            }
+            var last = rows[rows.length - 1];
+            fields(last).forEach(function (field) {
+                field.checked = false;
+                field.value = field.tagName === 'SELECT' ? field.options[0].value : field.type === 'date' && field.name.indexOf('medStarts') === 0 ? field.min : '';
+            });
+            last.hidden = true;
+            box.querySelectorAll('.med-name').forEach(function (input) { input.dispatchEvent(new Event('input')); });
+            refresh();
+        });
+    });
+    refresh();
+})();
+</script>

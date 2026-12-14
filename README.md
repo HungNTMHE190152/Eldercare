@@ -15,18 +15,18 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\run-loca
 
 Mở [trang chủ ElderCare](http://localhost:8080/eldercare/). Dùng `Ctrl+C` trong terminal để dừng khi chạy bằng lệnh.
 
-Script dùng `mvn` trên `PATH` hoặc Maven đi kèm NetBeans 17 nếu có. Tomcat chạy theo tài khoản Windows hiện tại và chỉ nghe trên `127.0.0.1`. Script dùng bản Tomcat cài tại `C:\Program Files\Apache Software Foundation\Tomcat 10.1` và ghi cấu hình chạy trong `target`. Truyền `-TomcatHome <đường-dẫn>` hoặc `-Port 8081` khi cần. Lần đầu dùng Windows Authentication, script tải DLL JDBC x64 vào `target/jdbc-auth` và xác minh SHA-256. Dùng `-SkipBuild` để chạy lại WAR đã đóng gói.
+Script tìm Maven theo thứ tự `PATH`, `-MavenHome`, biến `MAVEN_HOME`, thư mục `%USERPROFILE%\.m2\tools\apache-maven-*`, rồi Maven đi kèm NetBeans 25/17. Tomcat chạy theo tài khoản Windows hiện tại và chỉ nghe trên `127.0.0.1`. Script dùng bản Tomcat cài tại `C:\Program Files\Apache Software Foundation\Tomcat 10.1` và ghi cấu hình chạy trong `target`. Truyền `-TomcatHome <đường-dẫn>` hoặc `-Port 8081` khi cần. Lần đầu dùng Windows Authentication, script tải DLL JDBC x64 vào `target/jdbc-auth` và xác minh SHA-256. Dùng `-SkipBuild` để chạy lại WAR đã đóng gói.
 
 ## Cấu hình SQL Server
 
-Mặc định ứng dụng dùng Windows Authentication với `THEHUNG\MSSQLSERVER01` và database `ElderCareDB_V3_Simple`. Nếu triển khai trên một instance mới, chạy `ElderCareDB_V3_Simple_29Tables.sql` một lần để tạo database và nạp danh mục. Kết nối SQL phải có quyền đọc và ghi trên các bảng tài khoản, hồ sơ, phòng giường, hợp đồng, thông báo và lịch khám được ứng dụng sử dụng.
+Mặc định ứng dụng kết nối bằng Windows Authentication tới SQL Server tại `127.0.0.1:1433`, database `ElderCareDB_V3_Simple`. Tài khoản Windows đang chạy Tomcat cần quyền đọc và ghi trên database. Có thể đặt các biến trong file `.env` (sao chép `.env.example`) hoặc trong môi trường tiến trình. Nếu SQL Server dùng cổng khác, sửa `ELDERCARE_DB_PORT`. Nếu dùng named instance qua SQL Server Browser, bỏ `ELDERCARE_DB_PORT` và đặt `ELDERCARE_DB_INSTANCE`. Với SQL Server Authentication, đặt cả `ELDERCARE_DB_USER` và `ELDERCARE_DB_PASSWORD`. Nếu triển khai trên một instance mới, chạy `ElderCareDB_V3_Simple_29Tables.sql` một lần để tạo database và nạp danh mục.
 
 | Biến môi trường | Giá trị hoặc cách dùng |
 | --- | --- |
-| `ELDERCARE_DB_HOST` | `THEHUNG` |
-| `ELDERCARE_DB_INSTANCE` | `MSSQLSERVER01` |
+| `ELDERCARE_DB_HOST` | Mặc định `127.0.0.1` |
 | `ELDERCARE_DB_NAME` | `ElderCareDB_V3_Simple` |
-| `ELDERCARE_DB_PORT` | Cổng TCP tùy chọn nếu không dùng phân giải instance qua SQL Server Browser |
+| `ELDERCARE_DB_PORT` | Mặc định `1433`; nếu dùng cổng cụ thể, ứng dụng không phân giải named instance |
+| `ELDERCARE_DB_INSTANCE` | Tùy chọn khi dùng named instance; chỉ có hiệu lực nếu không đặt `ELDERCARE_DB_PORT` |
 | `ELDERCARE_DB_USER`, `ELDERCARE_DB_PASSWORD` | Đặt cả hai trong môi trường của tiến trình Tomcat để dùng SQL Server Authentication |
 | `ELDERCARE_DB_TRUST_CERT` | Script cục bộ đặt `true` để dùng chứng chỉ tự ký. Khi triển khai với chứng chỉ tin cậy và tên máy chủ phù hợp, dùng `false`. |
 | `ELDERCARE_ADMISSION_FILES` | Thư mục lưu PDF riêng, bên ngoài webroot. Script cục bộ dùng `data/admission`. |
@@ -47,7 +47,8 @@ Yêu cầu đi theo thứ tự `controller → service → repository → SQL Se
 
 ## Tài khoản và phân quyền
 
-- Sau đăng nhập, mọi vai trò có thể mở **Hồ sơ của tôi** để cập nhật tên, email và số điện thoại hoặc đổi mật khẩu. Đổi email yêu cầu mật khẩu hiện tại. Vai trò, chức vụ và chuyên khoa được hiển thị theo dữ liệu tài khoản.
+- Sau đăng nhập, thanh điều hướng hiển thị các chức năng theo quyền của tài khoản.
+- **Hồ sơ của tôi** cho phép cập nhật họ tên, email, số điện thoại hoặc đổi mật khẩu. Đổi email yêu cầu mật khẩu hiện tại.
 - Ở trang đăng nhập, **Quên mật khẩu?** gửi OTP gồm 6 số. Mã dùng một lần, hết hạn sau 10 phút, tối đa 5 lần thử sai. Nhập mã và mật khẩu mới trong trình duyệt đã yêu cầu. Sau khi đặt lại, phiên đăng nhập dùng mật khẩu cũ hết hiệu lực khi truy cập lại khu vực tài khoản.
 
 ### Gửi OTP đặt lại mật khẩu
@@ -55,7 +56,7 @@ Yêu cầu đi theo thứ tự `controller → service → repository → SQL Se
 Nạp migration vào database của dự án một lần. Lệnh dưới dùng Windows Authentication cho máy hiện tại.
 
 ```powershell
-sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/password-reset.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/password-reset.sql
 ```
 
 Với Gmail trên Windows, cấu hình từ terminal riêng rồi khởi động lại ElderCare.
@@ -85,14 +86,13 @@ Khi triển khai Tomcat riêng, đặt `ELDERCARE_SMTP_HOST`, `ELDERCARE_SMTP_FR
 5. **Quản lý** duyệt hoặc trả lại hợp đồng để chỉnh sửa. **Người thân** mở hợp đồng đã duyệt và xác nhận trong hồ sơ.
 6. **Thu ngân** vào **Đối soát tiền trước check-in**, lập hóa đơn ban đầu theo số tiền đã thỏa thuận hoặc dùng hóa đơn tháng tiếp nhận đã có. Sau khi đối chiếu chuyển khoản hoặc tiền mặt, Thu ngân ghi nhận số tiền thực nhận và mã giao dịch/số phiếu thu. Có thể ghi nhận nhiều đợt.
    - Với **SePay**, Người thân có thể mở mục **Thanh toán online qua SePay** ngay trong chi tiết hồ sơ (`/admissions/<id>/sepay`) để thanh toán qua **Cổng thanh toán SePay** (`SEPAY_MERCHANT_ID` / `SEPAY_SECRET_KEY`) hoặc quét mã VietQR; IPN/Webhook tại `POST /webhooks/sepay` hoặc bước callback/kiểm tra đơn tự động ghi nhận giao dịch vào `dbo.Payments`, cập nhật trạng thái hóa đơn và gửi thông báo cho người thân.
-7. **Nhân viên Tiếp nhận** xem số phải thu, đã xác minh và còn thiếu trong hồ sơ. Máy chủ chỉ cho check-in trong thời gian lưu trú đã xác nhận và khi số tiền của các giao dịch thành công, đã xác minh đủ khoản ban đầu. Hệ thống kích hoạt hồ sơ cư dân, đánh dấu giường đang sử dụng và đặt lịch khám ban đầu sau một giờ theo giờ Việt Nam.
-
+7. **Nhân viên Tiếp nhận** xem số phải thu, đã xác minh và còn thiếu trong hồ sơ. Máy chủ chỉ cho check-in trong thời gian lưu trú đã xác nhận và khi số tiền của các giao dịch thành công, đã xác minh đủ khoản ban đầu. Hệ thống kích hoạt hồ sơ cư dân, đánh dấu giường đang sử dụng và thông báo Quản lý tạo lịch khám ban đầu.
 ### Cấu hình thanh toán SePay
 
-Nạp migration tùy chọn để lưu nhật ký đối soát Webhook/IPN (hệ thống vẫn hoạt động bình thường với `dbo.Payments` nếu chưa chạy script):
+Nạp script gộp cho luồng Tiếp nhận (CCCD, ở chung phòng, 9 loại phòng, 8 dịch vụ, cột SePay trên `dbo.Payments` — giữ nguyên 29 bảng gốc):
 
 ```powershell
-sqlcmd -S '.\SQLEXPRESS' -E -C -b -d ElderCareDB_V3_Simple -i scripts/sepay-payments.sql
+sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d ElderCareDB_V3_Simple -i scripts/admission-setup.sql
 ```
 
 Điền thông tin vào file `.env` (tự nạp khi chạy `scripts/run-local.ps1`):
@@ -105,6 +105,7 @@ sqlcmd -S '.\SQLEXPRESS' -E -C -b -d ElderCareDB_V3_Simple -i scripts/sepay-paym
 | `FRONTEND_URL` | URL gốc ứng dụng để SePay chuyển hướng sau thanh toán (ví dụ `http://localhost:8080/eldercare`, để trống sẽ tự lấy theo request) |
 | `SEPAY_PREFIX` | Tiền tố mã thanh toán (mặc định `EC`, tạo mã dạng `EC000042` theo `InvoiceID`) |
 | `SEPAY_BANK`, `SEPAY_ACCOUNT`, `SEPAY_WEBHOOK_API_KEY`, `SEPAY_API_TOKEN` | Tùy chọn nếu dùng thêm chế độ VietQR chuyển khoản ngân hàng trực tiếp |
+| `GEMINI_API_KEY` | Tùy chọn: khóa Gemini Vision để đọc tự động PDF scan / ảnh chụp giấy khám sức khỏe Mẫu 03 (không đặt sẽ fallback PDFBox cho PDF có text) |
 
 Thông báo được lưu trong ứng dụng. Giường được giữ riêng cho hồ sơ từ lúc nhân viên chốt giường. File PDF được tải xuống qua kiểm tra vai trò và quyền sở hữu hồ sơ.
 
@@ -132,6 +133,51 @@ Lệnh dùng Windows Authentication của người đang mở terminal. Đăng n
 3. **Người thân** mở **Kế hoạch chăm sóc** để gửi góp ý hoặc xác nhận không có thêm góp ý. Nếu có góp ý, Quản lý tạo phiên bản sửa và gửi lại. Khi gia đình không còn góp ý, Quản lý xác nhận kế hoạch cuối cùng.
 4. **Quản lý** phân từng công việc theo ca, thời điểm và chức vụ. Khu vực lấy theo phòng hiện tại của cư dân. Hệ thống kiểm tra tài khoản, kỳ lưu trú, khung giờ, khu vực, ca chồng lấn và công việc cùng thời điểm. Với ca đêm, công việc sau nửa đêm thuộc ca bắt đầu ngày hôm trước.
 5. **Staff – Chăm sóc** hoặc **Staff – Điều dưỡng** nhận thông báo trong hệ thống và xem phân công ở **Công việc chăm sóc được giao**. Admin tạo các tài khoản với chức vụ tương ứng.
+
+## Equipment Management
+
+Chạy migration trên database hiện tại để hỗ trợ phân bổ thiết bị theo tầng.
+
+```powershell
+sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/equipment-management.sql
+```
+
+- **Manager** mở **Thiết bị** để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng.
+- **Staff** có thể xem danh mục và chi tiết thiết bị.
+
+## Resident Management
+
+Chạy migration để bổ sung thông tin xử lý và lịch sử yêu cầu vào database dự án.
+
+```powershell
+sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/resident-management.sql
+```
+
+- Sau check-in, **Người thân**, **Manager** và **Staff – Tiếp nhận** mở `/eldercare/residents`. Một hồ sơ có một yêu cầu đang xử lý tại một thời điểm, và Người thân chỉ xem được cư dân đã xác minh quan hệ.
+- **Gia hạn.** Người thân đề nghị ngày hết hạn mới. Manager xét duyệt, sau đó Staff ghi nhận thủ tục hoặc mã phụ lục. Hệ thống cập nhật ngày hết hạn hợp đồng và thời gian lưu trú.
+- **Chuyển phòng.** Người thân hoặc Staff đề nghị loại phòng. Sau khi Manager duyệt, Staff chọn giường trống phù hợp. Hệ thống kiểm tra lại, đổi trạng thái hai giường và lưu cả vị trí cũ lẫn mới. Phí hợp đồng hiện hành được giữ khi chuyển phòng.
+- **Kết thúc lưu trú.** Người thân gửi yêu cầu hoặc hệ thống tự mở yêu cầu khi đến ngày hết hạn hợp đồng. Manager xét duyệt và Staff kiểm tra bàn giao, giấy tờ cùng số dư của các hóa đơn đã phát hành. Check-out đóng hồ sơ và giải phóng giường khi các nghĩa vụ đã được xác nhận và không còn hóa đơn phải thu.
+- Kết quả xét duyệt và hoàn tất xuất hiện trong mục **Thông báo cho gia đình**. Job nền kiểm tra hợp đồng hết hạn mỗi 5 phút khi Tomcat chạy. Một kỳ hợp đồng chỉ tự mở một yêu cầu hết hạn.
+
+## Daily Care and Resident Diary
+
+Run the diary migrations before opening this workflow. The final script removes the unused legacy `DailyDiaries` table only when it is empty and has no incoming foreign keys; it leaves `PasswordResetTokens` and all rows in `DailyResidentDiaries` unchanged. In the current schema this brings the user-table count from 31 to 30.
+
+```powershell
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-care-diary.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-family-feedback.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/consolidate-daily-diaries.sql
+```
+
+Swimlane: **Staff → System → Manager → Staff (if returned) → Family**.
+
+1. The Manager assigns each dated care task to a caregiver or nurse. Tasks in the medication category must be nursing tasks assigned to a Nurse. The task card includes the resident's care needs, health history, allergies, and instructions.
+2. When due, Staff starts the task and submits a separate report with the scheduled and actual times, result, status, notes, and incident flag. A completed task needs a result; a task that could not be completed needs a reason. The Manager's single task-tracking page shows the assigned Staff member and every task status, including completed and not completed. The system also reminds Staff about overdue tasks without reports.
+3. Separately, the caregivers assigned to that resident write the resident's daily diary from their observations and submit it to the Manager by 23:59 on the diary date. Diary submission does not wait for task reports and task reports do not fill or edit the diary.
+4. The Manager reviews the diary, returns it with a correction note or approves it, then publishes it as a separate action. Staff edits the diary if it is returned.
+5. Verified Family accounts can view published diaries and submit or update feedback. The system notifies Managers, who can read the feedback on the diary. The linked Resident account can view published diaries.
+
+`CareTasks` stores the status and report for each assigned task. `DailyResidentDiaries` stores one diary per resident/date with the states `DRAFT`, `PENDING_REVIEW`, `REVISION_REQUIRED`, `APPROVED`, and `PUBLISHED`. Daily task outcomes stay in `CareTasks`; they are not repeated as a diary field. Verified family comments are stored as JSON in the diary row so every family member can comment without adding another database table. The family-feedback migration copies existing comments into that column and removes the old `DailyResidentDiaryFeedback` table; run it after `daily-care-diary.sql` to keep the schema within 30 tables.
 
 ## Scheduled Video Call (SW05 — 5 màn hình)
 

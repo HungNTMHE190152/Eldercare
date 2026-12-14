@@ -11,7 +11,7 @@
             <div class="header-actions">
                 <c:choose>
                     <c:when test="${signedIn}">
-                        <a class="button" href="${pageContext.request.contextPath}/portal">Khu vực của tôi <span aria-hidden="true">↗</span></a>
+                        <a class="button" href="${pageContext.request.contextPath}/portal">Tổng quan <span aria-hidden="true">↗</span></a>
                     </c:when>
                     <c:otherwise>
                         <a class="quiet-link" href="${pageContext.request.contextPath}/login">Đăng nhập</a>

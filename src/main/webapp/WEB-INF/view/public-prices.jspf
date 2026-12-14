@@ -2,7 +2,7 @@
         <section id="prices" class="care-band">
             <div class="shell section-space">
                 <div class="section-heading"><p class="eyebrow">Loại phòng và chất lượng</p><h1>Bảng giá lưu trú</h1>
-                    <p>Giá phòng tính theo tháng. Dịch vụ chăm sóc đi kèm có bảng giá riêng bên dưới.</p>
+                    <p>Giá phòng tính theo chu kỳ 30 ngày (chưa bao gồm 10% thuế VAT). Các dịch vụ kèm theo có bảng giá riêng.</p>
                 </div>
                 <c:choose>
                     <c:when test="${catalogUnavailable}"><p class="notice">Bảng giá tạm thời chưa tải được.</p></c:when>
@@ -10,11 +10,12 @@
                     <c:otherwise>
                         <div class="workflow-table-wrap public-table">
                             <table class="workflow-table">
-                                <thead><tr><th scope="col">Loại phòng</th><th scope="col">Chất lượng</th><th scope="col">Sức chứa</th><th scope="col">Giá phòng/tháng</th></tr></thead>
+                                <thead><tr><th scope="col">Loại phòng</th><th scope="col">Phân hạng</th><th scope="col">Số giường / phòng</th><th scope="col">Đặc điểm</th><th scope="col">Giá phòng/tháng</th></tr></thead>
                                 <tbody><c:forEach items="${catalog.rooms}" var="room"><tr>
-                                    <th scope="row"><c:out value="${roomNames[room.type]}" default="${room.type}"/></th>
+                                    <th scope="row"><c:out value="${not empty room.displayName ? room.displayName : roomNames[room.type]}" default="${room.type}"/></th>
                                     <td><c:out value="${qualities[room.quality]}" default="${room.quality}"/></td>
-                                    <td>${room.capacity} người</td>
+                                    <td><c:out value="${not empty room.suggestedBeds ? room.suggestedBeds : room.capacity}"/> giường</td>
+                                    <td><c:out value="${room.description}" default="—"/></td>
                                     <td><strong><fmt:formatNumber value="${room.price}"/> ₫</strong></td>
                                 </tr></c:forEach></tbody>
                             </table>
