@@ -181,6 +181,7 @@ public final class Message {
     public static final String EMPLOYEE_BUSY = "Nhân viên đã có công việc vào cùng thời điểm.";
     public static final String SHIFT_INVALID = "Vui lòng chọn ca làm việc trong danh sách.";
     public static final String TASK_OUTSIDE_SHIFT = "Giờ thực hiện không nằm trong ca đã chọn.";
+    public static final String SHIFT_DAILY_LIMIT = "Nhân viên đã có ca trong ngày làm việc này. Tổng thời gian phân công không được vượt quá 8 giờ.";
     public static final String SHIFT_CONFLICT = "Ca làm việc bị trùng hoặc khác khu vực đã phân công.";
     public static final String PLAN_WRONG_STEP = "Kế hoạch đã thay đổi hoặc chưa đến bước này.";
     public static final String TASK_REPORT_INVALID = "Chọn trạng thái và ghi nhận kết quả công việc phù hợp.";

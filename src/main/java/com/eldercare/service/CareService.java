@@ -8,6 +8,7 @@ import com.eldercare.dto.CareTaskAssignment;
 import com.eldercare.dto.PrescriptionDraft;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
+import com.eldercare.repository.AdmissionRepository;
 import com.eldercare.repository.CareRepository;
 import com.eldercare.utils.Database;
 
@@ -15,6 +16,7 @@ import java.sql.Connection;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -50,6 +52,10 @@ public final class CareService {
     public static final int SHIFT_HOURS = 8;
     /** Start time of each shift, in the order the manager picks them. */
     public static final Map<String, LocalTime> SHIFT_STARTS = shiftStarts();
+    public static final Map<String, LocalTime> SHIFT_ENDS = Map.of(
+            "Morning", LocalTime.of(12, 0),
+            "Afternoon", LocalTime.of(17, 30),
+            "Night", LocalTime.of(23, 0));
 
     private final CareRepository care = new CareRepository();
     private final MedicationService medications = new MedicationService();
@@ -134,8 +140,17 @@ public final class CareService {
 
     public Map<String, Object> planAssignments(int id) throws SQLException {
         try (var connection = Database.connect()) {
-            return Map.of("plan", required(care.findPlan(connection, id)),
-                    "tasks", care.planTasks(connection, id), "employees", care.careEmployees(connection));
+            var plan = required(care.findPlan(connection, id));
+            var tasks = care.planTasks(connection, id);
+            var timetable = new LinkedHashMap<String, List<Map<String, Object>>>();
+            for (var task : tasks) {
+                if (!"CANCELLED".equals(task.get("status"))) {
+                    String day = task.get("localTime").toString().substring(0, 10);
+                    timetable.computeIfAbsent(day, date -> new ArrayList<>()).add(task);
+                }
+            }
+            return Map.of("plan", plan, "tasks", tasks, "timetable", timetable,
+                    "employees", care.careEmployees(connection));
         }
     }
 
@@ -177,6 +192,9 @@ public final class CareService {
             }
             var data = new LinkedHashMap<String, Object>();
             data.put("exam", exam);
+            if (exam.get("admissionId") instanceof Integer admissionId) {
+                data.put("examAdmissionServices", new AdmissionRepository().requestServices(connection, admissionId));
+            }
             data.put("readings", readings);
             data.put("abnormalCount", abnormal);
             if (readings.isEmpty()) {
@@ -386,14 +404,22 @@ public final class CareService {
                 throw new IllegalStateException("Cư dân đã kết thúc lưu trú.");
             }
             if (actor.role() == Role.FAMILY) {
-                required(care.findFamilyPlan(connection, id, actor.id()));
-                requireState(state, "WAITING_FEEDBACK");
+                var familyPlan = required(care.findFamilyPlan(connection, id, actor.id()));
                 boolean additional = "feedback".equals(action);
                 if (!additional && !"accept".equals(action)) {
                     throw new SecurityException();
                 }
+                String combinedFeedback = feedback;
+                if (additional && "REVISION_REQUIRED".equals(state)) {
+                    String previous = (String) familyPlan.get("feedback");
+                    if (previous != null && !previous.isBlank()) {
+                        combinedFeedback = previous + "\n\n" + feedback;
+                    }
+                } else {
+                    requireState(state, "WAITING_FEEDBACK");
+                }
                 care.recordFamilyResponse(connection, id, additional ? "REVISION_REQUIRED" : "FAMILY_ACCEPTED",
-                        additional, feedback, actor.id());
+                        additional, combinedFeedback, actor.id());
             } else if (actor.role() == Role.MANAGER) {
                 switch (action) {
                     case "send" -> {
@@ -755,33 +781,34 @@ public final class CareService {
 
     /**
      * Finds or creates the shift that contains the task time (see {@link #SHIFT_STARTS}).
-     * Night work after midnight belongs to the previous day's shift.
+     * Previously stored shifts may still cross midnight.
      */
     private int assignShift(Connection connection, int manager, CareTaskAssignment task, int floor) throws SQLException {
         LocalTime starts = SHIFT_STARTS.get(task.shift());
         if (starts == null) {
             throw new IllegalArgumentException(Message.SHIFT_INVALID);
         }
-        LocalTime ends = starts.plusHours(SHIFT_HOURS);
+        LocalTime ends = SHIFT_ENDS.get(task.shift());
         LocalDate workDate = task.at().toLocalDate();
-        boolean overnight = ends.isBefore(starts);
-        if (overnight && task.at().toLocalTime().isBefore(ends)) {
-            workDate = workDate.minusDays(1);
-        }
         LocalDateTime from = workDate.atTime(starts);
-        LocalDateTime until = from.plusHours(SHIFT_HOURS);
+        LocalDateTime until = workDate.atTime(ends);
         if (task.at().isBefore(from) || !task.at().isBefore(until)) {
             throw new IllegalArgumentException(Message.TASK_OUTSIDE_SHIFT);
         }
         var shifts = care.shiftsBetween(connection, task.employee(), workDate.minusDays(1), workDate.plusDays(1));
         Integer existing = null;
+        Duration scheduledDuration = Duration.ZERO;
         for (var shift : shifts) {
             LocalDate day = dateValue(shift.get("day"));
             LocalTime start = LocalTime.parse(shift.get("starts").toString());
             LocalTime end = LocalTime.parse(shift.get("ends").toString());
             LocalDateTime a = day.atTime(start);
             LocalDateTime b = (end.isAfter(start) ? day : day.plusDays(1)).atTime(end);
-            boolean sameKey = workDate.equals(day) && task.shift().equals(shift.get("name"));
+            boolean sameDay = workDate.equals(day);
+            if (sameDay && !"CANCELLED".equals(shift.get("status"))) {
+                scheduledDuration = scheduledDuration.plus(Duration.between(a, b));
+            }
+            boolean sameKey = sameDay && task.shift().equals(shift.get("name"));
             if (sameKey && "SCHEDULED".equals(shift.get("status")) && a.equals(from) && b.equals(until)
                     && Integer.valueOf(floor).equals(shift.get("floor"))) {
                 existing = (Integer) shift.get("id");
@@ -791,6 +818,9 @@ public final class CareService {
         }
         if (existing != null) {
             return existing;
+        }
+        if (scheduledDuration.plus(Duration.between(from, until)).compareTo(Duration.ofHours(SHIFT_HOURS)) > 0) {
+            throw new IllegalStateException(Message.SHIFT_DAILY_LIMIT);
         }
         return care.insertShift(connection, task.employee(), task.shift(), starts, ends, floor, manager, workDate);
     }
@@ -854,9 +884,9 @@ public final class CareService {
 
     private static Map<String, LocalTime> shiftStarts() {
         var starts = new LinkedHashMap<String, LocalTime>();
-        starts.put("Morning", LocalTime.of(6, 0));
-        starts.put("Afternoon", LocalTime.of(14, 0));
-        starts.put("Night", LocalTime.of(22, 0));
+        starts.put("Morning", LocalTime.of(7, 0));
+        starts.put("Afternoon", LocalTime.of(13, 30));
+        starts.put("Night", LocalTime.of(19, 0));
         return Collections.unmodifiableMap(starts);
     }
 }

@@ -491,13 +491,16 @@ public final class CareRepository {
                        m.StartedAt AS started,
                        e.FullName AS elderly,e.DateOfBirth AS birth,e.Gender AS gender,
                        e.MedicalHistory AS history,e.Allergies AS allergies,
-                       adm.RequestID AS admissionId, adm.MedicalDocumentPath AS medicalDoc,
+                       adm.RequestID AS admissionId, adm.MedicalDocumentPath AS medicalDoc, adm.CareRequirements AS needs,
                        (SELECT TOP (1) r.PlannedEndDate FROM dbo.ResidencyRecords r
                         WHERE r.ElderlyID=e.ElderlyID AND r.Status='ACTIVE') AS stayEnds
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
-                OUTER APPLY (SELECT TOP (1) a.RequestID, a.MedicalDocumentPath FROM dbo.AdmissionRequests a
+                OUTER APPLY (SELECT TOP (1) a.RequestID, a.MedicalDocumentPath, a.CareRequirements FROM dbo.AdmissionRequests a
                              WHERE a.ElderlyID=e.ElderlyID AND a.RequestType='ADMISSION'
-                             ORDER BY a.RequestID DESC) adm
+                             ORDER BY CASE WHEN EXISTS (
+                                 SELECT 1 FROM dbo.ResidencyRecords r
+                                 WHERE r.RequestID=a.RequestID AND r.Status='ACTIVE'
+                             ) THEN 0 ELSE 1 END, a.RequestID DESC) adm
                 WHERE m.MedicalRecordID=? AND e.Status='ACTIVE' AND m.DoctorID=?
                 """, id, doctor);
     }

@@ -1,0 +1,18 @@
+<%@ page pageEncoding="UTF-8" %>
+<div class="plan-activities">
+    <c:forEach items="${activityText.split('(?m)(?=^• )')}" var="block">
+        <c:if test="${not empty fn:trim(block)}">
+            <c:choose>
+                <c:when test="${fn:startsWith(block, '• ')}">
+                    <c:set var="parts" value="${fn:trim(fn:substring(block, 2, fn:length(block))).split('(?m)$', 2)}"/>
+                    <article class="plan-activity">
+                        <h3><c:out value="${parts[0]}"/></h3>
+                        <c:if test="${fn:length(parts) > 1}"><p><c:out value="${fn:trim(parts[1])}"/></p></c:if>
+                    </article>
+                </c:when>
+                <c:otherwise><p class="plan-activity-note"><c:out value="${block}"/></p></c:otherwise>
+            </c:choose>
+        </c:if>
+    </c:forEach>
+    <c:if test="${empty fn:trim(activityText)}"><p>Chưa có nội dung hoạt động.</p></c:if>
+</div>

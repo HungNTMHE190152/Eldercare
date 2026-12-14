@@ -1,0 +1,8 @@
+<%@ page pageEncoding="UTF-8" %>
+<header class="draft-resident">
+    <div>
+        <p>Kế hoạch #${plan.id} · <c:out value="${plan.elderly}"/></p>
+        <h2><c:out value="${plan.title}"/></h2>
+    </div>
+    <span class="workflow-status"><c:out value="${labels[plan.status]}" default="${plan.status}"/></span>
+</header>

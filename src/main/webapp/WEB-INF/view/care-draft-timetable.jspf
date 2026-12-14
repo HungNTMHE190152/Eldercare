@@ -1,0 +1,24 @@
+<%@ page pageEncoding="UTF-8" %>
+<section class="draft-suggestions draft-timetable" data-draft-timetable hidden>
+    <h3>Thời khóa biểu dự kiến</h3>
+    <p>Chỉnh lịch áp dụng hằng ngày hoặc chọn một ngày để lập lịch riêng. Chọn hoạt động phù hợp trước khi lưu kế hoạch.</p>
+    <div class="timetable-editor-controls">
+        <button class="button button-outline" type="button" data-default-day>Lịch hằng ngày</button>
+        <label>Ngày cần điều chỉnh<input type="date" data-specific-day></label>
+    </div>
+    <h4 data-day-heading></h4>
+    <div data-timetable-rows></div>
+    <template data-timetable-row>
+        <div class="timetable-editor-row">
+            <label>Giờ<input type="time" data-slot-time></label>
+            <label>Hoạt động<input type="text" maxlength="150" data-slot-title></label>
+            <button class="button button-outline" type="button" data-remove-slot>Xóa</button>
+        </div>
+    </template>
+    <div class="timetable-editor-actions">
+        <button class="button button-outline" type="button" data-generate-slots>Tạo lịch mẫu</button>
+        <button class="button button-outline" type="button" data-add-slot>Thêm khung giờ</button>
+        <button class="button button-outline" type="button" data-reset-day hidden>Dùng lại lịch hằng ngày</button>
+    </div>
+    <p data-timetable-status aria-live="polite"></p>
+</section>

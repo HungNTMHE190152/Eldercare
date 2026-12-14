@@ -1,0 +1,54 @@
+<%@ page pageEncoding="UTF-8" %>
+<section class="workflow-card assignment-timetable" id="daily-timetable">
+    <header class="assignment-task-heading">
+        <div>
+            <h2>Thời khóa biểu hằng ngày</h2>
+            <p><c:out value="${plan.elderly}"/> · Kế hoạch #${plan.id}</p>
+        </div>
+        <span class="workflow-status">${fn:length(timetable)} ngày có lịch</span>
+    </header>
+    <c:choose>
+        <c:when test="${empty timetable}">
+            <p>Thời khóa biểu sẽ hiển thị khi có công việc được phân công.</p>
+        </c:when>
+        <c:otherwise>
+            <c:set var="selectedDay" value="${not empty timetable[param.timetableDay] ? param.timetableDay : ''}"/>
+            <form class="assignment-task-filter" method="get" action="#daily-timetable">
+                <label>Ngày thực hiện
+                    <select name="timetableDay">
+                        <option value="">Tất cả ngày có lịch</option>
+                        <c:forEach items="${timetable}" var="day">
+                            <option value="${day.key}" ${selectedDay == day.key ? 'selected' : ''}><fmt:formatDate value="${day.value[0].scheduled}" pattern="EEEE, dd/MM/yyyy"/></option>
+                        </c:forEach>
+                    </select>
+                </label>
+                <c:if test="${not empty taskStatus}"><input type="hidden" name="taskStatus" value="${taskStatus}"></c:if>
+                <button class="button button-outline" type="submit">Xem lịch</button>
+            </form>
+            <c:forEach items="${timetable}" var="day">
+                <c:if test="${empty selectedDay or selectedDay == day.key}">
+                    <section class="timetable-day">
+                        <h3><fmt:formatDate value="${day.value[0].scheduled}" pattern="EEEE, dd/MM/yyyy"/></h3>
+                        <table class="timetable-table">
+                            <thead><tr><th scope="col">Giờ và ca</th><th scope="col">Hoạt động chăm sóc</th><th scope="col">Phụ trách và khu vực</th><th scope="col">Trạng thái</th></tr></thead>
+                            <tbody>
+                                <c:forEach items="${day.value}" var="slot">
+                                    <tr>
+                                        <td><strong><fmt:formatDate value="${slot.scheduled}" pattern="HH:mm"/></strong><small><c:out value="${states[slot.shift]}" default="${slot.shift}"/></small></td>
+                                        <td>
+                                            <a href="${root}/plan/${plan.id}/tasks#task-${slot.id}"><c:out value="${slot.title}"/></a>
+                                            <small><c:out value="${categoryLabels[slot.category]}" default="Chưa phân nhóm"/></small>
+                                            <c:if test="${not empty slot.description}"><p><c:out value="${slot.description}"/></p></c:if>
+                                        </td>
+                                        <td><strong><c:out value="${slot.staff}"/></strong><small><c:out value="${slot.location}" default="Chưa xác định"/></small></td>
+                                        <td><span class="workflow-status"><c:out value="${taskStates[slot.status]}" default="${slot.status}"/></span></td>
+                                    </tr>
+                                </c:forEach>
+                            </tbody>
+                        </table>
+                    </section>
+                </c:if>
+            </c:forEach>
+        </c:otherwise>
+    </c:choose>
+</section>
