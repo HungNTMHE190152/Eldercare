@@ -411,8 +411,8 @@ public final class CareRepository {
         return one(connection, """
                 SELECT TOP (1) e.ElderlyID AS id,e.FullName AS name,e.DateOfBirth AS birth,e.Gender AS gender,
                        e.MedicalHistory AS history,e.Allergies AS allergies,rm.RoomNumber AS room,b.BedNumber AS bed,
-                       a.CareRequirements AS needs, r.RequestID AS admission, r.StartDate AS residentSince,
-                       r.PlannedEndDate AS stayEnds, l.BuildingName AS building,l.FloorNumber AS floor
+                       a.CareRequirements AS needs, r.RequestID AS admission, a.MedicalDocumentPath AS medicalDoc,
+                       r.StartDate AS residentSince, r.PlannedEndDate AS stayEnds, l.BuildingName AS building,l.FloorNumber AS floor
                 FROM dbo.ElderlyProfiles e JOIN dbo.ResidencyRecords r ON r.ElderlyID=e.ElderlyID
                 JOIN dbo.AdmissionRequests a ON a.RequestID=r.RequestID JOIN dbo.Beds b ON b.BedID=r.BedID
                 JOIN dbo.Rooms rm ON rm.RoomID=b.RoomID JOIN dbo.FacilityLocations l ON l.FloorID=rm.FloorID
@@ -489,9 +489,13 @@ public final class CareRepository {
                        m.TreatmentPlan AS treatment,m.CareRecommendation AS recommendation,m.ExaminationDate AS examined,
                        e.FullName AS elderly,e.DateOfBirth AS birth,e.Gender AS gender,
                        e.MedicalHistory AS history,e.Allergies AS allergies,
+                       adm.RequestID AS admissionId, adm.MedicalDocumentPath AS medicalDoc,
                        (SELECT TOP (1) r.PlannedEndDate FROM dbo.ResidencyRecords r
                         WHERE r.ElderlyID=e.ElderlyID AND r.Status='ACTIVE') AS stayEnds
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
+                OUTER APPLY (SELECT TOP (1) a.RequestID, a.MedicalDocumentPath FROM dbo.AdmissionRequests a
+                             WHERE a.ElderlyID=e.ElderlyID AND a.RequestType='ADMISSION'
+                             ORDER BY a.RequestID DESC) adm
                 WHERE m.MedicalRecordID=? AND e.Status='ACTIVE' AND m.DoctorID=?
                 """, id, doctor);
     }

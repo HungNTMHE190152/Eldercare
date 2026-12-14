@@ -1,0 +1,64 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<dialog class="adm-pdf-modal" id="adm-pdf-modal" aria-labelledby="adm-pdf-title">
+    <div class="adm-pdf-head">
+        <strong id="adm-pdf-title">Xem tài liệu</strong>
+        <div class="adm-pdf-actions">
+            <a class="adm-doc-btn" id="adm-pdf-open" href="#" target="_blank" rel="noopener">Mở tab mới</a>
+            <a class="adm-doc-btn" id="adm-pdf-download" href="#">Tải về</a>
+            <button type="button" class="adm-pdf-close" id="adm-pdf-close" aria-label="Đóng">×</button>
+        </div>
+    </div>
+    <iframe class="adm-pdf-frame" id="adm-pdf-frame" title="Xem trước tài liệu"></iframe>
+    <div class="adm-pdf-img-wrap" id="adm-pdf-img-wrap" hidden>
+        <img class="adm-pdf-img" id="adm-pdf-img" alt="Xem trước tài liệu ảnh">
+    </div>
+</dialog>
+<script>
+    (function () {
+        var pdfModal = document.getElementById('adm-pdf-modal');
+        var pdfFrame = document.getElementById('adm-pdf-frame');
+        var pdfImgWrap = document.getElementById('adm-pdf-img-wrap');
+        var pdfImg = document.getElementById('adm-pdf-img');
+        var pdfTitle = document.getElementById('adm-pdf-title');
+        var pdfOpen = document.getElementById('adm-pdf-open');
+        var pdfDownload = document.getElementById('adm-pdf-download');
+        var pdfClose = document.getElementById('adm-pdf-close');
+        if (!pdfModal || !pdfFrame || typeof pdfModal.showModal !== 'function') { return; }
+        function closePdfModal() {
+            pdfModal.close();
+            pdfFrame.removeAttribute('src');
+            if (pdfImg) { pdfImg.removeAttribute('src'); }
+        }
+        document.querySelectorAll('[data-pdf-preview]').forEach(function (link) {
+            link.addEventListener('click', function (e) {
+                if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) { return; }
+                e.preventDefault();
+                var url = link.getAttribute('data-pdf-preview');
+                var isImage = link.getAttribute('data-doc-image') === 'true';
+                pdfTitle.textContent = link.getAttribute('data-pdf-title') || 'Xem tài liệu';
+                pdfOpen.href = url;
+                pdfDownload.href = url + (url.indexOf('?') >= 0 ? '&download=1' : '?download=1');
+                if (isImage && pdfImgWrap && pdfImg) {
+                    pdfFrame.hidden = true;
+                    pdfFrame.removeAttribute('src');
+                    pdfImgWrap.hidden = false;
+                    pdfImg.src = url;
+                } else {
+                    if (pdfImgWrap) { pdfImgWrap.hidden = true; }
+                    if (pdfImg) { pdfImg.removeAttribute('src'); }
+                    pdfFrame.hidden = false;
+                    pdfFrame.src = url + '#view=FitH';
+                }
+                pdfModal.showModal();
+            });
+        });
+        pdfClose.addEventListener('click', closePdfModal);
+        pdfModal.addEventListener('click', function (e) {
+            if (e.target === pdfModal) { closePdfModal(); }
+        });
+        pdfModal.addEventListener('cancel', function () {
+            pdfFrame.removeAttribute('src');
+            if (pdfImg) { pdfImg.removeAttribute('src'); }
+        });
+    })();
+</script>

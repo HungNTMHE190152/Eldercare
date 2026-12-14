@@ -165,14 +165,33 @@
                     <c:if test="${exam.status == 'COMPLETED'}"> · <span class="workflow-status">Đã khám</span></c:if></p>
                 <dl class="workflow-facts">
                     <dt>Tuổi</dt><dd>${exam.age} tuổi · <c:out value="${exam.gender}"/></dd>
-                    <dt>Tiền sử bệnh</dt><dd><c:out value="${exam.history}" default="—"/></dd>
+                    <dt>Tiền sử bệnh</dt><dd style="white-space:pre-line;"><c:out value="${exam.history}" default="—"/></dd>
                     <dt>Dị ứng</dt><dd><c:out value="${exam.allergies}" default="—"/></dd>
+                    <c:if test="${not empty exam.medicalDoc and not empty exam.admissionId}">
+                        <dt>Hồ sơ bệnh án gốc</dt><dd><a class="button button-outline button-small" href="${pageContext.request.contextPath}/admissions/${exam.admissionId}/medical" target="_blank" rel="noopener">Xem Giấy khám / Bệnh án (PDF/Ảnh)</a></dd>
+                    </c:if>
                 </dl>
             </section>
             <section class="workflow-card workflow-action">
                 <h2>Chỉ số sức khỏe ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám</h2>
                 <c:choose>
-                    <c:when test="${empty readings}"><p class="notice">Chưa có chỉ số nào trong ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám.</p></c:when>
+                    <c:when test="${empty readings}">
+                        <p class="notice">Chưa có chỉ số nào trong ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám.</p>
+                        <c:if test="${not empty baselineReadings}">
+                            <p style="margin-top:.6rem; font-weight:600;">Chỉ số sức khỏe đã ghi nhận gần nhất (bao gồm chỉ số lúc nhập hồ sơ):</p>
+                            <div class="workflow-table-wrap"><table class="workflow-table">
+                                <thead><tr><th scope="col">Thời điểm</th><th scope="col">Nhịp tim (lần/phút)</th><th scope="col">Huyết áp (mmHg)</th><th scope="col">SpO2 (%)</th><th scope="col">Nhiệt độ (°C)</th><th scope="col">Đường huyết (mg/dL)</th></tr></thead>
+                                <tbody><c:forEach items="${baselineReadings}" var="reading"><tr>
+                                    <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM/yyyy HH:mm"/></th>
+                                    <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/></td>
+                                    <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/></td>
+                                    <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/></td>
+                                    <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/></td>
+                                    <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/></td>
+                                </tr></c:forEach></tbody>
+                            </table></div>
+                        </c:if>
+                    </c:when>
                     <c:otherwise>
                         <c:choose>
                             <c:when test="${abnormalCount > 0}"><p class="error" role="status">Có ${abnormalCount} chỉ số vượt ngưỡng cảnh báo.</p></c:when>
@@ -326,8 +345,11 @@
                         <dt>Cư dân</dt><dd><c:out value="${resident.name}"/></dd>
                         <dt>Khu vực</dt><dd><c:out value="${resident.building}"/> · Tầng ${resident.floor}</dd>
                         <dt>Nhu cầu chăm sóc</dt><dd><c:out value="${resident.needs}" default="—"/></dd>
-                        <dt>Tiền sử bệnh</dt><dd><c:out value="${resident.history}" default="—"/></dd>
+                        <dt>Tiền sử bệnh</dt><dd style="white-space:pre-line;"><c:out value="${resident.history}" default="—"/></dd>
                         <dt>Dị ứng</dt><dd><c:out value="${resident.allergies}" default="—"/></dd>
+                        <c:if test="${not empty resident.medicalDoc and not empty resident.admission}">
+                            <dt>Hồ sơ bệnh án gốc</dt><dd><a class="button button-outline button-small" href="${pageContext.request.contextPath}/admissions/${resident.admission}/medical" target="_blank" rel="noopener">Xem Giấy khám / Bệnh án (PDF/Ảnh)</a></dd>
+                        </c:if>
                         <dt>Dịch vụ</dt><dd><c:forEach items="${services}" var="service" varStatus="loop"><c:out value="${service.label}"/>${loop.last ? '' : ', '}</c:forEach></dd>
                         <dt>Khuyến nghị bác sĩ</dt><dd><c:out value="${recommendation.recommendation}" default="Chưa có khuyến nghị đã lưu."/></dd>
                         <dt>Kết quả khám</dt><dd><c:out value="${recommendation.findings}" default="—"/></dd>

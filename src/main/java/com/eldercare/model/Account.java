@@ -9,6 +9,14 @@ public record Account(int id, String fullName, Role role, String position) {
                 || role == Role.STAFF && (position == null || position.isBlank() || "Receptionist".equalsIgnoreCase(position));
     }
 
+    public boolean isAdmissionsViewer() {
+        return isAdmissionsOperator() || role == Role.ELDERLY;
+    }
+
+    public boolean canViewMedicalDocument() {
+        return isAdmissionsViewer() || role == Role.DOCTOR || isNurse();
+    }
+
     public boolean isCashier() {
         return role == Role.STAFF && "Cashier".equalsIgnoreCase(position);
     }

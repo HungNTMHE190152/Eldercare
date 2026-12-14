@@ -21,6 +21,10 @@
                 <p class="adm-page-sub">Thanh toán hóa đơn tháng đầu để hoàn tất điều kiện tiếp nhận vào ở cho người cao tuổi.</p>
             </div>
             <div class="adm-head-actions">
+                <c:if test="${not empty entry.invoice and not entry.invoice.conflict}">
+                    <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf" target="_blank" rel="noopener">Xem Hóa đơn (PDF)</a>
+                    <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf?download=1">Tải PDF</a>
+                </c:if>
                 <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/${entry.id}">← Chi tiết hồ sơ</a>
             </div>
         </section>
@@ -60,6 +64,10 @@
                     <c:choose>
                         <c:when test="${entry.invoice.paid}">
                             <p class="adm-callout adm-callout--ok" id="sepay-status-banner">Đã xác minh thanh toán đủ. Bộ phận Tiếp nhận có thể làm thủ tục tiếp nhận vào ở khi người cao tuổi đến trung tâm.</p>
+                            <div class="actions" style="margin-top:.75rem;">
+                                <a class="button" href="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf" target="_blank" rel="noopener">Xem Biên nhận thanh toán (PDF)</a>
+                                <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf?download=1">Tải PDF</a>
+                            </div>
                         </c:when>
                         <c:when test="${not entry.invoice.collectible}">
                             <p class="adm-callout adm-callout--error">Hóa đơn này hiện không ở trạng thái cho phép thanh toán.</p>

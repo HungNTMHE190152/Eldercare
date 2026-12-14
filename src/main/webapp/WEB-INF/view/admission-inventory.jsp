@@ -1,6 +1,8 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
+<%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
+<fmt:setLocale value="vi_VN"/>
 <c:set var="availCount" value="0"/>
 <c:set var="reservedCount" value="0"/>
 <c:set var="occupiedCount" value="0"/>
@@ -42,10 +44,69 @@
             <div class="adm-kpi"><span>Đang sử dụng</span><strong>${occupiedCount}</strong></div>
         </div>
 
+        <div style="margin-top:1rem;">
+            <nav class="adm-mode-tabs" aria-label="Chế độ cài đặt phòng">
+                <a class="adm-mode-btn ${activeTab != 'pricing' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admissions/inventory">Kho giường thực tế (${fn:length(beds)})</a>
+                <a class="adm-mode-btn ${activeTab == 'pricing' ? 'is-active' : ''}" href="${pageContext.request.contextPath}/admissions/inventory?tab=pricing">Cài đặt giá phòng (${fn:length(roomTypes)})</a>
+            </nav>
+        </div>
+
+        <c:if test="${not empty notice}">
+            <p class="adm-callout adm-callout--ok" role="status"><c:out value="${notice}"/></p>
+        </c:if>
         <c:if test="${not empty error}">
             <p class="adm-callout adm-callout--error" role="alert"><c:out value="${error}"/></p>
         </c:if>
 
+        <c:choose>
+            <c:when test="${activeTab == 'pricing'}">
+                <section class="adm-stack" style="margin-top:1.15rem;">
+                    <p class="adm-callout adm-callout--ok" style="margin-top:0;">
+                        <strong>Cài đặt đơn giá theo loại phòng</strong>
+                        Giá mới áp dụng cho bảng giá công khai, hồ sơ đăng ký mới và hợp đồng chưa lập; các hợp đồng đã duyệt giữ nguyên đơn giá đã ký.
+                    </p>
+                    <div class="adm-table-wrap" style="margin-top:0;">
+                        <table class="adm-table" style="min-width:54rem;">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Loại phòng</th>
+                                    <th scope="col">Quy mô</th>
+                                    <th scope="col">Mô tả hiển thị</th>
+                                    <th scope="col">Đơn giá / tháng (₫) &amp; Lưu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <c:forEach items="${roomTypes}" var="rt">
+                                    <c:set var="priceVal" value="${rt.price.longValue()}"/>
+                                    <tr>
+                                        <td>
+                                            <span class="adm-room-main-line"><c:out value="${rt.labelVi}" default="${rt.label}"/></span>
+                                            <span class="adm-room-sub-line"><c:out value="${rt.qualityKey}"/> · <fmt:formatNumber value="${rt.price}"/> ₫/tháng</span>
+                                        </td>
+                                        <td>
+                                            <span class="adm-room-main-line">${rt.roomCount} phòng</span>
+                                            <span class="adm-room-sub-line">Trống ${rt.availableBeds} / ${rt.totalBeds} giường</span>
+                                        </td>
+                                        <td colspan="2">
+                                            <form class="adm-price-form" method="post">
+                                                <input type="hidden" name="csrf" value="${csrf}">
+                                                <input type="hidden" name="action" value="updatePrice">
+                                                <input type="hidden" name="roomTypeId" value="${rt.id}">
+                                                <input class="adm-price-desc" style="flex:1 1 16rem;" name="description" maxlength="500"
+                                                       value="<c:out value='${rt.description}'/>" placeholder="Mô tả tiện nghi phòng..." aria-label="Mô tả ${fn:escapeXml(rt.labelVi)}">
+                                                <input type="number" name="price" min="0" max="1000000000" step="50000"
+                                                       value="${priceVal}" required aria-label="Đơn giá tháng ${fn:escapeXml(rt.labelVi)}">
+                                                <button type="submit" class="button button-small">Lưu giá</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                </c:forEach>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </c:when>
+            <c:otherwise>
         <section class="adm-stack" style="margin-top:1.15rem;">
                 <c:choose>
                     <c:when test="${empty beds}">
@@ -140,6 +201,8 @@
                     </c:otherwise>
                 </c:choose>
         </section>
+            </c:otherwise>
+        </c:choose>
     </main>
 
     <dialog class="modal workflow-card" id="add-bed-modal" aria-labelledby="add-bed-title">
@@ -182,7 +245,7 @@
                 if (closeBtn) { closeBtn.addEventListener('click', function () { addModal.close(); }); }
                 if (cancelBtn) { cancelBtn.addEventListener('click', function () { addModal.close(); }); }
                 addModal.addEventListener('click', function (e) { if (e.target === addModal) { addModal.close(); } });
-                <c:if test="${not empty error}">addModal.showModal();</c:if>
+                <c:if test="${not empty error and activeTab != 'pricing'}">addModal.showModal();</c:if>
             }
             var qInput = document.getElementById('inv-q');
             var bSel = document.getElementById('inv-building');
