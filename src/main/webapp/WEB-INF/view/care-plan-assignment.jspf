@@ -79,10 +79,10 @@
                             </label>
                             <label>Ca làm việc<select name="shift" aria-describedby="assignment-shift-note" required>
                                 <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
-                                    <option value="${shift.key}" data-start="${shift.value}" ${param.shift == shift.key ? 'selected' : ''}>${states[shift.key]} (${shift.value}–${shift.value.plusHours(CareService.SHIFT_HOURS)})</option>
+                                    <option value="${shift.key}" data-start="${shift.value}" data-end="${CareService.SHIFT_ENDS[shift.key]}" ${param.shift == shift.key ? 'selected' : ''}>${states[shift.key]} (${shift.value}–${CareService.SHIFT_ENDS[shift.key]})</option>
                                 </c:forEach>
                             </select></label>
-                            <small class="workflow-wide" id="assignment-shift-note" aria-live="polite">Ca đêm từ 00:00 đến trước 06:00 thuộc ca bắt đầu ngày hôm trước.</small>
+                            <small class="workflow-wide" id="assignment-shift-note" aria-live="polite">Giờ ngoài các khung ca không dùng để phân công.</small>
                         </div>
                     </fieldset>
                     <div class="assignment-form-footer">
@@ -90,7 +90,7 @@
                         <button class="button" name="action" value="assign">Lưu phân công</button>
                     </div>
                 </form>
-                <script src="${pageContext.request.contextPath}/assets/js/care-assignment.js?v=4" defer></script>
+                <script src="${pageContext.request.contextPath}/assets/js/care-assignment.js?v=6" defer></script>
             </c:otherwise>
         </c:choose>
     </section>
@@ -108,7 +108,7 @@
             <h2>Khung giờ các ca</h2>
             <dl class="assignment-shifts">
                 <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
-                    <div><dt><c:out value="${states[shift.key]}"/></dt><dd>${shift.value}–${shift.value.plusHours(CareService.SHIFT_HOURS)}</dd></div>
+                    <div><dt><c:out value="${states[shift.key]}"/></dt><dd>${shift.value}–${CareService.SHIFT_ENDS[shift.key]}</dd></div>
                 </c:forEach>
             </dl>
             <a class="quiet-link" href="${root}/assignments">Mở bảng điều phối theo ca →</a>

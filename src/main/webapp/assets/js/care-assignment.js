@@ -33,13 +33,15 @@ if (assignmentForm) {
         const hourMinute = at.value.slice(11, 16);
         const shifts = Array.from(shift.options);
         const matching = hourMinute
-            ? shifts.findLast(option => hourMinute >= option.dataset.start) ?? shifts.at(-1)
+            ? shifts.find(option => hourMinute >= option.dataset.start && hourMinute < option.dataset.end)
             : null;
         if (matching && chooseShift) shift.value = matching.value;
         const mismatch = matching && shift.value !== matching.value;
         const message = mismatch ? "Giờ thực hiện thuộc " + matching.textContent.trim() + "." : "";
+        const outside = hourMinute && !matching ? "Giờ này nằm ngoài các khung ca. Chọn giờ thực hiện khác." : "";
+        at.setCustomValidity(outside);
         shift.setCustomValidity(message);
-        shiftNote.textContent = message || initialShiftNote;
+        shiftNote.textContent = outside || message || initialShiftNote;
     }
 
     const catalog = assignmentForm.querySelector("[data-task-catalog]");

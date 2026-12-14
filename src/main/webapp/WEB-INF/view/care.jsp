@@ -6,7 +6,7 @@
 <fmt:setLocale value="vi_VN"/>
 <fmt:setTimeZone value="Asia/Ho_Chi_Minh"/>
 <c:set var="root" value="${pageContext.request.contextPath}/care"/>
-<c:set var="states" value="${{'Morning':'Ca sáng', 'Afternoon':'Ca chiều', 'Night':'Ca đêm'}}"/>
+<c:set var="states" value="${{'Morning':'Ca sáng', 'Afternoon':'Ca chiều', 'Night':'Ca tối'}}"/>
 <c:choose>
     <c:when test="${not empty dailyDiary}"><c:set var="pageTitle" value="Nhật ký cư dân"/></c:when>
     <c:when test="${not empty exam}"><c:set var="pageTitle" value="Lịch khám và khuyến nghị"/></c:when>
@@ -756,7 +756,7 @@
     <%@ include file="pagination.jspf" %>
 </main>
 <c:if test="${role == 'MANAGER'}">
-    <script defer src="${pageContext.request.contextPath}/assets/js/care-draft-timetable.js?v=1"></script>
+    <script defer src="${pageContext.request.contextPath}/assets/js/care-draft-timetable.js?v=2"></script>
 </c:if>
 </body>
 </html>

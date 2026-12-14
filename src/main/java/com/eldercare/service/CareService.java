@@ -50,6 +50,10 @@ public final class CareService {
     public static final int SHIFT_HOURS = 8;
     /** Start time of each shift, in the order the manager picks them. */
     public static final Map<String, LocalTime> SHIFT_STARTS = shiftStarts();
+    public static final Map<String, LocalTime> SHIFT_ENDS = Map.of(
+            "Morning", LocalTime.of(12, 0),
+            "Afternoon", LocalTime.of(17, 30),
+            "Night", LocalTime.of(23, 0));
 
     private final CareRepository care = new CareRepository();
     private final MedicationService medications = new MedicationService();
@@ -735,21 +739,17 @@ public final class CareService {
 
     /**
      * Finds or creates the shift that contains the task time (see {@link #SHIFT_STARTS}).
-     * Night work after midnight belongs to the previous day's shift.
+     * Previously stored shifts may still cross midnight.
      */
     private int assignShift(Connection connection, int manager, CareTaskAssignment task, int floor) throws SQLException {
         LocalTime starts = SHIFT_STARTS.get(task.shift());
         if (starts == null) {
             throw new IllegalArgumentException(Message.SHIFT_INVALID);
         }
-        LocalTime ends = starts.plusHours(SHIFT_HOURS);
+        LocalTime ends = SHIFT_ENDS.get(task.shift());
         LocalDate workDate = task.at().toLocalDate();
-        boolean overnight = ends.isBefore(starts);
-        if (overnight && task.at().toLocalTime().isBefore(ends)) {
-            workDate = workDate.minusDays(1);
-        }
         LocalDateTime from = workDate.atTime(starts);
-        LocalDateTime until = from.plusHours(SHIFT_HOURS);
+        LocalDateTime until = workDate.atTime(ends);
         if (task.at().isBefore(from) || !task.at().isBefore(until)) {
             throw new IllegalArgumentException(Message.TASK_OUTSIDE_SHIFT);
         }
@@ -777,7 +777,7 @@ public final class CareService {
         if (existing != null) {
             return existing;
         }
-        if (scheduledDuration.plusHours(SHIFT_HOURS).compareTo(Duration.ofHours(SHIFT_HOURS)) > 0) {
+        if (scheduledDuration.plus(Duration.between(from, until)).compareTo(Duration.ofHours(SHIFT_HOURS)) > 0) {
             throw new IllegalStateException(Message.SHIFT_DAILY_LIMIT);
         }
         return care.insertShift(connection, task.employee(), task.shift(), starts, ends, floor, manager, workDate);
@@ -842,9 +842,9 @@ public final class CareService {
 
     private static Map<String, LocalTime> shiftStarts() {
         var starts = new LinkedHashMap<String, LocalTime>();
-        starts.put("Morning", LocalTime.of(6, 0));
-        starts.put("Afternoon", LocalTime.of(14, 0));
-        starts.put("Night", LocalTime.of(22, 0));
+        starts.put("Morning", LocalTime.of(7, 0));
+        starts.put("Afternoon", LocalTime.of(13, 30));
+        starts.put("Night", LocalTime.of(19, 0));
         return Collections.unmodifiableMap(starts);
     }
 }

@@ -54,7 +54,7 @@
             <tbody>
                 <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
                     <tr>
-                        <th scope="row"><c:out value="${states[shift.key]}"/><small>${shift.value}–${shift.value.plusHours(CareService.SHIFT_HOURS)}</small></th>
+                        <th scope="row"><c:out value="${states[shift.key]}"/><small>${shift.value}–${CareService.SHIFT_ENDS[shift.key]}</small></th>
                         <c:forEach items="${staffWeekDays}" var="day">
                             <td class="${day == today ? 'staff-week-today' : ''}">
                                 <c:if test="${empty staffWeekGrid[shift.key][day]}"><span class="staff-week-empty" aria-label="Không có công việc">—</span></c:if>
@@ -81,7 +81,7 @@
             </tbody>
         </table>
     </div>
-    <p class="staff-week-note">Ca đêm nằm ở ngày bắt đầu ca. Công việc sau nửa đêm hiển thị thêm ngày thực hiện trên thẻ.</p>
+    <p class="staff-week-note">Công việc thuộc ca cũ vẫn hiển thị giờ thực hiện đã lưu.</p>
 </section>
 <c:if test="${not empty tasks}">
     <section class="workflow-card staff-week-card">

@@ -31,7 +31,7 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
         ["08:00", "Hỗ trợ bữa sáng"],
         ["11:30", "Hỗ trợ bữa trưa"],
         ["15:00", "Hoạt động theo sở thích"],
-        ["17:30", "Hỗ trợ bữa tối"],
+        ["19:00", "Hỗ trợ bữa tối"],
         ["20:00", "Chuẩn bị giờ nghỉ"]
     ];
 
