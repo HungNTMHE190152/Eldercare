@@ -238,21 +238,26 @@
                 }
             }
 
-            if (qInput) { qInput.addEventListener('input', applyFilter); }
-            if (bSel) { bSel.addEventListener('change', applyFilter); }
-            if (tSel) { tSel.addEventListener('change', applyFilter); }
-            if (sSel) { sSel.addEventListener('change', applyFilter); }
+            function updateFilter() {
+                page = 1;
+                applyFilter();
+            }
+            if (qInput) { qInput.addEventListener('input', updateFilter); }
+            if (bSel) { bSel.addEventListener('change', updateFilter); }
+            if (tSel) { tSel.addEventListener('change', updateFilter); }
+            if (sSel) { sSel.addEventListener('change', updateFilter); }
             if (resetBtn) {
                 resetBtn.addEventListener('click', function () {
                     if (qInput) { qInput.value = ''; }
                     if (bSel) { bSel.value = ''; }
                     if (tSel) { tSel.value = ''; }
                     if (sSel) { sSel.value = ''; }
-                    applyFilter();
+                    updateFilter();
                 });
             }
             document.getElementById('inv-previous').addEventListener('click', function () { page--; applyFilter(); });
             document.getElementById('inv-next').addEventListener('click', function () { page++; applyFilter(); });
+            applyFilter();
         })();
     </script>
 </body>
