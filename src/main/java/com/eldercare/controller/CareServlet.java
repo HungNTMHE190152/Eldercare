@@ -118,7 +118,6 @@ public final class CareServlet extends HttpServlet {
             request.setAttribute("categoryLabels", Constants.CARE_CATEGORY_LABELS);
             request.setAttribute("categoryOptions", Constants.CARE_CATEGORIES);
             request.setAttribute("diaryLabels", Constants.DAILY_DIARY_STATUS_LABELS);
-            request.setAttribute("shiftLabels", Constants.SHIFT_LABELS);
             request.setAttribute("today", LocalDate.now(CenterTime.ZONE).toString());
             request.setAttribute("now", LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0).toString());
             String path = Objects.toString(request.getPathInfo(), "/");

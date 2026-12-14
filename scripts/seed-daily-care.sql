@@ -1,6 +1,6 @@
 /*
    Seed one realistic daily-care workflow for local development.
-   Run scripts/daily-care-diary.sql first, then run this file against ElderCareDB_V3_Simple.
+   Run the diary migrations listed in README.md first, then run this file against ElderCareDB_V3_Simple.
    Safe to re-run: seed users, resident, plan, shifts, tasks and diary are found by stable keys.
    Pending tasks are scheduled in the last 20 minutes so the demo can start immediately.
 
@@ -262,19 +262,14 @@ BEGIN TRY
           AND CONVERT(DATE, existing.ScheduledTime) = @Today
     );
 
-    INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,ShiftName,Status)
-    SELECT DISTINCT @ResidentID,@Today,shift.ShiftName,'DRAFT'
-    FROM @TaskSeed seed JOIN dbo.ShiftAssignments shift ON shift.AssignmentID=seed.AssignmentID
-    WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.DailyResidentDiaries diary
-        WHERE diary.ElderlyID=@ResidentID AND diary.DiaryDate=@Today
-          AND diary.ShiftName=shift.ShiftName
+    IF NOT EXISTS (
+        SELECT 1 FROM dbo.DailyResidentDiaries
+        WHERE ElderlyID=@ResidentID AND DiaryDate=@Today
     )
-      AND NOT EXISTS (
-        SELECT 1 FROM dbo.DailyResidentDiaries diary
-        WHERE diary.ElderlyID=@ResidentID AND diary.DiaryDate=@Today
-          AND diary.ShiftName='FULL_DAY' AND diary.Status<>'DRAFT'
-    );
+    BEGIN
+        INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,Status)
+        VALUES (@ResidentID,@Today,'DRAFT');
+    END;
 
     COMMIT TRANSACTION;
 

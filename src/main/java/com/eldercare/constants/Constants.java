@@ -82,7 +82,5 @@ public final class Constants {
     public static final Map<String, String> DAILY_DIARY_STATUS_LABELS = Map.of(
             "DRAFT", "Chờ Staff gửi", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
             "REVISION_REQUIRED", "Cần bổ sung", "APPROVED", "Đã phê duyệt", "PUBLISHED", "Đã công bố");
-    public static final Map<String, String> SHIFT_LABELS = Map.of(
-            "Morning", "Ca sáng", "Afternoon", "Ca chiều", "Night", "Ca tối", "FULL_DAY", "Cả ngày");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
 }

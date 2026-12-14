@@ -68,16 +68,16 @@
     </div>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
                 <c:if test="${param.updated == 'taskRevised'}"><p class="notice" role="status">Đã cập nhật báo cáo hoạt động. Nội dung nhật ký sẽ lấy kết quả mới nhất khi bạn gửi Manager.</p></c:if>
-                <c:if test="${param.updated == 'notesSaved'}"><p class="notice" role="status">Đã lưu ghi chú cho nhật ký ca.</p></c:if>
-                <c:if test="${param.updated == 'submitted' and dailyDiary.status == 'PENDING_REVIEW'}"><p class="notice" role="status">Đã gửi nhật ký ca cho Manager. Nhật ký đang chờ duyệt; bạn có thể xem lại nội dung bên dưới.</p></c:if>
+                <c:if test="${param.updated == 'notesSaved'}"><p class="notice" role="status">Đã lưu ghi chú cho nhật ký ngày.</p></c:if>
+                <c:if test="${param.updated == 'submitted' and dailyDiary.status == 'PENDING_REVIEW'}"><p class="notice" role="status">Đã gửi nhật ký ngày cho Manager. Nhật ký đang chờ duyệt; bạn có thể xem lại nội dung bên dưới.</p></c:if>
     <c:choose>
         <c:when test="${not empty dailyDiary}">
             <section class="workflow-card workflow-action">
-                <h2><c:out value="${dailyDiary.elderly}"/> · <fmt:formatDate value="${dailyDiary.diaryDate}" pattern="EEEE, dd/MM/yyyy"/> · <c:out value="${shiftLabels[dailyDiary.shiftName]}" default="${dailyDiary.shiftName}"/></h2>
+                <h2><c:out value="${dailyDiary.elderly}"/> · <fmt:formatDate value="${dailyDiary.diaryDate}" pattern="EEEE, dd/MM/yyyy"/></h2>
                 <p><span class="workflow-status"><c:out value="${diaryLabels[dailyDiary.status]}" default="${dailyDiary.status}"/></span></p>
                 <c:if test="${not empty dailyDiary.reviewNotes}"><p class="notice"><strong>Ghi chú của quản lý:</strong> <c:out value="${dailyDiary.reviewNotes}"/></p></c:if>
                 <section class="workflow-card diary-task-report">
-                    <h3>Hoạt động trong buổi <span class="workflow-status">${fn:length(taskReports)} hoạt động</span></h3>
+                    <h3>Hoạt động trong ngày <span class="workflow-status">${fn:length(taskReports)} hoạt động</span></h3>
                     <p>Danh sách hoạt động và thời gian lấy từ kế hoạch; kết quả, tình trạng không hoàn thành và lý do lấy từ báo cáo của Staff.</p>
                     <c:choose>
                         <c:when test="${empty taskReports}"><p class="notice">Chưa có hoạt động nào được lên kế hoạch cho ngày này.</p></c:when>
@@ -104,12 +104,12 @@
                     <section class="workflow-card workflow-action">
                         <h3>Ghi chú của nhân viên</h3>
                         <p>Danh sách hoạt động, giờ thực hiện và kết quả ở trên được lấy từ kế hoạch và báo cáo công việc. Bạn chỉ cần bổ sung ghi chú nếu có.</p>
-                        <c:if test="${diaryLate}"><p class="notice">Đã quá hạn nộp của buổi này. Bạn vẫn có thể gửi nhật ký để Manager tiếp nhận.</p></c:if>
+                        <c:if test="${diaryLate}"><p class="notice">Đã quá hạn nộp trong ngày. Bạn vẫn có thể gửi nhật ký để Manager tiếp nhận.</p></c:if>
                         <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
                             <input type="hidden" name="csrf" value="${csrf}">
                             <label>Ghi chú bổ sung<textarea name="staffNotes" rows="4" maxlength="4000" placeholder="Ghi nhận thêm tình trạng hoặc thông tin cần Manager biết"><c:out value="${pageContext.request.method == 'POST' ? param.staffNotes : dailyDiary.staffNotes}"/></textarea></label>
                             <c:choose>
-                                <c:when test="${allTasksReported}"><p>Tất cả hoạt động trong buổi đã có kết quả. Bạn có thể gửi nhật ký cho Manager duyệt.</p></c:when>
+                                <c:when test="${allTasksReported}"><p>Tất cả hoạt động trong ngày đã có kết quả. Bạn có thể gửi nhật ký cho Manager duyệt.</p></c:when>
                                 <c:otherwise><p class="notice">Chưa thể gửi: các hoạt động sau chưa có báo cáo:</p>
                                     <ul><c:forEach items="${pendingDiaryTasks}" var="pendingTask"><li><c:out value="${pendingTask.title}"/> · <fmt:formatDate value="${pendingTask.scheduled}" pattern="HH:mm"/> · <c:out value="${pendingTask.staff}" default="Chưa phân công"/></li></c:forEach></ul>
                                     <p><a href="${root}?view=tasks">Mở danh sách công việc</a> để hoàn tất các báo cáo.</p>
@@ -117,7 +117,7 @@
                             </c:choose>
                             <div class="actions">
                                 <button class="button button-outline" name="action" value="saveNotes">Lưu ghi chú</button>
-                                <button class="button" name="action" value="submit" ${not allTasksReported ? 'disabled' : ''}>Gửi nhật ký ca cho Manager duyệt</button>
+                                <button class="button" name="action" value="submit" ${not allTasksReported ? 'disabled' : ''}>Gửi nhật ký ngày cho Manager duyệt</button>
                             </div>
                         </form>
                     </section>
@@ -138,7 +138,7 @@
                 </dl></c:if>
                 <c:if test="${role == 'MANAGER'}">
                     <c:choose>
-                        <c:when test="${dailyDiary.status == 'DRAFT'}"><p class="notice">Nhật ký ca đang chờ Staff ghi chú nếu cần và gửi duyệt sau khi tất cả hoạt động trong buổi có báo cáo.</p></c:when>
+                        <c:when test="${dailyDiary.status == 'DRAFT'}"><p class="notice">Nhật ký ngày đang chờ Staff ghi chú nếu cần và gửi duyệt sau khi tất cả hoạt động có báo cáo.</p></c:when>
                         <c:when test="${dailyDiary.status == 'PENDING_REVIEW'}">
                             <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
                                 <input type="hidden" name="csrf" value="${csrf}">
@@ -721,11 +721,11 @@
             </c:if>
             <c:if test="${role == 'MANAGER' and careView == 'diaries'}">
                 <section class="workflow-card workflow-action">
-                    <h2>Nhật ký cư dân theo ngày và buổi</h2>
+                    <h2>Nhật ký cư dân theo ngày</h2>
                     <c:if test="${empty dailyDiaries}"><p>Chưa có nhật ký cư dân.</p></c:if>
                     <ul class="workflow-services workflow-services-actions"><c:forEach items="${dailyDiaries}" var="item"><li>
                         <span class="diary-row-person">
-                            <span><c:out value="${item.elderly}"/> · <fmt:formatDate value="${item.diaryDate}" pattern="EEEE, dd/MM/yyyy"/> · <c:out value="${shiftLabels[item.shiftName]}" default="${item.shiftName}"/></span>
+                            <span><c:out value="${item.elderly}"/> · <fmt:formatDate value="${item.diaryDate}" pattern="EEEE, dd/MM/yyyy"/></span>
                             <small>Hạn nộp <fmt:formatDate value="${item.diaryDeadline}" pattern="HH:mm dd/MM/yyyy"/></small>
                         </span>
                         <a class="button button-outline button-compact" href="${root}/diary/${item.id}">Xem nhật ký</a>
@@ -742,7 +742,7 @@
                     <c:if test="${empty dailyDiaries}"><p>Chưa có nhật ký được công bố.</p></c:if>
                     <c:forEach items="${dailyDiaries}" var="entry">
                         <article class="workflow-card">
-                            <h3><c:if test="${role == 'FAMILY'}"><c:out value="${entry.elderly}"/> · </c:if><fmt:formatDate value="${entry.diaryDate}" pattern="EEEE, dd/MM/yyyy"/> · <c:out value="${shiftLabels[entry.shiftName]}" default="${entry.shiftName}"/></h3>
+                            <h3><c:if test="${role == 'FAMILY'}"><c:out value="${entry.elderly}"/> · </c:if><fmt:formatDate value="${entry.diaryDate}" pattern="EEEE, dd/MM/yyyy"/></h3>
                             <dl class="workflow-facts">
                                 <dt>Ăn uống</dt><dd><c:out value="${entry.meals}" default="Chưa có ghi nhận"/></dd>
                                 <dt>Vệ sinh cá nhân</dt><dd><c:out value="${entry.personalCare}" default="Chưa có ghi nhận"/></dd>
@@ -764,16 +764,16 @@
     </c:choose>
     <c:if test="${role == 'STAFF' and careView == 'diaries'}">
         <section class="workflow-card workflow-action">
-            <h2>Nhật ký theo ngày và buổi</h2>
-            <p>Hoạt động, thời gian và kết quả được lấy từ các công việc trong ca. Staff bổ sung ghi chú nếu cần rồi gửi Manager khi không còn hoạt động chờ báo cáo.</p>
-            <c:if test="${empty dailyDiaries}"><p>Không có nhật ký ca nào cần gửi hoặc bổ sung.</p></c:if>
+            <h2>Nhật ký theo ngày</h2>
+            <p>Hoạt động, thời gian và kết quả của cả ngày được lấy từ các công việc đã phân công. Staff bổ sung ghi chú nếu cần rồi gửi Manager khi không còn hoạt động chờ báo cáo.</p>
+            <c:if test="${empty dailyDiaries}"><p>Không có nhật ký ngày nào cần gửi hoặc bổ sung.</p></c:if>
             <c:forEach items="${dailyDiaries}" var="entry">
                 <article class="workflow-card">
-                    <h3><c:out value="${entry.elderly}"/> · <fmt:formatDate value="${entry.diaryDate}" pattern="EEEE, dd/MM/yyyy"/> · <c:out value="${shiftLabels[entry.shiftName]}" default="${entry.shiftName}"/></h3>
+                    <h3><c:out value="${entry.elderly}"/> · <fmt:formatDate value="${entry.diaryDate}" pattern="EEEE, dd/MM/yyyy"/></h3>
                     <p><c:out value="${diaryLabels[entry.status]}" default="${entry.status}"/> · Hạn nộp <fmt:formatDate value="${entry.diaryDeadline}" pattern="HH:mm dd/MM/yyyy"/></p>
                     <c:if test="${entry.late}"><p class="notice">Đã quá hạn. Vui lòng gửi sớm để Manager tiếp nhận.</p></c:if>
                     <c:if test="${not empty entry.reviewNotes}"><p class="notice">Yêu cầu Manager: <c:out value="${entry.reviewNotes}"/></p></c:if>
-                    <a class="button" href="${root}/diary/${entry.id}">${entry.status == 'REVISION_REQUIRED' ? 'Bổ sung nhật ký ca' : entry.status == 'PENDING_REVIEW' ? 'Xem nhật ký đã gửi' : 'Mở nhật ký ca'}</a>
+                    <a class="button" href="${root}/diary/${entry.id}">${entry.status == 'REVISION_REQUIRED' ? 'Bổ sung nhật ký' : entry.status == 'PENDING_REVIEW' ? 'Xem nhật ký đã gửi' : 'Mở nhật ký'}</a>
                 </article>
             </c:forEach>
         </section>

@@ -39,9 +39,9 @@ import static com.eldercare.utils.Jdbc.transaction;
  * Doctor recommends -> Manager creates DRAFT --send--> WAITING_FEEDBACK
  *   family: feedback --> REVISION_REQUIRED --revise--> new version WAITING_FEEDBACK
  *   family: accept   --> FAMILY_ACCEPTED --confirm--> CONFIRMED --first task assigned--> ACTIVE
- *   Staff reports each planned task and adds an optional shift note --> submits the generated shift diary
+ *   Staff reports every planned task for the date and adds an optional note --> submits one generated daily diary
  *       --> PENDING_REVIEW --> APPROVED --> PUBLISHED to Family
- *       manager returns --> REVISION_REQUIRED --> Staff updates task reports/shift note and resubmits
+ *       manager returns --> REVISION_REQUIRED --> Staff updates task reports/note and resubmits
  * </pre>
  */
 public final class CareService {
@@ -344,7 +344,7 @@ public final class CareService {
         return rows;
     }
 
-    /** Uses the same activity rows shown in the diary to decide whether the shift can be submitted. */
+    /** Uses every activity row for the date to decide whether the daily diary can be submitted. */
     private static List<Map<String, Object>> pendingDiaryTasks(List<Map<String, Object>> taskRows) {
         return taskRows.stream().filter(task -> task.get("reportedAt") == null).toList();
     }
@@ -354,7 +354,7 @@ public final class CareService {
         for (var task : taskRows) {
             lines.add(diaryTaskLine(task, true));
         }
-        return lines.isEmpty() ? "Trong buổi này không có hoạt động chăm sóc theo kế hoạch." : String.join("\n", lines);
+        return lines.isEmpty() ? "Trong ngày không có hoạt động chăm sóc theo kế hoạch." : String.join("\n", lines);
     }
 
     private static Map<String, String> generatedDiarySummary(List<Map<String, Object>> tasks, String staffNotes) {
@@ -641,7 +641,7 @@ public final class CareService {
                     result, notes, incident), Message.TASK_ALREADY_REPORTED);
             LocalDate day = dateValue(task.get("scheduled"));
             int resident = (Integer) task.get("resident");
-            care.ensureDiaryDraft(connection, resident, day, Objects.toString(task.get("shift"), "FULL_DAY"));
+            care.ensureDiaryDraft(connection, resident, day);
             if (!"COMPLETED".equals(outcome)) {
                 String status = switch (outcome) {
                     case "NOT_COMPLETED" -> "chưa hoàn thành";
@@ -693,7 +693,7 @@ public final class CareService {
         });
     }
 
-    /** Saves an optional handwritten note while the shift diary is still being completed. */
+    /** Saves an optional handwritten note while the daily diary is still being completed. */
     public void saveDailyDiaryNotes(Account staff, int diaryId, String staffNotes) throws SQLException {
         requireCareWorker(staff);
         if (staffNotes != null && staffNotes.length() > 4000) {
@@ -713,7 +713,7 @@ public final class CareService {
         });
     }
 
-    /** Staff submits the automatically assembled diary for one date and shift, with an optional note. */
+    /** Staff submits the automatically assembled diary for one resident and date, with an optional note. */
     public void submitDailyDiary(Account staff, int diaryId, String staffNotes) throws SQLException {
         requireCareWorker(staff);
         if (staffNotes != null && staffNotes.length() > 4000) {
@@ -736,8 +736,7 @@ public final class CareService {
             check(care.submitGeneratedDailyDiary(connection, diaryId, status, summary, diaryTaskSummary(taskRows)),
                     Message.DIARY_WRONG_STEP);
             care.notifyDiaryManagers(connection, Message.NOTICE_DAILY_DIARY_REVIEW,
-                    "Nhật ký " + Constants.SHIFT_LABELS.getOrDefault(
-                            Objects.toString(diary.get("shiftName"), ""), "") + " ngày " + diary.get("diaryDate")
+                    "Nhật ký ngày " + diary.get("diaryDate")
                             + " đã được Staff gửi Manager duyệt.");
             return null;
         });
@@ -816,9 +815,7 @@ public final class CareService {
 
     private static java.sql.Timestamp diaryDeadline(Map<String, Object> diary) {
         LocalDate day = dateValue(diary.get("diaryDate"));
-        String shift = Objects.toString(diary.get("shiftName"), "FULL_DAY");
-        LocalTime end = SHIFT_ENDS.getOrDefault(shift, LocalTime.of(23, 59));
-        return java.sql.Timestamp.valueOf(day.atTime(end));
+        return java.sql.Timestamp.valueOf(day.atTime(23, 59));
     }
 
     /** A late diary remains submittable so the Manager can still receive and review it. */
@@ -827,9 +824,7 @@ public final class CareService {
         if (day == null) {
             return false;
         }
-        LocalTime end = SHIFT_ENDS.getOrDefault(
-                Objects.toString(diary.get("shiftName"), "FULL_DAY"), LocalTime.of(23, 59));
-        LocalDateTime deadline = day.atTime(end);
+        LocalDateTime deadline = day.atTime(23, 59);
         Object submittedAt = diary.get("submittedAt");
         if (submittedAt != null) {
             return dateTimeValue(submittedAt).isAfter(deadline);
@@ -932,11 +927,11 @@ public final class CareService {
                 throw new IllegalStateException(Message.RESIDENT_NOT_STAYING);
             }
             int residentId = (Integer) plan.get("resident");
-            var diary = care.lockDiaryForDate(connection, residentId, day, task.shift());
+            var diary = care.lockDiaryForDate(connection, residentId, day);
             if (diary.isEmpty()) {
-                care.ensureDiaryDraft(connection, residentId, day, task.shift());
+                care.ensureDiaryDraft(connection, residentId, day);
             } else if (!"DRAFT".equals(diary.get("status"))) {
-                throw new IllegalStateException(Message.DIARY_SHIFT_ALREADY_SUBMITTED);
+                throw new IllegalStateException(Message.DIARY_DAY_ALREADY_SUBMITTED);
             }
             String position = "NURSING".equals(task.type()) ? "Nurse" : "Caregiver";
             if (!care.lockStaffWithPosition(connection, task.employee(), position)) {

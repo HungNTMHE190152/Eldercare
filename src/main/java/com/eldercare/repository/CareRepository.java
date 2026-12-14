@@ -67,12 +67,10 @@ public final class CareRepository {
                 SELECT TOP (1) d.Status,d.ManagerReviewNotes
                 FROM dbo.DailyResidentDiaries d
                 WHERE d.ElderlyID=p.ElderlyID AND d.DiaryDate=CAST(t.ScheduledTime AS date)
-                  AND (d.ShiftName=s.ShiftName OR d.ShiftName='FULL_DAY')
-                ORDER BY CASE WHEN d.ShiftName=s.ShiftName THEN 0 ELSE 1 END
             ) dailyDiary
             """;
     private static final String DAILY_DIARY = """
-            SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.ShiftName AS shiftName,d.Status AS status,
+            SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.Status AS status,
                    d.MealsSummary AS meals,d.PersonalCareSummary AS personalCare,d.MobilitySummary AS mobility,
                    d.ExerciseSummary AS exercise,d.RecreationSummary AS recreation,d.RestSummary AS rest,
                    d.MedicationSummary AS medication,d.HealthSummary AS health,d.MentalSummary AS mental,
@@ -161,30 +159,29 @@ public final class CareRepository {
     /** All daily diaries for the manager. */
     public List<Map<String, Object>> dailyDiariesForManager(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.ShiftName AS shiftName,d.Status AS status,
+                SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.Status AS status,
                        d.ManagerReviewNotes AS reviewNotes,d.SubmittedAt AS submittedAt,d.ApprovedAt AS approvedAt,
                        d.PublishedAt AS publishedAt,e.FullName AS elderly
                 FROM dbo.DailyResidentDiaries d JOIN dbo.ElderlyProfiles e ON e.ElderlyID=d.ElderlyID
-                ORDER BY d.DiaryDate DESC,d.ShiftName,e.FullName
+                ORDER BY d.DiaryDate DESC,e.FullName
                 """);
     }
 
-    /** Draft, submitted, and returned diaries for shifts on which this staff member has an assignment. */
+    /** Draft, submitted, and returned daily diaries for dates on which this staff member has an assignment. */
     public List<Map<String, Object>> dailyDiariesForStaff(Connection connection, int staff) throws SQLException {
         return rows(connection, """
-                SELECT d.DiaryID AS id,d.DiaryDate AS diaryDate,d.ShiftName AS shiftName,d.Status AS status,
+                SELECT d.DiaryID AS id,d.DiaryDate AS diaryDate,d.Status AS status,
                        d.ManagerReviewNotes AS reviewNotes,d.SubmittedAt AS submittedAt,
                        d.RevisionRequestedAt AS revisionRequestedAt,e.FullName AS elderly
                 FROM dbo.DailyResidentDiaries d JOIN dbo.ElderlyProfiles e ON e.ElderlyID=d.ElderlyID
                 WHERE d.Status IN ('DRAFT','PENDING_REVIEW','REVISION_REQUIRED') AND EXISTS (
                     SELECT 1 FROM dbo.CarePlans p JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
-                    JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                     WHERE p.ElderlyID=d.ElderlyID
                       AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
                       AND CAST(t.ScheduledTime AS date)=d.DiaryDate
-                      AND (d.ShiftName='FULL_DAY' OR d.ShiftName=s.ShiftName) AND t.AssignedEmployeeID=?
+                      AND t.AssignedEmployeeID=?
                       AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL))
-                ORDER BY d.DiaryDate DESC,d.ShiftName,e.FullName
+                ORDER BY d.DiaryDate DESC,e.FullName
                 """, staff);
     }
 
@@ -194,7 +191,7 @@ public final class CareRepository {
                 WHERE d.Status='PUBLISHED' AND EXISTS (
                     SELECT 1 FROM dbo.FamilyRelationships f WHERE f.ElderlyID=d.ElderlyID
                       AND f.FamilyUserID=? AND f.VerificationStatus='VERIFIED')
-                ORDER BY d.DiaryDate DESC,e.FullName,d.ShiftName
+                ORDER BY d.DiaryDate DESC,e.FullName
                 """, family);
     }
 
@@ -322,7 +319,7 @@ public final class CareRepository {
 
     /** Residents can see only their own published daily diaries. */
     public List<Map<String, Object>> residentDailyDiaries(Connection connection, int residentUser) throws SQLException {
-        return rows(connection, DAILY_DIARY + " WHERE d.Status='PUBLISHED' AND e.UserID=? ORDER BY d.DiaryDate DESC,d.ShiftName",
+        return rows(connection, DAILY_DIARY + " WHERE d.Status='PUBLISHED' AND e.UserID=? ORDER BY d.DiaryDate DESC",
                 residentUser);
     }
 
@@ -340,12 +337,10 @@ public final class CareRepository {
                        t.AssignedEmployeeID AS employeeId,u.FullName AS staff
                 FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID AND CAST(t.ScheduledTime AS date)=d.DiaryDate
-                JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                 LEFT JOIN dbo.Users u ON u.UserID=t.AssignedEmployeeID
                 WHERE d.DiaryID=? AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
-                  AND (d.ShiftName='FULL_DAY' OR d.ShiftName=s.ShiftName)
                   AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
-                ORDER BY CASE WHEN t.CareCategory='MEDICATION' THEN 0 ELSE 1 END,t.ScheduledTime,t.TaskID
+                ORDER BY t.ScheduledTime,t.TaskID
                 """, diary);
     }
 
@@ -707,8 +702,6 @@ public final class CareRepository {
                     SELECT TOP (1) d.Status,d.ManagerReviewNotes
                     FROM dbo.DailyResidentDiaries d
                     WHERE d.ElderlyID=p.ElderlyID AND d.DiaryDate=CAST(t.ScheduledTime AS date)
-                      AND (d.ShiftName=s.ShiftName OR d.ShiftName='FULL_DAY')
-                    ORDER BY CASE WHEN d.ShiftName=s.ShiftName THEN 0 ELSE 1 END
                 ) diary
                 WHERE t.TaskID=? AND t.AssignedEmployeeID=? AND p.Status='ACTIVE'
                 """, task, employee);
@@ -737,34 +730,33 @@ public final class CareRepository {
                 UPDATE t
                 SET Status=?,PerformedAt=?,ReportedAt=SYSDATETIME(),Result=?,FailureReason=NULL,Notes=?,IncidentOccurred=?
                 FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
-                JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                 WHERE t.TaskID=? AND t.AssignedEmployeeID=? AND t.ReportedAt IS NOT NULL
                   AND EXISTS (SELECT 1 FROM dbo.DailyResidentDiaries d
                               WHERE d.DiaryID=? AND d.ElderlyID=p.ElderlyID
-                                AND d.DiaryDate=CAST(t.ScheduledTime AS date) AND d.Status='REVISION_REQUIRED'
-                                AND (d.ShiftName=s.ShiftName OR d.ShiftName='FULL_DAY'))
+                                AND d.DiaryDate=CAST(t.ScheduledTime AS date) AND d.Status='REVISION_REQUIRED')
                 """, outcome, actualTime, result, notes, incident, task, employee, diary);
     }
 
-    public int ensureDiaryDraft(Connection connection, int resident, LocalDate day, String shift) throws SQLException {
+    public int ensureDiaryDraft(Connection connection, int resident, LocalDate day) throws SQLException {
         return update(connection, """
                 IF NOT EXISTS (SELECT 1 FROM dbo.DailyResidentDiaries WITH (UPDLOCK,HOLDLOCK)
-                               WHERE ElderlyID=? AND DiaryDate=? AND ShiftName=?)
-                    INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,ShiftName,Status) VALUES (?,?,?,'DRAFT')
-                """, resident, day, shift, resident, day, shift);
+                               WHERE ElderlyID=? AND DiaryDate=?)
+                    INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,Status)
+                    VALUES (?,?,'DRAFT')
+                """, resident, day, resident, day);
     }
 
-    public Map<String, Object> lockDiaryForDate(Connection connection, int resident, LocalDate day, String shift) throws SQLException {
+    public Map<String, Object> lockDiaryForDate(Connection connection, int resident, LocalDate day) throws SQLException {
         return one(connection, """
-                SELECT DiaryID AS id,Status AS status,ShiftName AS shiftName,RevisionRequestedAt AS revisionRequestedAt
+                SELECT DiaryID AS id,Status AS status,RevisionRequestedAt AS revisionRequestedAt
                 FROM dbo.DailyResidentDiaries WITH (UPDLOCK,HOLDLOCK)
-                WHERE ElderlyID=? AND DiaryDate=? AND ShiftName=?
-                """, resident, day, shift);
+                WHERE ElderlyID=? AND DiaryDate=?
+                """, resident, day);
     }
 
     public Map<String, Object> lockDailyDiary(Connection connection, int diary) throws SQLException {
         return one(connection, """
-                SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.ShiftName AS shiftName,d.Status AS status,
+                SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.Status AS status,
                        d.ManagerReviewNotes AS reviewNotes,d.RevisionRequestedAt AS revisionRequestedAt,
                        e.FullName AS elderly
                 FROM dbo.DailyResidentDiaries d WITH (UPDLOCK,HOLDLOCK)
@@ -802,9 +794,7 @@ public final class CareRepository {
                 JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                   AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.AssignedEmployeeID=?
-                JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                 WHERE (d.Status<>'DRAFT' OR p.Status='ACTIVE')
-                  AND (d.ShiftName='FULL_DAY' OR d.ShiftName=s.ShiftName)
                   AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                   AND d.DiaryID=?
                 """, staff, diary).isEmpty();
@@ -932,8 +922,6 @@ public final class CareRepository {
                 FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                   AND CAST(t.ScheduledTime AS date)=d.DiaryDate
-                JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
-                  AND (d.ShiftName='FULL_DAY' OR d.ShiftName=s.ShiftName)
                   AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 JOIN dbo.Users u ON u.UserID=t.AssignedEmployeeID AND u.Status='ACTIVE'
                 WHERE d.DiaryID=? AND t.AssignedEmployeeID IS NOT NULL

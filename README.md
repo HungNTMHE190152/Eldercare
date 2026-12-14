@@ -160,12 +160,13 @@ sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/r
 
 ## Daily Care and Resident Diary
 
-Run the diary migrations before opening this workflow. The diary migration adds shift identity to `DailyResidentDiaries` and splits unsubmitted full-day drafts by scheduled shift. It preserves submitted diary history and does not add a table. The final script removes the unused legacy `DailyDiaries` table only when it is empty and has no incoming foreign keys; it leaves `PasswordResetTokens` untouched. In the current schema this brings the table count from 31 to 30.
+Run the diary migrations before opening this workflow. The migration consolidates older shift diaries into one record per resident and date, preserving task reports and family feedback. It does not add a table or change `PasswordResetTokens`. The final script removes the unused legacy `DailyDiaries` table only when it is empty and has no incoming foreign keys; in the current schema this brings the table count from 31 to 30.
 
 ```powershell
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-care-diary.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/care-task-report-status.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-family-feedback.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-one-per-day.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/consolidate-daily-diaries.sql
 ```
 
@@ -173,8 +174,8 @@ Swimlane: **Staff → System → Manager → Staff (if returned) → Family**.
 
 1. The system uses the resident's detailed care plan and the Staff member's daily task list as the source of activities. A medication activity is handled by a Nurse. The task view includes the resident's care needs, health history, allergies, and instructions.
 2. When due, Staff starts each task and submits its actual time, result/status, notes, and incident flag. If an activity cannot be completed, Staff records the reason in its report. The Manager's task dashboard shows the assigned Staff member and each task's progress; overdue tasks without reports trigger reminders.
-3. The system creates one diary per resident, date, and shift. Its activity list, scheduled times, actual times, results, and reasons come from the care plan and Staff task reports; Staff does not re-enter those details. Staff may add an optional handwritten note, then submit the shift diary to Manager after every activity in that shift has a report.
+3. The system creates one diary per resident and date. It includes every planned activity across all shifts, with scheduled/actual times, results, and reasons from Staff task reports; Staff does not re-enter those details. Staff may add an optional handwritten note, then submit the daily diary to Manager after every activity that day has a report.
 4. The Manager reviews the diary, returns it with a correction note or approves it, then publishes it as a separate action. If returned, Staff corrects the relevant task report or note and resubmits the diary.
-5. Verified Family accounts can view published shift diaries and submit or update feedback. The system notifies Managers, who can read the feedback on the diary. The linked Resident account can view published diaries.
+5. Verified Family accounts can view published daily diaries and submit or update feedback. The system notifies Managers, who can read the feedback on the diary. The linked Resident account can view published diaries.
 
-`CareTasks` stores the status and report for each assigned task. `DailyResidentDiaries` stores one diary per resident/date/shift with the states `DRAFT`, `PENDING_REVIEW`, `REVISION_REQUIRED`, `APPROVED`, and `PUBLISHED`. The diary snapshots the shift's activities and task outcomes when Staff submits it; optional staff notes are stored with the diary. Verified family comments are stored as JSON in the diary row so every family member can comment without adding another database table. The family-feedback migration copies existing comments into that column and removes the old `DailyResidentDiaryFeedback` table; run it after `daily-care-diary.sql` to keep the schema within 30 tables. The diary migration splits older unsubmitted full-day drafts into shift drafts and leaves previously submitted full-day diaries as history.
+`CareTasks` stores the status and report for each assigned task. `DailyResidentDiaries` stores one diary per resident/date with the states `DRAFT`, `PENDING_REVIEW`, `REVISION_REQUIRED`, `APPROVED`, and `PUBLISHED`. The diary is generated from all activities and task outcomes scheduled on that date; optional staff notes are stored with it. Verified family comments are stored as JSON in the diary row so every family member can comment without adding another database table. The family-feedback migration copies existing comments into that column and removes the old `DailyResidentDiaryFeedback` table; run it after `daily-care-diary.sql`. The one-per-day migration merges legacy shift diaries and adds the resident/date uniqueness constraint. The final cleanup migration removes the unused legacy diary table when it is empty, keeping the schema within 30 tables.
