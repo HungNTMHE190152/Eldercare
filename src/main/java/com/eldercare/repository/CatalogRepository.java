@@ -47,9 +47,10 @@ public final class CatalogRepository {
                 SELECT DISTINCT e.Category AS name
                 FROM dbo.Equipment e
                 LEFT JOIN dbo.Rooms r ON r.RoomID=e.RoomID
-                LEFT JOIN dbo.FacilityLocations l ON l.FloorID=r.FloorID
+                LEFT JOIN dbo.FacilityLocations l ON l.FloorID=COALESCE(r.FloorID,e.FloorID)
                 WHERE e.Status IN ('AVAILABLE','IN_USE') AND NULLIF(LTRIM(RTRIM(e.Category)), N'') IS NOT NULL
-                  AND (e.RoomID IS NULL OR (l.Status='ACTIVE' AND r.Status IN ('AVAILABLE','OCCUPIED','FULL')))
+                  AND ((e.RoomID IS NULL AND (e.FloorID IS NULL OR l.Status='ACTIVE'))
+                       OR (e.RoomID IS NOT NULL AND l.Status='ACTIVE' AND r.Status IN ('AVAILABLE','OCCUPIED','FULL')))
                 ORDER BY e.Category
                 """);
     }

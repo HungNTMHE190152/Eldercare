@@ -27,6 +27,7 @@
                 <p class="adm-page-sub">Bổ sung phòng/giường trống để Nhân viên tiếp nhận giữ chỗ cho hồ sơ đã duyệt.</p>
             </div>
             <div class="adm-head-actions">
+                <a class="button button-outline" href="${pageContext.request.contextPath}/equipment">Quản lý thiết bị</a>
                 <button type="button" class="button" id="open-add-bed-modal">
                     <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                     Thêm giường mới
@@ -137,6 +138,14 @@
                             </table>
                         </div>
                         <div class="adm-empty-card" id="inv-empty" style="display:none; margin-top:0;">Không có giường nào khớp với bộ lọc hiện tại.</div>
+                        <nav class="pagination" id="inv-pagination" aria-label="Phân trang phòng và giường" hidden>
+                            <p id="inv-page-summary"></p>
+                            <div class="pagination-controls">
+                                <button type="button" class="button button-outline button-compact" id="inv-previous">← Trước</button>
+                                <span class="pagination-current" id="inv-page-number" aria-live="polite"></span>
+                                <button type="button" class="button button-outline button-compact" id="inv-next">Tiếp →</button>
+                            </div>
+                        </nav>
                     </c:otherwise>
                 </c:choose>
         </section>
@@ -191,28 +200,41 @@
             var resetBtn = document.getElementById('inv-reset');
             var countEl = document.getElementById('inv-count');
             var emptyEl = document.getElementById('inv-empty');
+            var pager = document.getElementById('inv-pagination');
             var rows = Array.prototype.slice.call(document.querySelectorAll('[data-inv-row]'));
             if (!rows.length) { return; }
+            var page = 1;
+            var pageSize = 10;
+            var filteredRows = rows;
 
             function applyFilter() {
                 var q = (qInput ? qInput.value : '').trim().toLowerCase();
                 var b = bSel ? bSel.value : '';
                 var t = tSel ? tSel.value : '';
                 var s = sSel ? sSel.value : '';
-                var shown = 0;
-                rows.forEach(function (tr) {
+                filteredRows = rows.filter(function (tr) {
                     var ok = (!b || tr.getAttribute('data-building') === b)
                         && (!t || tr.getAttribute('data-tier') === t)
                         && (!s || tr.getAttribute('data-status') === s)
                         && (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1);
-                    tr.style.display = ok ? '' : 'none';
-                    if (ok) { shown++; }
+                    return ok;
                 });
+                var pages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+                page = Math.min(page, pages);
+                rows.forEach(function (tr) { tr.style.display = 'none'; });
+                filteredRows.slice((page - 1) * pageSize, page * pageSize).forEach(function (tr) { tr.style.display = ''; });
                 if (countEl) {
-                    countEl.innerHTML = 'Hiển thị <strong>' + shown + '</strong> / ' + rows.length + ' giường';
+                    countEl.innerHTML = 'Tìm thấy <strong>' + filteredRows.length + '</strong> / ' + rows.length + ' giường';
                 }
                 if (emptyEl) {
-                    emptyEl.style.display = shown === 0 ? 'block' : 'none';
+                    emptyEl.style.display = filteredRows.length === 0 ? 'block' : 'none';
+                }
+                if (pager) {
+                    pager.hidden = filteredRows.length <= pageSize;
+                    document.getElementById('inv-page-summary').textContent = 'Trang ' + page + ' / ' + pages;
+                    document.getElementById('inv-page-number').textContent = page + ' / ' + pages;
+                    document.getElementById('inv-previous').disabled = page <= 1;
+                    document.getElementById('inv-next').disabled = page >= pages;
                 }
             }
 
@@ -229,6 +251,8 @@
                     applyFilter();
                 });
             }
+            document.getElementById('inv-previous').addEventListener('click', function () { page--; applyFilter(); });
+            document.getElementById('inv-next').addEventListener('click', function () { page++; applyFilter(); });
         })();
     </script>
 </body>

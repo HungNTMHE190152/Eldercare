@@ -66,11 +66,36 @@ public final class EquipmentServlet extends HttpServlet {
             request.setAttribute("labels", EquipmentLabels.STATUS);
             request.setAttribute("categories", EquipmentLabels.CATEGORIES);
             String path = Objects.toString(request.getPathInfo(), "/");
-            if (!post && "/".equals(path)) {
+            if ("/issues".equals(path)) {
+                if (!manager) {
+                    response.sendError(403);
+                    return;
+                }
+                if (post) {
+                    if (!"resolveIssue".equals(request.getParameter("action"))) {
+                        response.sendError(400);
+                        return;
+                    }
+                    try {
+                        equipment.resolveIssue(actor, number(request.getParameter("issueId")),
+                                field(request, "status", 30), Objects.toString(request.getParameter("resolution"), ""));
+                        response.sendRedirect(request.getContextPath() + "/equipment/issues?resolved=1");
+                        return;
+                    } catch (IllegalArgumentException | IllegalStateException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                    }
+                }
+                request.setAttribute("issues", equipment.openIssues(actor.id()));
+                request.setAttribute("issueHistory", equipment.recentResolvedIssues(actor.id()));
+                request.setAttribute("resolved", "1".equals(request.getParameter("resolved")));
+                request.getRequestDispatcher("/WEB-INF/view/equipment-issues.jsp").forward(request, response);
+                return;
+            } else if (!post && "/".equals(path)) {
                 request.setAttribute("items", equipment.inventory());
             } else if ("/new".equals(path) || path.matches("/[1-9][0-9]{0,9}")) {
                 boolean creating = "/new".equals(path);
-                if ((creating || post) && !manager) {
+                if (creating && !manager) {
                     response.sendError(403);
                     return;
                 }
@@ -78,13 +103,22 @@ public final class EquipmentServlet extends HttpServlet {
                 request.setAttribute("creating", creating);
                 if (post) {
                     try {
-                        int destination = submit(request, actor, id);
-                        response.sendRedirect(request.getContextPath() + "/equipment/" + destination);
+                        String action = request.getParameter("action");
+                        if ("save".equals(action) && manager) {
+                            int destination = submit(request, actor, id);
+                            response.sendRedirect(request.getContextPath() + "/equipment/" + destination + "?saved=1");
+                        } else if ("reportIssue".equals(action) && id != null) {
+                            equipment.reportIssue(actor, id, field(request, "details", 2000));
+                            response.sendRedirect(request.getContextPath() + "/equipment/" + id + "?reported=1");
+                        } else {
+                            response.sendError(403);
+                        }
                         return;
                     } catch (IllegalArgumentException | IllegalStateException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
                         request.setAttribute("error", exception.getMessage());
                         request.setAttribute("saveFailed", "save".equals(request.getParameter("action")));
+                        request.setAttribute("issueFailed", "reportIssue".equals(request.getParameter("action")));
                     }
                 }
                 if (id != null) {
@@ -93,6 +127,8 @@ public final class EquipmentServlet extends HttpServlet {
                 if (manager) {
                     equipment.options().forEach(request::setAttribute);
                 }
+                request.setAttribute("saved", "1".equals(request.getParameter("saved")));
+                request.setAttribute("reported", "1".equals(request.getParameter("reported")));
             } else {
                 response.sendError(404);
                 return;

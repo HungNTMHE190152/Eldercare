@@ -153,6 +153,8 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .care-dashboard-card strong { color: var(--green); font: 700 2rem/1.15 var(--serif); }
 .care-dashboard-card small { color: var(--muted); font-size: .88rem; }
 .workflow-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin: 1.5rem 0 1rem; }
+.workflow-toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.workflow-list { display: grid; gap: 1rem; }
 .workflow-toolbar h1 { font-size: clamp(2.2rem, 5vw, 4rem); overflow-wrap: anywhere; }
 .workflow-toolbar h2 { font-size: clamp(1.55rem, 3vw, 2.4rem); }
 .workflow-status { display: inline-block; border-radius: 99rem; background: var(--sage); color: var(--green); padding: .32rem .7rem; font-size: .83rem; font-weight: 750; }

@@ -133,7 +133,7 @@ Lệnh dùng Windows Authentication của người đang mở terminal. Đăng n
 4. **Quản lý** phân từng công việc theo ca, thời điểm và chức vụ. Khu vực lấy theo phòng hiện tại của cư dân. Hệ thống kiểm tra tài khoản, kỳ lưu trú, khung giờ, khu vực, ca chồng lấn và công việc cùng thời điểm. Với ca đêm, công việc sau nửa đêm thuộc ca bắt đầu ngày hôm trước.
 5. **Staff – Chăm sóc** hoặc **Staff – Điều dưỡng** nhận thông báo trong hệ thống và xem phân công ở **Công việc chăm sóc được giao**. Admin tạo các tài khoản với chức vụ tương ứng.
 
-## Equipment Management
+## Cơ sở vật chất và thiết bị
 
 Chạy migration trên database hiện tại để hỗ trợ phân bổ thiết bị theo tầng.
 
@@ -141,8 +141,9 @@ Chạy migration trên database hiện tại để hỗ trợ phân bổ thiết
 sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/equipment-management.sql
 ```
 
-- **Manager** mở **Thiết bị** để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng.
-- **Staff** có thể xem danh mục và chi tiết thiết bị.
+- **Manager** mở **Cơ sở vật chất** để bổ sung giường (hệ thống tạo tầng/phòng nếu chưa có), rồi mở **Thiết bị** để đăng ký, phân bổ theo tầng/phòng và cập nhật trạng thái.
+- **Staff** xem danh mục/chi tiết thiết bị và gửi báo cáo khi phát hiện hư hỏng. Ngay khi gửi, thiết bị được tạm ngưng sử dụng và báo cáo chuyển đến Manager.
+- **Manager** mở **Thiết bị → Báo cáo cần xử lý**, kiểm tra mô tả rồi ghi nhận trạng thái sau kiểm tra. Báo cáo được lưu trong `Notifications` hiện có; không thêm bảng.
 
 ## Resident Management
 

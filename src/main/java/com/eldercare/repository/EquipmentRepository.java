@@ -33,8 +33,120 @@ public final class EquipmentRepository {
 
     public List<Map<String, Object>> inventory() throws SQLException {
         try (var c = Database.connect()) {
-            return rows(c, INVENTORY + " ORDER BY e.EquipmentName,e.EquipmentID");
+            return rows(c, INVENTORY + " ORDER BY CASE WHEN e.Status='OUT_OF_SERVICE' OR e.Status='MAINTENANCE' THEN 0 ELSE 1 END, e.EquipmentName,e.EquipmentID");
         }
+    }
+
+    /** Staff reports unsafe or faulty equipment. It is taken out of service until a manager reviews it. */
+    public void reportIssue(Account actor, int equipmentId, String details) throws SQLException {
+        permit(actor.role() == Role.STAFF || actor.role() == Role.MANAGER);
+        if (details == null || details.isBlank() || details.length() > 2000) {
+            throw new IllegalArgumentException("Mô tả tình trạng cần từ 1 đến 2.000 ký tự.");
+        }
+        transaction(c -> {
+            Map<String, Object> item = lockEquipment(c, equipmentId);
+            if ("RETIRED".equals(item.get("status"))) {
+                throw new IllegalStateException("Thiết bị đã ngừng sử dụng, không thể gửi báo cáo mới.");
+            }
+            if (!one(c, """
+                    SELECT TOP (1) NotificationID AS id FROM dbo.Notifications WITH (UPDLOCK,HOLDLOCK)
+                    WHERE NotificationType='EQUIPMENT_ISSUE'
+                      AND TRY_CONVERT(int,JSON_VALUE(Content,'$.equipmentId'))=?
+                      AND JSON_VALUE(Content,'$.issueStatus')='PENDING'
+                    """, equipmentId).isEmpty()) {
+                throw new IllegalStateException("Thiết bị đã có báo cáo đang chờ Manager xử lý.");
+            }
+            int recipients = update(c, """
+                    INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType)
+                    SELECT u.UserID, N'Báo cáo thiết bị cần kiểm tra',
+                           (SELECT CAST(? AS int) AS equipmentId, ? AS equipmentName,
+                                   CAST(? AS int) AS reporterId, ? AS reporterName,
+                                   ? AS details, 'PENDING' AS issueStatus
+                            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+                           'EQUIPMENT_ISSUE'
+                    FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
+                    WHERE r.RoleName='Manager' AND u.Status='ACTIVE'
+                    """, equipmentId, item.get("name"), actor.id(), actor.fullName(), details.strip());
+            if (recipients == 0) {
+                throw new IllegalStateException("Chưa có tài khoản Manager đang hoạt động để nhận báo cáo.");
+            }
+            update(c, "UPDATE dbo.Equipment SET Status='OUT_OF_SERVICE' WHERE EquipmentID=?", equipmentId);
+            return null;
+        });
+    }
+
+    /** Open maintenance issues for the current manager. Issue state is kept in existing Notifications rows. */
+    public List<Map<String, Object>> openIssues(int managerId) throws SQLException {
+        try (var c = Database.connect()) {
+            return rows(c, """
+                    SELECT n.NotificationID AS id,n.CreatedAt AS created,
+                           TRY_CONVERT(int,JSON_VALUE(n.Content,'$.equipmentId')) AS equipmentId,
+                           JSON_VALUE(n.Content,'$.equipmentName') AS equipmentName,
+                           JSON_VALUE(n.Content,'$.reporterName') AS reporterName,
+                           JSON_VALUE(n.Content,'$.details') AS details,
+                           e.Category AS category,e.Status AS equipmentStatus,
+                           CASE WHEN e.Status='MAINTENANCE' THEN 'OUT_OF_SERVICE' ELSE e.Status END AS displayStatus
+                    FROM dbo.Notifications n
+                    JOIN dbo.Equipment e ON e.EquipmentID=TRY_CONVERT(int,JSON_VALUE(n.Content,'$.equipmentId'))
+                    WHERE n.UserID=? AND n.NotificationType='EQUIPMENT_ISSUE'
+                      AND JSON_VALUE(n.Content,'$.issueStatus')='PENDING'
+                    ORDER BY n.CreatedAt,n.NotificationID
+                    """, managerId);
+        }
+    }
+
+    public List<Map<String, Object>> recentResolvedIssues(int managerId) throws SQLException {
+        try (var c = Database.connect()) {
+            return rows(c, """
+                    SELECT TOP (20) n.NotificationID AS id,n.CreatedAt AS created,
+                           JSON_VALUE(n.Content,'$.equipmentName') AS equipmentName,
+                           JSON_VALUE(n.Content,'$.reporterName') AS reporterName,
+                           JSON_VALUE(n.Content,'$.details') AS details,
+                           JSON_VALUE(n.Content,'$.resolution') AS resolution,
+                           JSON_VALUE(n.Content,'$.resolvedBy') AS resolvedBy,
+                           JSON_VALUE(n.Content,'$.resolvedStatus') AS resolvedStatus
+                    FROM dbo.Notifications n
+                    WHERE n.UserID=? AND n.NotificationType='EQUIPMENT_ISSUE'
+                      AND JSON_VALUE(n.Content,'$.issueStatus')='RESOLVED'
+                    ORDER BY n.CreatedAt DESC,n.NotificationID DESC
+                    """, managerId);
+        }
+    }
+
+    /** The manager records the inspection result and closes the issue for all manager inbox copies. */
+    public void resolveIssue(Account actor, int notificationId, String finalStatus, String resolution) throws SQLException {
+        permit(actor.role() == Role.MANAGER);
+        if (!EDITABLE_STATUS.contains(finalStatus)) {
+            throw new IllegalArgumentException("Chọn trạng thái thiết bị sau khi kiểm tra.");
+        }
+        String note = resolution == null ? "" : resolution.strip();
+        if (note.length() > 1000) {
+            throw new IllegalArgumentException("Ghi chú xử lý không được vượt quá 1.000 ký tự.");
+        }
+        transaction(c -> {
+            Map<String, Object> issue = one(c, """
+                    SELECT TRY_CONVERT(int,JSON_VALUE(Content,'$.equipmentId')) AS equipmentId
+                    FROM dbo.Notifications WITH (UPDLOCK,HOLDLOCK)
+                    WHERE NotificationID=? AND UserID=? AND NotificationType='EQUIPMENT_ISSUE'
+                      AND JSON_VALUE(Content,'$.issueStatus')='PENDING'
+                    """, notificationId, actor.id());
+            if (issue.isEmpty() || !(issue.get("equipmentId") instanceof Number)) {
+                throw new IllegalStateException("Báo cáo đã được xử lý hoặc không thuộc hàng đợi của bạn.");
+            }
+            int equipmentId = ((Number) issue.get("equipmentId")).intValue();
+            lockEquipment(c, equipmentId);
+            update(c, "UPDATE dbo.Equipment SET Status=? WHERE EquipmentID=?", finalStatus, equipmentId);
+            update(c, """
+                    UPDATE dbo.Notifications
+                    SET Content=JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(Content,'$.issueStatus','RESOLVED'),
+                                   '$.resolution',?), '$.resolvedBy',?), '$.resolvedStatus',?),
+                        IsRead=1
+                    WHERE NotificationType='EQUIPMENT_ISSUE'
+                      AND TRY_CONVERT(int,JSON_VALUE(Content,'$.equipmentId'))=?
+                      AND JSON_VALUE(Content,'$.issueStatus')='PENDING'
+                    """, note, actor.fullName(), finalStatus, equipmentId);
+            return null;
+        });
     }
 
     public Map<String, Object> detail(int id) throws SQLException {
@@ -97,7 +209,7 @@ public final class EquipmentRepository {
     }
 
     private static Map<String, Object> lockEquipment(Connection c, int id) throws SQLException {
-        return required(one(c, "SELECT Status AS status FROM dbo.Equipment WITH (UPDLOCK,HOLDLOCK) WHERE EquipmentID=?", id));
+        return required(one(c, "SELECT EquipmentName AS name,Status AS status FROM dbo.Equipment WITH (UPDLOCK,HOLDLOCK) WHERE EquipmentID=?", id));
     }
 
     private static void permit(boolean allowed) {
