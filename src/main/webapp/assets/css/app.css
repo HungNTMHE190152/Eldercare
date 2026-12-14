@@ -337,6 +337,13 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .care-task-summary .workflow-status { justify-self: center; text-align: center; }
 .care-task-content { display: grid; gap: .7rem; padding: .9rem 1.1rem 1.1rem; border-top: 1px solid var(--line); }
 .care-task-content > :first-child { margin-top: 0; }
+.workflow-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.workflow-section-heading h2, .workflow-section-heading p { margin: 0; }
+.diary-task-report { display: grid; gap: .8rem; margin-block: 1rem; }
+.diary-task-report h3 { margin: 0; }
+.diary-task-snapshot { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.workflow-task-filter .workflow-checkbox { grid-column: 1 / -1; display: flex; align-items: center; gap: .55rem; }
+.workflow-task-filter .workflow-checkbox input { width: auto; }
 .workflow-task-filter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(11rem, 15rem) auto; align-items: end; gap: .75rem 1rem; margin-block: 1rem; }
 .workflow-task-filter label { display: grid; min-width: 0; gap: .3rem; font-weight: 700; }
 .workflow-task-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
@@ -1630,6 +1637,7 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 .assignment-task-heading [data-task-status="PENDING"] { background: #f8edce; color: #604700; }
 .assignment-task-heading [data-task-status="IN_PROGRESS"] { background: #e2ece8; }
 .assignment-task-heading [data-task-status="NOT_COMPLETED"] { background: #f8e8df; color: #773a22; }
+.assignment-task-heading [data-task-status="DEFERRED"] { background: #f8edce; color: #604700; }
 .assignment-task-heading [data-task-status="CANCELLED"] { background: #eceae4; color: #514e46; }
 .assignment-task-facts {
     display: grid;
@@ -1727,6 +1735,7 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 .staff-week-task:hover { background: #edf3e9; }
 .staff-week-task[data-task-status="PENDING"] { border-left-color: #ae7c29; }
 .staff-week-task[data-task-status="NOT_COMPLETED"] { border-left-color: #aa5940; }
+.staff-week-task[data-task-status="DEFERRED"] { border-left-color: #ae7c29; }
 .staff-week-status { font-size: .76rem; font-weight: 700; }
 .staff-week-note { margin: .65rem 0 0; font-size: .85rem; }
 .staff-week-page [id^="staff-task-"] { scroll-margin-top: 6rem; }

@@ -188,15 +188,19 @@ public final class Message {
     public static final String TASK_NOT_DUE = "Chưa đến giờ thực hiện công việc này.";
     public static final String TASK_ALREADY_REPORTED = "Báo cáo công việc đã được gửi hoặc công việc không còn chờ thực hiện.";
     public static final String TASK_START_INVALID = "Chỉ nhân viên được phân công mới có thể bắt đầu công việc đang chờ.";
-    public static final String TASK_REPORT_REQUIRED = "Cần ghi kết quả nếu công việc đã hoàn thành.";
+    public static final String TASK_REPORT_REQUIRED = "Hãy ghi tình hình thực tế, đặc biệt khi công việc chưa hoàn thành, cư dân từ chối hoặc cần chuyển sang ca sau.";
     public static final String TASK_REMINDER_UNAVAILABLE = "Công việc đã có báo cáo hoặc không còn chờ xử lý nên không thể gửi nhắc nhở.";
     public static final String TASK_CATEGORY_INVALID = "Chọn nhóm chăm sóc hợp lệ.";
     public static final String MEDICATION_NEEDS_NURSE = "Công việc sử dụng thuốc phải giao cho Điều dưỡng theo chỉ định của Bác sĩ.";
     public static final String DIARY_WRONG_STEP = "Nhật ký đã được xử lý hoặc chưa đến bước này.";
     public static final String DIARY_RETURN_NOTE_REQUIRED = "Nêu nội dung cần nhân viên bổ sung trước khi trả nhật ký.";
-    public static final String DIARY_REVISION_NOT_UPDATED = "Cần chỉnh sửa nội dung nhật ký theo yêu cầu của Manager trước khi gửi lại.";
-    public static final String DIARY_ENTRY_REQUIRED = "Cần ghi tình trạng ăn uống, sử dụng thuốc và tinh thần trước khi gửi nhật ký.";
+    public static final String DIARY_REVISION_NOT_UPDATED = "Cần chỉnh sửa ít nhất một báo cáo công việc theo yêu cầu của Manager trước khi tạo lại nhật ký.";
+    public static final String DIARY_ENTRY_REQUIRED = "Nhật ký được hệ thống tạo tự động từ kế hoạch và báo cáo công việc.";
     public static final String DIARY_FEEDBACK_REQUIRED = "Nhập góp ý cho nhật ký, tối đa 4000 ký tự.";
+    public static final String DIARY_FEEDBACK_WAITING_MANAGER = "Góp ý đang chờ Manager tiếp nhận trước khi bạn gửi phản hồi tiếp theo.";
+    public static final String DIARY_FEEDBACK_NOT_PENDING = "Không tìm thấy góp ý đang chờ tiếp nhận của người thân.";
+    public static final String DIARY_FEEDBACK_TOO_LONG = "Tổng nội dung góp ý tối đa 4000 ký tự. Hãy rút gọn phần trao đổi tiếp theo.";
+    public static final String DIARY_TASKS_PENDING = "Cần có báo cáo cho tất cả công việc trong ngày trước khi gửi nhật ký cho Manager.";
     public static final String DIARY_ALREADY_SUBMITTED = "Ngày này đã gửi hoặc công bố nhật ký, không thể thêm công việc mới.";
     public static final String DIARY_NO_MANAGER = "Chưa có tài khoản quản lý đang hoạt động để duyệt nhật ký.";
 

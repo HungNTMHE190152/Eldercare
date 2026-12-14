@@ -2,8 +2,8 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <c:set var="careRoot" value="${pageContext.request.contextPath}/care"/>
-<c:set var="shifts" value="${{'Morning':'Ca sáng','Afternoon':'Ca chiều','Night':'Ca tối'}}"/>
-<c:set var="taskLabels" value="${{'PENDING':'Chờ thực hiện','CANCELLED':'Đã hủy','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành'}}"/>
+<c:set var="shifts" value="${{'Morning':'Ca sáng (06:00–14:00)','Afternoon':'Ca chiều (14:00–22:00)','Night':'Ca đêm (22:00–06:00)'}}"/>
+<c:set var="taskLabels" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','CANCELLED':'Đã hủy','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','DEFERRED':'Đề nghị chuyển ca'}}"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -50,7 +50,7 @@
                 <c:set var="visibleCount" value="${visibleCount + 1}"/>
                 <article class="workflow-card workflow-action" id="task-${task.id}">
                     <h3><c:out value="${task.title}"/> · <c:out value="${task.elderly}"/></h3>
-                    <p><span class="workflow-status"><c:out value="${taskLabels[task.status]}" default="${task.status}"/></span></p>
+                    <p><span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span></p>
                     <dl class="workflow-facts">
                         <dt>Kế hoạch</dt><dd><a href="${careRoot}/plan/${task.planId}"><c:out value="${task.planTitle}"/></a>
                             · <a href="${careRoot}/plan/${task.planId}/tasks#task-${task.id}">Phân công của kế hoạch</a></dd>
