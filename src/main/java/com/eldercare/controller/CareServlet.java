@@ -192,15 +192,6 @@ public final class CareServlet extends HttpServlet {
                     }
                     if (account.role() == Role.STAFF && "tasks".equals(listName)) {
                         staffWeek(request, rows);
-                        Object weekTasks = request.getAttribute("tasks");
-                        String focusedTask = Objects.toString(request.getParameter("taskId"),
-                                request.getParameter("openTask"));
-                        String focusedPage = pageContainingTask(weekTasks, focusedTask);
-                        if (focusedPage != null) {
-                            request.setAttribute("paginationRequestedPage", focusedPage);
-                        }
-                        request.setAttribute("paginationWeek", request.getAttribute("staffWeekStart"));
-                        paginate(request, weekTasks, listName, "/care", (String) request.getAttribute("careView"));
                     } else {
                         paginate(request, rows, listName, "/care", (String) request.getAttribute("careView"));
                     }
@@ -284,6 +275,14 @@ public final class CareServlet extends HttpServlet {
                     default -> account.role() == Role.MANAGER || account.role() == Role.FAMILY;
                 });
                 if (!post && "task".equals(page)) {
+                    if (account.isCareWorker()) {
+                        request.setAttribute("task", care.staffTask(account, id));
+                        request.setAttribute("taskReturnWeek", weekStart(request).toString());
+                        request.setAttribute("taskFilterSearch", searchValue(request.getParameter("q")));
+                        request.setAttribute("taskReturnStatus", taskStatusValue(request.getParameter("status")));
+                        View.display(request, response, "care-task");
+                        return;
+                    }
                     View.redirect(request, response, "/care?view=tasks");
                     return;
                 }
@@ -293,7 +292,8 @@ public final class CareServlet extends HttpServlet {
                         String target = destination != null ? "/care/" + destination
                                 : "diary".equals(page) ? "/care?view=diaries"
                                 : "task".equals(page) && account.role() == Role.STAFF
-                                    ? taskListTarget(request, id)
+                                    ? staffTaskTarget(request, id,
+                                            "start".equals(request.getParameter("action")) ? "started" : "reported")
                                     : "task".equals(page) ? "/care?view=tasks" : "/care";
                         View.redirect(request, response, target);
                         return;
@@ -309,23 +309,17 @@ public final class CareServlet extends HttpServlet {
                         care.dailyDiary(account, id).forEach(request::setAttribute);
                     }
                     case "task" -> {
+                        if (account.isCareWorker()) {
+                            request.setAttribute("task", care.staffTask(account, id));
+                            request.setAttribute("taskReturnWeek", weekStart(request).toString());
+                            request.setAttribute("taskFilterSearch", searchValue(request.getParameter("listSearch")));
+                            request.setAttribute("taskReturnStatus", taskStatusValue(request.getParameter("listStatus")));
+                            View.display(request, response, "care-task");
+                            return;
+                        }
                         Map<String, Object> listing = care.list(account);
                         listing.forEach(request::setAttribute);
-                        if (account.role() == Role.STAFF) {
-                            request.setAttribute("careView", "tasks");
-                            request.setAttribute("openStaffTask", id);
-                            request.setAttribute("taskFilterStatus", "ALL");
-                            staffWeek(request, listing.get("tasks"));
-                            Object weekTasks = request.getAttribute("tasks");
-                            String focusedPage = pageContainingTask(weekTasks, Integer.toString(id));
-                            if (focusedPage != null) {
-                                request.setAttribute("paginationRequestedPage", focusedPage);
-                            }
-                            request.setAttribute("paginationWeek", request.getAttribute("staffWeekStart"));
-                            paginate(request, weekTasks, "tasks", "/care", "tasks");
-                        } else {
-                            paginate(request, listing.get("tasks"), "tasks", "/care", "tasks");
-                        }
+                        paginate(request, listing.get("tasks"), "tasks", "/care", "tasks");
                     }
                     default -> care.plan(account, id).forEach(request::setAttribute);
                 }
@@ -606,28 +600,25 @@ public final class CareServlet extends HttpServlet {
         return Validation.positiveId(value, Message.CARE_ID_INVALID);
     }
 
-    private static String taskListTarget(HttpServletRequest request, int taskId) {
-        String search = Objects.toString(request.getParameter("listSearch"),
-                Objects.toString(request.getParameter("q"), "")).strip();
-        if (search.length() > 100) {
-            search = search.substring(0, 100);
-        }
-        return "/care?view=tasks&week=" + weekStart(request) + "&openTask=" + taskId
+    private static String staffTaskTarget(HttpServletRequest request, int taskId, String updated) {
+        String search = searchValue(Objects.toString(request.getParameter("listSearch"),
+                request.getParameter("q")));
+        String status = taskStatusValue(Objects.toString(request.getParameter("listStatus"),
+                request.getParameter("status")));
+        return "/care/task/" + taskId + "?week=" + weekStart(request)
                 + (search.isEmpty() ? "" : "&q=" + URLEncoder.encode(search, StandardCharsets.UTF_8))
-                + "#staff-task-" + taskId;
+                + ("ALL".equals(status) ? "" : "&status=" + URLEncoder.encode(status, StandardCharsets.UTF_8))
+                + "&updated=" + updated + "#task-report";
     }
 
-    private static String pageContainingTask(Object rows, String taskId) {
-        if (taskId == null || !taskId.matches("[1-9][0-9]{0,9}") || !(rows instanceof List<?> list)) {
-            return null;
-        }
-        for (int index = 0; index < list.size(); index++) {
-            if (list.get(index) instanceof Map<?, ?> task
-                    && taskId.equals(Objects.toString(task.get("id"), ""))) {
-                return Integer.toString(index / PageWindow.DEFAULT_PAGE_SIZE + 1);
-            }
-        }
-        return null;
+    private static String taskStatusValue(String value) {
+        String status = Objects.toString(value, "ALL").strip().toUpperCase(Locale.ROOT);
+        return TASK_FILTER_STATUSES.contains(status) ? status : "ALL";
+    }
+
+    private static String searchValue(String value) {
+        String search = Objects.toString(value, "").strip();
+        return search.length() > 100 ? search.substring(0, 100) : search;
     }
 
     private static LocalDate weekStart(HttpServletRequest request) {

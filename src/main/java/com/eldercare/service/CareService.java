@@ -424,6 +424,14 @@ public final class CareService {
 
     // ---- Daily task reports and resident diary ----
 
+    /** Loads a task-processing page for the Staff member assigned to the task. */
+    public Map<String, Object> staffTask(Account staff, int taskId) throws SQLException {
+        requireCareWorker(staff);
+        try (var connection = Database.connect()) {
+            return required(care.staffTask(connection, taskId, staff.id()));
+        }
+    }
+
     /** Starts an assigned task after its scheduled time. */
     public void startTask(Account staff, int taskId) throws SQLException {
         requireCareWorker(staff);

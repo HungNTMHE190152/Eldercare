@@ -1589,4 +1589,3 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 .staff-week-task[data-task-status="NOT_COMPLETED"] { border-left-color: #aa5940; }
 .staff-week-status { font-size: .76rem; font-weight: 700; }
 .staff-week-note { margin: .65rem 0 0; font-size: .85rem; }
-.staff-week-page [id^="staff-task-"] { scroll-margin-top: 6rem; }

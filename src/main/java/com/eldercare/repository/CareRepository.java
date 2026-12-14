@@ -280,6 +280,14 @@ public final class CareRepository {
                 """, staff, staff);
     }
 
+    /** One active assigned task, visible only to the Staff member responsible for it. */
+    public Map<String, Object> staffTask(Connection connection, int task, int staff) throws SQLException {
+        return one(connection, TASKS + """
+                WHERE t.TaskID = ? AND t.AssignedEmployeeID = ? AND s.EmployeeID = ?
+                AND s.Status <> 'CANCELLED' AND t.Status <> 'CANCELLED' AND p.Status = 'ACTIVE'
+                """, task, staff, staff);
+    }
+
     // ---- One plan ----
 
     public Map<String, Object> findPlan(Connection connection, int id) throws SQLException {
