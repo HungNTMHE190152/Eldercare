@@ -162,14 +162,30 @@
                         </div>
                     </div>
                     <div class="adm-note-grid">
-                        <div class="adm-note-item">
+                        <div class="adm-note-item adm-note-item--wide">
                             <span class="adm-field-label">Tiền sử bệnh</span>
                             <c:choose>
-                                <c:when test="${not empty entry.history}"><span class="adm-field-val adm-field-val--soft"><c:out value="${entry.history}"/></span></c:when>
+                                <c:when test="${not empty entry.historyRows}">
+                                    <div class="adm-med-list">
+                                        <c:forEach items="${entry.historyRows}" var="row">
+                                            <div class="adm-med-row">
+                                                <c:choose>
+                                                    <c:when test="${not empty row.label}">
+                                                        <span class="adm-med-k"><c:out value="${row.label}"/></span>
+                                                        <span class="adm-med-v"><c:out value="${row.value}"/></span>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <span class="adm-med-v" style="grid-column: 1 / -1;"><c:out value="${row.value}"/></span>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </div>
+                                        </c:forEach>
+                                    </div>
+                                </c:when>
                                 <c:otherwise><span class="adm-val-empty">Không ghi nhận</span></c:otherwise>
                             </c:choose>
                         </div>
-                        <div class="adm-note-item">
+                        <div class="adm-note-item ${not empty entry.allergies ? 'adm-note-item--alert' : ''}">
                             <span class="adm-field-label">Dị ứng</span>
                             <c:choose>
                                 <c:when test="${not empty entry.allergies}"><span class="adm-field-val adm-field-val--soft"><c:out value="${entry.allergies}"/></span></c:when>
@@ -179,7 +195,23 @@
                         <div class="adm-note-item">
                             <span class="adm-field-label">Yêu cầu chăm sóc</span>
                             <c:choose>
-                                <c:when test="${not empty entry.care}"><span class="adm-field-val adm-field-val--soft"><c:out value="${entry.care}"/></span></c:when>
+                                <c:when test="${not empty entry.careRows}">
+                                    <div class="adm-med-list adm-med-list--compact">
+                                        <c:forEach items="${entry.careRows}" var="row">
+                                            <div class="adm-med-row">
+                                                <c:choose>
+                                                    <c:when test="${not empty row.label}">
+                                                        <span class="adm-med-k"><c:out value="${row.label}"/></span>
+                                                        <span class="adm-med-v"><c:out value="${row.value}"/></span>
+                                                    </c:when>
+                                                    <c:otherwise>
+                                                        <span class="adm-med-v" style="grid-column: 1 / -1;"><c:out value="${row.value}"/></span>
+                                                    </c:otherwise>
+                                                </c:choose>
+                                            </div>
+                                        </c:forEach>
+                                    </div>
+                                </c:when>
                                 <c:otherwise><span class="adm-val-empty">Chăm sóc tiêu chuẩn</span></c:otherwise>
                             </c:choose>
                         </div>

@@ -890,12 +890,23 @@ a.adm-page-btn:hover { background: #f8fafc; border-color: #94a3b8; color: #0f172
 .adm-cccd-val { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .adm-nowrap { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .adm-val-empty { font-size: .86rem; color: #94a3b8; font-style: italic; font-weight: 400; }
-.adm-note-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin-top: 1rem; }
+.adm-note-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: 1rem; }
 .adm-note-item {
-    display: grid; gap: .28rem; align-content: start;
-    padding: .75rem .9rem; border-radius: .68rem;
+    display: grid; gap: .32rem; align-content: start;
+    padding: .8rem .95rem; border-radius: .68rem;
     background: #f8fafc; border: 1px solid #e2e8f0;
 }
+.adm-note-item--wide { grid-column: 1 / -1; }
+.adm-note-item--alert { background: #fffbeb; border-color: #fde68a; }
+.adm-med-list { display: grid; gap: .15rem; margin-top: .1rem; }
+.adm-med-row {
+    display: grid; grid-template-columns: minmax(11.5rem, 13.5rem) minmax(0, 1fr);
+    gap: .25rem .85rem; padding: .38rem 0; border-bottom: 1px dashed #e2e8f0; align-items: baseline;
+}
+.adm-med-list--compact .adm-med-row { grid-template-columns: minmax(7.5rem, 9.2rem) minmax(0, 1fr); }
+.adm-med-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.adm-med-k { font-size: .82rem; font-weight: 650; color: #475569; }
+.adm-med-v { font-size: .9rem; color: #0f172a; line-height: 1.5; overflow-wrap: anywhere; }
 .adm-ledger-box {
     margin-top: 1rem; padding: .9rem 1.1rem; border-radius: .75rem;
     background: #ffffff; border: 1px solid #e2e8f0;
@@ -1209,6 +1220,7 @@ a.adm-page-btn:hover { background: #f8fafc; border-color: #94a3b8; color: #0f172
 @media (max-width: 620px) {
     .sepay-layout, .adm-service-grid, .adm-bed-grid, .adm-tier-tabs, .adm-room-grid, .adm-kpi-grid, .adm-filter-controls, .adm-stat-grid, .adm-grid-2, .adm-grid-3, .adm-summary-strip, .adm-note-grid { grid-template-columns: 1fr; }
     .adm-meta-strip { grid-template-columns: 1fr; }
+    .adm-med-row { grid-template-columns: 1fr; gap: .15rem; }
     .workflow-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .adm-user-name { max-width: 7rem; }
 }
