@@ -122,20 +122,6 @@
                         </form>
                     </section>
                 </c:if>
-                <c:if test="${dailyDiary.status != 'DRAFT'}"><dl class="workflow-facts">
-                            <dt>Ăn uống</dt><dd><c:out value="${dailyDiary.meals}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Vệ sinh cá nhân</dt><dd><c:out value="${dailyDiary.personalCare}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Di chuyển</dt><dd><c:out value="${dailyDiary.mobility}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Tập thể dục</dt><dd><c:out value="${dailyDiary.exercise}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Sinh hoạt, giải trí</dt><dd><c:out value="${dailyDiary.recreation}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Nghỉ ngơi</dt><dd><c:out value="${dailyDiary.rest}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Sử dụng thuốc</dt><dd><c:out value="${dailyDiary.medication}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Sức khỏe</dt><dd><c:out value="${dailyDiary.health}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Tinh thần</dt><dd><c:out value="${dailyDiary.mental}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Hoạt động khác</dt><dd><c:out value="${dailyDiary.other}" default="Chưa có ghi nhận"/></dd>
-                            <dt>Sự cố</dt><dd><c:out value="${dailyDiary.incidents}" default="Không ghi nhận sự cố"/></dd>
-                            <dt>Ghi chú nhân viên</dt><dd><c:out value="${dailyDiary.staffNotes}" default="Không có ghi chú"/></dd>
-                </dl></c:if>
                 <c:if test="${role == 'MANAGER'}">
                     <c:choose>
                         <c:when test="${dailyDiary.status == 'DRAFT'}"><p class="notice">Nhật ký ngày đang chờ Staff ghi chú nếu cần và gửi duyệt sau khi tất cả hoạt động có báo cáo.</p></c:when>
