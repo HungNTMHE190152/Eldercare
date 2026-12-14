@@ -5,7 +5,7 @@
 <c:set var="reservedCount" value="0"/>
 <c:set var="occupiedCount" value="0"/>
 <c:forEach items="${beds}" var="b">
-    <c:if test="${b.status == 'AVAILABLE'}"><c:set var="availCount" value="${availCount + 1}"/></c:if>
+    <c:if test="${b.status == 'AVAILABLE' and not b.maintenanceReported}"><c:set var="availCount" value="${availCount + 1}"/></c:if>
     <c:if test="${b.status == 'RESERVED'}"><c:set var="reservedCount" value="${reservedCount + 1}"/></c:if>
     <c:if test="${b.status == 'OCCUPIED'}"><c:set var="occupiedCount" value="${occupiedCount + 1}"/></c:if>
 </c:forEach>
@@ -81,6 +81,7 @@
                                     <option value="AVAILABLE">Còn trống</option>
                                     <option value="RESERVED">Đang giữ chỗ</option>
                                     <option value="OCCUPIED">Đang sử dụng</option>
+                                    <option value="WAITING_REPAIR">Chờ sửa chữa</option>
                                 </select>
                                 <button type="button" class="button button-outline" id="inv-reset">Đặt lại</button>
                             </div>
@@ -102,11 +103,11 @@
                                 </thead>
                                 <tbody>
                                     <c:forEach items="${beds}" var="bed">
-                                        <c:set var="btone" value="${bed.status == 'AVAILABLE' ? 'success' : bed.status == 'RESERVED' ? 'amber' : bed.status == 'OCCUPIED' ? 'teal' : 'neutral'}"/>
+                                        <c:set var="btone" value="${bed.maintenanceReported ? 'amber' : bed.status == 'AVAILABLE' ? 'success' : bed.status == 'RESERVED' ? 'amber' : bed.status == 'OCCUPIED' ? 'teal' : 'neutral'}"/>
                                         <tr data-inv-row
                                             data-building="${fn:escapeXml(bed.building)}"
                                             data-tier="${fn:escapeXml(bed.quality)}"
-                                            data-status="${fn:escapeXml(bed.status)}"
+                                            data-status="${bed.maintenanceReported ? 'WAITING_REPAIR' : fn:escapeXml(bed.status)}"
                                             data-search="${fn:escapeXml(fn:toLowerCase(bed.building))} ${bed.floor} ${fn:escapeXml(fn:toLowerCase(bed.room))} ${fn:escapeXml(fn:toLowerCase(bed.bed))} ${fn:escapeXml(fn:toLowerCase(bed.roomTypeVi))} ${fn:escapeXml(fn:toLowerCase(bed.occupantName))}">
                                             <td>
                                                 <span class="adm-room-main-line">Phòng <c:out value="${bed.room}"/></span>
@@ -119,8 +120,12 @@
                                             </td>
                                             <td>
                                                 <span class="status-badge status-badge--${btone}">
-                                                    ${bed.status == 'AVAILABLE' ? 'Còn trống' : bed.status == 'RESERVED' ? 'Đang giữ chỗ' : bed.status == 'OCCUPIED' ? 'Đang sử dụng' : ''}
-                                                    <c:if test="${bed.status != 'AVAILABLE' and bed.status != 'RESERVED' and bed.status != 'OCCUPIED'}"><c:out value="${bed.status}"/></c:if>
+                                                    <c:choose>
+                                                        <c:when test="${bed.maintenanceReported}">Chờ sửa chữa</c:when>
+                                                        <c:otherwise>${bed.status == 'AVAILABLE' ? 'Còn trống' : bed.status == 'RESERVED' ? 'Đang giữ chỗ' : bed.status == 'OCCUPIED' ? 'Đang sử dụng' : ''}
+                                                            <c:if test="${bed.status != 'AVAILABLE' and bed.status != 'RESERVED' and bed.status != 'OCCUPIED'}"><c:out value="${bed.status}"/></c:if>
+                                                        </c:otherwise>
+                                                    </c:choose>
                                                 </span>
                                             </td>
                                             <td>

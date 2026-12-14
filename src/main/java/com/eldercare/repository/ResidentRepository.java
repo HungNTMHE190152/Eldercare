@@ -105,6 +105,12 @@ public final class ResidentRepository {
                             JOIN dbo.FacilityLocations f ON f.FloorID=rm.FloorID
                             WHERE b.Status='AVAILABLE' AND rm.Status='AVAILABLE' AND f.Status='ACTIVE' AND rm.RoomTypeID=?
                               AND NOT EXISTS (SELECT 1 FROM dbo.ResidencyRecords r WHERE r.BedID=b.BedID AND r.Status IN ('ACTIVE','RESERVED'))
+                              AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                              CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                              WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                                AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                                AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                                AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
                             ORDER BY f.BuildingName,f.FloorNumber,rm.RoomNumber,b.BedNumber
                             """, request.get("roomTypeId")));
                 } else if ("DISCHARGE".equals(request.get("type"))) {
@@ -240,6 +246,12 @@ public final class ResidentRepository {
                 JOIN dbo.Rooms rm ON rm.RoomID=b.RoomID JOIN dbo.FacilityLocations f ON f.FloorID=rm.FloorID
                 WHERE b.BedID=? AND b.Status='AVAILABLE' AND rm.Status='AVAILABLE' AND f.Status='ACTIVE' AND rm.RoomTypeID=?
                   AND NOT EXISTS (SELECT 1 FROM dbo.ResidencyRecords r WHERE r.BedID=b.BedID AND r.Status IN ('ACTIVE','RESERVED'))
+                  AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                  CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                  WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                    AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                    AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
                 """, bed, request.get("roomTypeId")) != 1) {
             throw new IllegalStateException("Giường đã chọn không còn trống hoặc không đúng loại phòng đã duyệt.");
         }

@@ -10,6 +10,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Objects;
 import java.util.Set;
 
 import static com.eldercare.utils.Jdbc.insert;
@@ -37,6 +38,44 @@ public final class EquipmentRepository {
         }
     }
 
+    /** Assets Staff can report: movable equipment and registered beds. */
+    public List<Map<String, Object>> reportableAssets() throws SQLException {
+        try (var c = Database.connect()) {
+            return rows(c, """
+                    SELECT 'EQUIPMENT' AS assetType,e.EquipmentID AS id,e.EquipmentName AS name,
+                           e.Category AS category,
+                           CASE WHEN l.FloorID IS NULL THEN N'Chưa phân bổ'
+                                ELSE CONCAT(l.BuildingName,N' · Tầng ',l.FloorNumber,
+                                     CASE WHEN r.RoomID IS NULL THEN N'' ELSE CONCAT(N' · Phòng ',r.RoomNumber) END) END AS location,
+                           CASE WHEN e.Status IN ('OUT_OF_SERVICE','MAINTENANCE') THEN N'Tạm ngưng sử dụng'
+                                WHEN e.Status='IN_USE' THEN N'Đang sử dụng' ELSE N'Sẵn sàng' END AS statusLabel
+                    FROM dbo.Equipment e LEFT JOIN dbo.Rooms r ON r.RoomID=e.RoomID
+                    LEFT JOIN dbo.FacilityLocations l ON l.FloorID=COALESCE(r.FloorID,e.FloorID)
+                    WHERE e.Status<>'RETIRED'
+                      AND NOT EXISTS (SELECT 1 FROM dbo.Notifications n
+                                      CROSS APPLY (SELECT CASE WHEN ISJSON(n.Content)=1 THEN n.Content ELSE N'{}' END AS safeContent) safe
+                                      WHERE n.NotificationType='EQUIPMENT_ISSUE'
+                                        AND COALESCE(JSON_VALUE(safe.safeContent,'$.resourceType'),'EQUIPMENT')='EQUIPMENT'
+                                        AND TRY_CONVERT(int,COALESCE(JSON_VALUE(safe.safeContent,'$.resourceId'),JSON_VALUE(safe.safeContent,'$.equipmentId')))=e.EquipmentID
+                                        AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                    UNION ALL
+                    SELECT 'BED',b.BedID,CONCAT(N'Giường ',b.BedNumber),N'Giường',
+                           CONCAT(f.BuildingName,N' · Tầng ',f.FloorNumber,N' · Phòng ',r.RoomNumber),
+                           CASE WHEN b.Status='OCCUPIED' THEN N'Đang có cư dân'
+                                WHEN b.Status='RESERVED' THEN N'Đang giữ chỗ' ELSE N'Còn trống' END
+                    FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID=b.RoomID
+                    JOIN dbo.FacilityLocations f ON f.FloorID=r.FloorID
+                    WHERE NOT EXISTS (SELECT 1 FROM dbo.Notifications n
+                                      CROSS APPLY (SELECT CASE WHEN ISJSON(n.Content)=1 THEN n.Content ELSE N'{}' END AS safeContent) safe
+                                      WHERE n.NotificationType='EQUIPMENT_ISSUE'
+                                        AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                        AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                        AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                    ORDER BY assetType,name,id
+                    """);
+        }
+    }
+
     /** Staff reports unsafe or faulty equipment. It is taken out of service until a manager reviews it. */
     public void reportIssue(Account actor, int equipmentId, String details) throws SQLException {
         permit(actor.role() == Role.STAFF || actor.role() == Role.MANAGER);
@@ -48,12 +87,7 @@ public final class EquipmentRepository {
             if ("RETIRED".equals(item.get("status"))) {
                 throw new IllegalStateException("Thiết bị đã ngừng sử dụng, không thể gửi báo cáo mới.");
             }
-            if (!one(c, """
-                    SELECT TOP (1) NotificationID AS id FROM dbo.Notifications WITH (UPDLOCK,HOLDLOCK)
-                    WHERE NotificationType='EQUIPMENT_ISSUE'
-                      AND TRY_CONVERT(int,JSON_VALUE(Content,'$.equipmentId'))=?
-                      AND JSON_VALUE(Content,'$.issueStatus')='PENDING'
-                    """, equipmentId).isEmpty()) {
+            if (hasPendingIssue(c, "EQUIPMENT", equipmentId)) {
                 throw new IllegalStateException("Thiết bị đã có báo cáo đang chờ Manager xử lý.");
             }
             int recipients = update(c, """
@@ -61,12 +95,15 @@ public final class EquipmentRepository {
                     SELECT u.UserID, N'Báo cáo thiết bị cần kiểm tra',
                            (SELECT CAST(? AS int) AS equipmentId, ? AS equipmentName,
                                    CAST(? AS int) AS reporterId, ? AS reporterName,
-                                   ? AS details, 'PENDING' AS issueStatus
+                                   ? AS details, 'PENDING' AS issueStatus,
+                                   'EQUIPMENT' AS resourceType, CAST(? AS int) AS resourceId,
+                                   ? AS resourceName
                             FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
                            'EQUIPMENT_ISSUE'
                     FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
                     WHERE r.RoleName='Manager' AND u.Status='ACTIVE'
-                    """, equipmentId, item.get("name"), actor.id(), actor.fullName(), details.strip());
+                    """, equipmentId, item.get("name"), actor.id(), actor.fullName(), details.strip(),
+                    equipmentId, item.get("name"));
             if (recipients == 0) {
                 throw new IllegalStateException("Chưa có tài khoản Manager đang hoạt động để nhận báo cáo.");
             }
@@ -75,21 +112,71 @@ public final class EquipmentRepository {
         });
     }
 
+    /** A faulty bed remains occupied/reserved as recorded, but open reports block new allocation until repaired. */
+    public void reportBedIssue(Account actor, int bedId, String details) throws SQLException {
+        permit(actor.role() == Role.STAFF || actor.role() == Role.MANAGER);
+        if (details == null || details.isBlank() || details.length() > 2000) {
+            throw new IllegalArgumentException("Mô tả tình trạng cần từ 1 đến 2.000 ký tự.");
+        }
+        transaction(c -> {
+            Map<String, Object> bed = lockBed(c, bedId);
+            if (hasPendingIssue(c, "BED", bedId)) {
+                throw new IllegalStateException("Giường đã có báo cáo đang chờ Manager xử lý.");
+            }
+            int recipients = update(c, """
+                    INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType)
+                    SELECT u.UserID, N'Báo cáo giường cần sửa chữa',
+                           (SELECT CAST(? AS int) AS bedId, 'BED' AS resourceType,
+                                   CAST(? AS int) AS resourceId, ? AS resourceName,
+                                   ? AS resourceLocation, CAST(? AS int) AS reporterId,
+                                   ? AS reporterName, ? AS details, 'PENDING' AS issueStatus
+                            FOR JSON PATH, WITHOUT_ARRAY_WRAPPER),
+                           'EQUIPMENT_ISSUE'
+                    FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
+                    WHERE r.RoleName='Manager' AND u.Status='ACTIVE'
+                    """, bedId, bedId, bed.get("name"), bed.get("location"), actor.id(), actor.fullName(), details.strip());
+            if (recipients == 0) {
+                throw new IllegalStateException("Chưa có tài khoản Manager đang hoạt động để nhận báo cáo.");
+            }
+            return null;
+        });
+    }
+
     /** Open maintenance issues for the current manager. Issue state is kept in existing Notifications rows. */
     public List<Map<String, Object>> openIssues(int managerId) throws SQLException {
         try (var c = Database.connect()) {
             return rows(c, """
+                    WITH IssueRows AS (
+                        SELECT n.*,CASE WHEN ISJSON(n.Content)=1 THEN n.Content ELSE N'{}' END AS jsonContent
+                        FROM dbo.Notifications n
+                        WHERE n.UserID=? AND n.NotificationType='EQUIPMENT_ISSUE'
+                    )
                     SELECT n.NotificationID AS id,n.CreatedAt AS created,
-                           TRY_CONVERT(int,JSON_VALUE(n.Content,'$.equipmentId')) AS equipmentId,
-                           JSON_VALUE(n.Content,'$.equipmentName') AS equipmentName,
-                           JSON_VALUE(n.Content,'$.reporterName') AS reporterName,
-                           JSON_VALUE(n.Content,'$.details') AS details,
-                           e.Category AS category,e.Status AS equipmentStatus,
-                           CASE WHEN e.Status='MAINTENANCE' THEN 'OUT_OF_SERVICE' ELSE e.Status END AS displayStatus
-                    FROM dbo.Notifications n
-                    JOIN dbo.Equipment e ON e.EquipmentID=TRY_CONVERT(int,JSON_VALUE(n.Content,'$.equipmentId'))
-                    WHERE n.UserID=? AND n.NotificationType='EQUIPMENT_ISSUE'
-                      AND JSON_VALUE(n.Content,'$.issueStatus')='PENDING'
+                           COALESCE(JSON_VALUE(n.jsonContent,'$.resourceType'),'EQUIPMENT') AS assetType,
+                           TRY_CONVERT(int,COALESCE(JSON_VALUE(n.jsonContent,'$.resourceId'),JSON_VALUE(n.jsonContent,'$.equipmentId'),JSON_VALUE(n.jsonContent,'$.bedId'))) AS assetId,
+                           COALESCE(JSON_VALUE(n.jsonContent,'$.resourceName'),JSON_VALUE(n.jsonContent,'$.equipmentName'),CONCAT(N'Giường ',b.BedNumber)) AS assetName,
+                           COALESCE(JSON_VALUE(n.jsonContent,'$.resourceLocation'),CONCAT(f.BuildingName,N' · Tầng ',f.FloorNumber,N' · Phòng ',r.RoomNumber),
+                                    CASE WHEN ef.FloorID IS NULL THEN N'Chưa phân bổ' ELSE CONCAT(ef.BuildingName,N' · Tầng ',ef.FloorNumber,
+                                         CASE WHEN er.RoomID IS NULL THEN N'' ELSE CONCAT(N' · Phòng ',er.RoomNumber) END) END) AS location,
+                           JSON_VALUE(n.jsonContent,'$.reporterName') AS reporterName,
+                           JSON_VALUE(n.jsonContent,'$.details') AS details,
+                           CASE WHEN COALESCE(JSON_VALUE(n.jsonContent,'$.resourceType'),'EQUIPMENT')='BED' THEN N'Giường' ELSE e.Category END AS category,
+                           CASE WHEN COALESCE(JSON_VALUE(n.jsonContent,'$.resourceType'),'EQUIPMENT')='BED' THEN 'WAITING_REPAIR'
+                                WHEN e.Status='MAINTENANCE' THEN 'OUT_OF_SERVICE' ELSE e.Status END AS displayStatus
+                    FROM IssueRows n
+                    LEFT JOIN dbo.Equipment e ON COALESCE(JSON_VALUE(n.jsonContent,'$.resourceType'),'EQUIPMENT')='EQUIPMENT'
+                         AND e.EquipmentID=TRY_CONVERT(int,COALESCE(JSON_VALUE(n.jsonContent,'$.resourceId'),JSON_VALUE(n.jsonContent,'$.equipmentId')))
+                    LEFT JOIN dbo.Rooms er ON er.RoomID=e.RoomID
+                    LEFT JOIN dbo.FacilityLocations ef ON ef.FloorID=COALESCE(er.FloorID,e.FloorID)
+                    LEFT JOIN dbo.Equipment e ON COALESCE(JSON_VALUE(n.jsonContent,'$.resourceType'),'EQUIPMENT')='EQUIPMENT'
+                         AND e.EquipmentID=TRY_CONVERT(int,COALESCE(JSON_VALUE(n.jsonContent,'$.resourceId'),JSON_VALUE(n.jsonContent,'$.equipmentId')))
+                    LEFT JOIN dbo.Rooms er ON er.RoomID=e.RoomID
+                    LEFT JOIN dbo.FacilityLocations ef ON ef.FloorID=COALESCE(er.FloorID,e.FloorID)
+                    LEFT JOIN dbo.Beds b ON JSON_VALUE(n.jsonContent,'$.resourceType')='BED'
+                         AND b.BedID=TRY_CONVERT(int,COALESCE(JSON_VALUE(n.jsonContent,'$.resourceId'),JSON_VALUE(n.jsonContent,'$.bedId')))
+                    LEFT JOIN dbo.Rooms r ON r.RoomID=b.RoomID
+                    LEFT JOIN dbo.FacilityLocations f ON f.FloorID=r.FloorID
+                    WHERE JSON_VALUE(n.jsonContent,'$.issueStatus')='PENDING'
                     ORDER BY n.CreatedAt,n.NotificationID
                     """, managerId);
         }
@@ -98,16 +185,32 @@ public final class EquipmentRepository {
     public List<Map<String, Object>> recentResolvedIssues(int managerId) throws SQLException {
         try (var c = Database.connect()) {
             return rows(c, """
+                    WITH IssueRows AS (
+                        SELECT n.*,CASE WHEN ISJSON(n.Content)=1 THEN n.Content ELSE N'{}' END AS jsonContent
+                        FROM dbo.Notifications n
+                        WHERE n.UserID=? AND n.NotificationType='EQUIPMENT_ISSUE'
+                    )
                     SELECT TOP (20) n.NotificationID AS id,n.CreatedAt AS created,
-                           JSON_VALUE(n.Content,'$.equipmentName') AS equipmentName,
-                           JSON_VALUE(n.Content,'$.reporterName') AS reporterName,
-                           JSON_VALUE(n.Content,'$.details') AS details,
-                           JSON_VALUE(n.Content,'$.resolution') AS resolution,
-                           JSON_VALUE(n.Content,'$.resolvedBy') AS resolvedBy,
-                           JSON_VALUE(n.Content,'$.resolvedStatus') AS resolvedStatus
-                    FROM dbo.Notifications n
-                    WHERE n.UserID=? AND n.NotificationType='EQUIPMENT_ISSUE'
-                      AND JSON_VALUE(n.Content,'$.issueStatus')='RESOLVED'
+                           COALESCE(JSON_VALUE(n.jsonContent,'$.resourceType'),'EQUIPMENT') AS assetType,
+                           COALESCE(JSON_VALUE(n.jsonContent,'$.resourceName'),JSON_VALUE(n.jsonContent,'$.equipmentName'),CONCAT(N'Giường ',b.BedNumber)) AS assetName,
+                           COALESCE(JSON_VALUE(n.jsonContent,'$.resourceLocation'),
+                                    CASE WHEN JSON_VALUE(n.jsonContent,'$.resourceType')='BED'
+                                         THEN CONCAT(f.BuildingName,N' · Tầng ',f.FloorNumber,N' · Phòng ',r.RoomNumber)
+                                         WHEN ef.FloorID IS NULL THEN N'Chưa phân bổ'
+                                         ELSE CONCAT(ef.BuildingName,N' · Tầng ',ef.FloorNumber,
+                                              CASE WHEN er.RoomID IS NULL THEN N'' ELSE CONCAT(N' · Phòng ',er.RoomNumber) END)
+                                    END) AS location,
+                           JSON_VALUE(n.jsonContent,'$.reporterName') AS reporterName,
+                           JSON_VALUE(n.jsonContent,'$.details') AS details,
+                           JSON_VALUE(n.jsonContent,'$.resolution') AS resolution,
+                           JSON_VALUE(n.jsonContent,'$.resolvedBy') AS resolvedBy,
+                           JSON_VALUE(n.jsonContent,'$.resolvedStatus') AS resolvedStatus
+                    FROM IssueRows n
+                    LEFT JOIN dbo.Beds b ON JSON_VALUE(n.jsonContent,'$.resourceType')='BED'
+                         AND b.BedID=TRY_CONVERT(int,COALESCE(JSON_VALUE(n.jsonContent,'$.resourceId'),JSON_VALUE(n.jsonContent,'$.bedId')))
+                    LEFT JOIN dbo.Rooms r ON r.RoomID=b.RoomID
+                    LEFT JOIN dbo.FacilityLocations f ON f.FloorID=r.FloorID
+                    WHERE JSON_VALUE(n.jsonContent,'$.issueStatus')='RESOLVED'
                     ORDER BY n.CreatedAt DESC,n.NotificationID DESC
                     """, managerId);
         }
@@ -116,8 +219,8 @@ public final class EquipmentRepository {
     /** The manager records the inspection result and closes the issue for all manager inbox copies. */
     public void resolveIssue(Account actor, int notificationId, String finalStatus, String resolution) throws SQLException {
         permit(actor.role() == Role.MANAGER);
-        if (!EDITABLE_STATUS.contains(finalStatus)) {
-            throw new IllegalArgumentException("Chọn trạng thái thiết bị sau khi kiểm tra.");
+        if (!EDITABLE_STATUS.contains(finalStatus) && !"BED_REPAIRED".equals(finalStatus)) {
+            throw new IllegalArgumentException("Chọn kết quả kiểm tra hợp lệ.");
         }
         String note = resolution == null ? "" : resolution.strip();
         if (note.length() > 1000) {
@@ -125,26 +228,42 @@ public final class EquipmentRepository {
         }
         transaction(c -> {
             Map<String, Object> issue = one(c, """
-                    SELECT TRY_CONVERT(int,JSON_VALUE(Content,'$.equipmentId')) AS equipmentId
-                    FROM dbo.Notifications WITH (UPDLOCK,HOLDLOCK)
-                    WHERE NotificationID=? AND UserID=? AND NotificationType='EQUIPMENT_ISSUE'
-                      AND JSON_VALUE(Content,'$.issueStatus')='PENDING'
+                    SELECT COALESCE(JSON_VALUE(safe.safeContent,'$.resourceType'),'EQUIPMENT') AS assetType,
+                           TRY_CONVERT(int,COALESCE(JSON_VALUE(safe.safeContent,'$.resourceId'),JSON_VALUE(safe.safeContent,'$.equipmentId'),JSON_VALUE(safe.safeContent,'$.bedId'))) AS assetId
+                    FROM dbo.Notifications n WITH (UPDLOCK,HOLDLOCK)
+                    CROSS APPLY (SELECT CASE WHEN ISJSON(n.Content)=1 THEN n.Content ELSE N'{}' END AS safeContent) safe
+                    WHERE n.NotificationID=? AND n.UserID=? AND n.NotificationType='EQUIPMENT_ISSUE'
+                      AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING'
                     """, notificationId, actor.id());
-            if (issue.isEmpty() || !(issue.get("equipmentId") instanceof Number)) {
+            if (issue.isEmpty() || !(issue.get("assetId") instanceof Number)) {
                 throw new IllegalStateException("Báo cáo đã được xử lý hoặc không thuộc hàng đợi của bạn.");
             }
-            int equipmentId = ((Number) issue.get("equipmentId")).intValue();
-            lockEquipment(c, equipmentId);
-            update(c, "UPDATE dbo.Equipment SET Status=? WHERE EquipmentID=?", finalStatus, equipmentId);
+            String assetType = Objects.toString(issue.get("assetType"), "EQUIPMENT");
+            int assetId = ((Number) issue.get("assetId")).intValue();
+            if ("BED".equals(assetType)) {
+                if (!"BED_REPAIRED".equals(finalStatus)) {
+                    throw new IllegalArgumentException("Chỉ xác nhận giường sau khi đã sửa chữa xong.");
+                }
+                lockBed(c, assetId);
+            } else {
+                if (!EDITABLE_STATUS.contains(finalStatus)) {
+                    throw new IllegalArgumentException("Chọn trạng thái thiết bị sau khi kiểm tra.");
+                }
+                lockEquipment(c, assetId);
+                update(c, "UPDATE dbo.Equipment SET Status=? WHERE EquipmentID=?", finalStatus, assetId);
+            }
             update(c, """
-                    UPDATE dbo.Notifications
-                    SET Content=JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(Content,'$.issueStatus','RESOLVED'),
+                    UPDATE n
+                    SET Content=JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(JSON_MODIFY(n.Content,'$.issueStatus','RESOLVED'),
                                    '$.resolution',?), '$.resolvedBy',?), '$.resolvedStatus',?),
                         IsRead=1
-                    WHERE NotificationType='EQUIPMENT_ISSUE'
-                      AND TRY_CONVERT(int,JSON_VALUE(Content,'$.equipmentId'))=?
-                      AND JSON_VALUE(Content,'$.issueStatus')='PENDING'
-                    """, note, actor.fullName(), finalStatus, equipmentId);
+                    FROM dbo.Notifications n
+                    CROSS APPLY (SELECT CASE WHEN ISJSON(n.Content)=1 THEN n.Content ELSE N'{}' END AS safeContent) safe
+                    WHERE n.NotificationType='EQUIPMENT_ISSUE'
+                      AND COALESCE(JSON_VALUE(safe.safeContent,'$.resourceType'),'EQUIPMENT')=?
+                      AND TRY_CONVERT(int,COALESCE(JSON_VALUE(safe.safeContent,'$.resourceId'),JSON_VALUE(safe.safeContent,'$.equipmentId'),JSON_VALUE(safe.safeContent,'$.bedId')))=?
+                      AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING'
+                    """, note, actor.fullName(), finalStatus, assetType, assetId);
             return null;
         });
     }
@@ -210,6 +329,32 @@ public final class EquipmentRepository {
 
     private static Map<String, Object> lockEquipment(Connection c, int id) throws SQLException {
         return required(one(c, "SELECT EquipmentName AS name,Status AS status FROM dbo.Equipment WITH (UPDLOCK,HOLDLOCK) WHERE EquipmentID=?", id));
+    }
+
+    private static Map<String, Object> lockBed(Connection c, int id) throws SQLException {
+        return required(one(c, """
+                SELECT CONCAT(N'Giường ',b.BedNumber) AS name,
+                       CONCAT(f.BuildingName,N' · Tầng ',f.FloorNumber,N' · Phòng ',r.RoomNumber) AS location,
+                       b.Status AS status
+                FROM dbo.Beds b WITH (UPDLOCK,HOLDLOCK)
+                JOIN dbo.Rooms r ON r.RoomID=b.RoomID
+                JOIN dbo.FacilityLocations f ON f.FloorID=r.FloorID
+                WHERE b.BedID=?
+                """, id));
+    }
+
+    private static boolean hasPendingIssue(Connection c, String assetType, int assetId) throws SQLException {
+        return !one(c, """
+                SELECT TOP (1) n.NotificationID AS id
+                FROM dbo.Notifications n WITH (UPDLOCK,HOLDLOCK)
+                CROSS APPLY (SELECT CASE WHEN ISJSON(n.Content)=1 THEN n.Content ELSE N'{}' END AS safeContent) safe
+                WHERE n.NotificationType='EQUIPMENT_ISSUE'
+                  AND COALESCE(JSON_VALUE(safe.safeContent,'$.resourceType'),'EQUIPMENT')=?
+                  AND TRY_CONVERT(int,COALESCE(JSON_VALUE(safe.safeContent,'$.resourceId'),
+                                                 JSON_VALUE(safe.safeContent,'$.equipmentId'),
+                                                 JSON_VALUE(safe.safeContent,'$.bedId')))=?
+                  AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING'
+                """, assetType, assetId).isEmpty();
     }
 
     private static void permit(boolean allowed) {

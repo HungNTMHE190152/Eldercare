@@ -64,7 +64,13 @@ public final class AdmissionRepository {
                         WHERE r.RoomTypeID = t.RoomTypeID AND r.Status = 'AVAILABLE' AND l.Status = 'ACTIVE'
                           AND b.Status = 'AVAILABLE'
                           AND NOT EXISTS (SELECT 1 FROM dbo.ResidencyRecords rr WHERE rr.BedID = b.BedID
-                                          AND rr.Status IN ('RESERVED','ACTIVE','OCCUPIED'))) AS availableBeds,
+                                          AND rr.Status IN ('RESERVED','ACTIVE','OCCUPIED'))
+                          AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                          CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                          WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                            AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                            AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                            AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')) AS availableBeds,
                        (SELECT COUNT(*) FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
                         JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
                         WHERE r.RoomTypeID = t.RoomTypeID AND l.Status = 'ACTIVE') AS totalBeds
@@ -122,6 +128,12 @@ public final class AdmissionRepository {
                 SELECT l.BuildingName AS building, l.FloorNumber AS floor, r.RoomNumber AS room,
                        b.BedNumber AS bed, CONCAT(t.RoomType, ' / ', t.Quality) AS roomType,
                        t.Quality AS quality, t.DisplayName AS roomTypeName, b.Status AS status,
+                       CASE WHEN EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                         CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                         WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                           AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                           AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                           AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING') THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS maintenanceReported,
                        occ.requestId AS requestId, occ.occupantName AS occupantName,
                        occ.occupantGender AS occupantGender, occ.plannedEnd AS plannedEnd
                 FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
@@ -266,6 +278,12 @@ public final class AdmissionRepository {
                 ) occ
                 WHERE r.RoomTypeID = ? AND r.Status = 'AVAILABLE' AND l.Status = 'ACTIVE'
                   AND b.Status = 'AVAILABLE'
+                  AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                  CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                  WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                    AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                    AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
                   AND COALESCE(occ.genderConflict, 0) = 0
                   AND NOT EXISTS (
                       SELECT 1 FROM dbo.ResidencyRecords rr WHERE rr.BedID = b.BedID
@@ -329,11 +347,27 @@ public final class AdmissionRepository {
                   AND l.Status = 'ACTIVE' AND r.RoomTypeID = ?
                   AND NOT EXISTS (SELECT 1 FROM dbo.ResidencyRecords rr WHERE rr.BedID = b.BedID
                                   AND rr.Status IN ('RESERVED','ACTIVE','OCCUPIED'))
+                  AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                  CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                  WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                    AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                    AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
                 """, bed, roomTypeId);
     }
 
     public int occupyBed(Connection connection, Object bedId) throws SQLException {
-        return update(connection, "UPDATE dbo.Beds SET Status = 'OCCUPIED' WHERE BedID = ? AND Status = 'RESERVED'", bedId);
+        return update(connection, """
+                UPDATE b SET Status='OCCUPIED'
+                FROM dbo.Beds b
+                WHERE b.BedID=? AND b.Status='RESERVED'
+                  AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                  CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                  WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                    AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                    AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                """, bedId);
     }
 
     public String bedLocationLabel(Connection connection, int bedId) throws SQLException {

@@ -101,17 +101,21 @@ public final class EquipmentServlet extends HttpServlet {
                         if (!"reportIssue".equals(request.getParameter("action"))) {
                             throw new IllegalArgumentException("Thao tác không hợp lệ.");
                         }
-                        int equipmentId = number(request.getParameter("equipmentId"));
-                        equipment.reportIssue(actor, equipmentId, field(request, "details", 2000));
-                        response.sendRedirect(request.getContextPath() + "/equipment/" + equipmentId + "?reported=1");
+                        String asset = Objects.toString(request.getParameter("asset"), "");
+                        reportAsset(actor, asset, field(request, "details", 2000));
+                        response.sendRedirect(request.getContextPath() + "/equipment/report?reported=1");
                         return;
                     } catch (IllegalArgumentException | IllegalStateException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
                         request.setAttribute("error", exception.getMessage());
-                        request.setAttribute("selectedEquipment", request.getParameter("equipmentId"));
+                        request.setAttribute("selectedAsset", request.getParameter("asset"));
                     }
                 }
-                request.setAttribute("items", equipment.inventory());
+                request.setAttribute("items", equipment.reportableAssets());
+                request.setAttribute("reportSubmitted", "1".equals(request.getParameter("reported")));
+                if (!post) {
+                    request.setAttribute("selectedAsset", request.getParameter("asset"));
+                }
                 request.getRequestDispatcher("/WEB-INF/view/equipment-report.jsp").forward(request, response);
                 return;
             } else if (!post && "/".equals(path)) {
@@ -183,6 +187,19 @@ public final class EquipmentServlet extends HttpServlet {
         }
         return equipment.save(actor, id, new EquipmentDetails(field(request, "name", 150),
                 field(request, "category", 80), floor, room, field(request, "status", 30)));
+    }
+
+    private void reportAsset(Account actor, String selection, String details) throws SQLException {
+        String[] parts = selection.split(":", 2);
+        if (parts.length != 2) {
+            throw new IllegalArgumentException("Chọn thiết bị hoặc giường cần báo cáo.");
+        }
+        int id = number(parts[1]);
+        switch (parts[0]) {
+            case "EQUIPMENT" -> equipment.reportIssue(actor, id, details);
+            case "BED" -> equipment.reportBedIssue(actor, id, details);
+            default -> throw new IllegalArgumentException("Chọn một tài sản hợp lệ.");
+        }
     }
 
     private static String field(HttpServletRequest request, String name, int length) {

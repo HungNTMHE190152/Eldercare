@@ -27,7 +27,7 @@
             <c:when test="${not listing}">
                 <div class="workflow-toolbar-actions">
                     <a class="quiet-link" href="${root}">← Danh sách thiết bị</a>
-                    <c:if test="${not manager and not creating}"><a class="button button-outline" href="#equipment-report">Báo hỏng thiết bị</a></c:if>
+                    <c:if test="${not manager and not creating}"><a class="button button-outline" href="${root}/report?asset=EQUIPMENT:${item.id}">Báo hỏng thiết bị/giường</a></c:if>
                 </div>
             </c:when>
             <c:when test="${manager}">
@@ -36,7 +36,7 @@
                     <a class="button" href="${root}/new">Thêm thiết bị <span aria-hidden="true">+</span></a>
                 </div>
             </c:when>
-            <c:otherwise><a class="button" href="${root}/report">Báo thiết bị hỏng</a></c:otherwise>
+            <c:otherwise><a class="button" href="${root}/report">Báo hỏng thiết bị/giường</a></c:otherwise>
         </c:choose>
     </div>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
@@ -137,15 +137,6 @@
         </form>
     </c:if>
 
-    <c:if test="${not manager and not empty item}">
-        <form class="workflow-card workflow-action" id="equipment-report" method="post">
-            <h2>Báo thiết bị cần kiểm tra</h2>
-            <p>Khi gửi báo cáo, thiết bị sẽ được chuyển sang trạng thái tạm ngưng sử dụng cho đến khi Manager kiểm tra.</p>
-            <input type="hidden" name="csrf" value="${csrf}">
-            <label>Mô tả tình trạng<textarea name="details" rows="4" maxlength="2000" required placeholder="Ví dụ: phanh xe lăn bị lỏng, máy đo không lên nguồn..."><c:if test="${issueFailed}"><c:out value="${param.details}"/></c:if></textarea></label>
-            <button class="button" type="submit" name="action" value="reportIssue">Gửi báo cáo</button>
-        </form>
-    </c:if>
 </main>
 <c:if test="${listing and not empty items}">
 <script>

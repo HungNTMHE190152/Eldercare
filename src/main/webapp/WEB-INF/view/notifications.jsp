@@ -29,7 +29,7 @@
                         <p class="notice-meta"><fmt:formatDate value="${notification.created}" pattern="dd/MM/yyyy HH:mm"/> · <c:out value="${notification.type == 'ADMISSION' ? 'Hồ sơ lưu trú' : notification.type == 'EXAMINATION' ? 'Lịch khám' : notification.type == 'CARE_PLAN' ? 'Kế hoạch chăm sóc' : notification.type == 'CARE_TASK' ? 'Công việc' : notification.type == 'MEDICATION' ? 'Thuốc' : notification.type == 'HEALTH' ? 'Chỉ số sức khỏe' : notification.type == 'EQUIPMENT_ISSUE' ? 'Thiết bị' : notification.type}"/></p>
                         <c:choose>
                             <c:when test="${notification.type == 'EQUIPMENT_ISSUE'}">
-                                <p>Nhân viên đã gửi báo cáo kiểm tra thiết bị. Manager có thể theo dõi và xử lý trong mục Thiết bị.</p>
+                                <p>Nhân viên đã gửi báo cáo hỏng thiết bị hoặc giường. Manager có thể theo dõi và xử lý trong mục Thiết bị.</p>
                                 <c:if test="${navUser.role == 'MANAGER'}"><a class="button button-outline button-compact" href="${pageContext.request.contextPath}/equipment/issues">Mở hàng đợi báo cáo</a></c:if>
                             </c:when>
                             <c:otherwise><p><c:out value="${notification.content}"/></p></c:otherwise>

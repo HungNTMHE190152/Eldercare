@@ -7,7 +7,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Báo cáo thiết bị | ElderCare</title>
+    <title>Báo cáo thiết bị và giường | ElderCare</title>
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
@@ -16,8 +16,8 @@
     <div class="workflow-toolbar">
         <div>
             <p class="eyebrow">Quản lý cơ sở vật chất</p>
-            <h1>Báo cáo thiết bị cần kiểm tra</h1>
-            <p>Nhân viên gửi báo cáo sẽ tạm ngưng thiết bị. Sau khi kiểm tra, chọn trạng thái sử dụng tiếp theo.</p>
+            <h1>Báo cáo thiết bị và giường cần xử lý</h1>
+            <p>Kiểm tra mô tả của Staff, ghi nhận kết quả sửa chữa hoặc trạng thái sử dụng sau kiểm tra.</p>
         </div>
         <a class="button button-outline" href="${pageContext.request.contextPath}/equipment">← Danh mục thiết bị</a>
     </div>
@@ -33,29 +33,45 @@
                     <article class="workflow-card workflow-action">
                         <div>
                             <p class="eyebrow">Báo cáo #${issue.id}</p>
-                            <h2><c:out value="${issue.equipmentName}"/></h2>
+                            <h2><c:out value="${issue.assetName}"/></h2>
                             <p class="notice-meta"><c:out value="${issue.category}"/> · Báo bởi <c:out value="${issue.reporterName}"/>
                                 · <fmt:formatDate value="${issue.created}" pattern="dd/MM/yyyy HH:mm"/></p>
+                            <c:if test="${not empty issue.location}"><p>Vị trí: <c:out value="${issue.location}"/></p></c:if>
                         </div>
                         <p><strong>Tình trạng được báo:</strong><br><c:out value="${issue.details}"/></p>
                         <p><strong>Trạng thái hiện tại:</strong>
-                            <span class="workflow-status"><c:out value="${labels[issue.displayStatus]}" default="${issue.displayStatus}"/></span>
+                            <span class="workflow-status"><c:out value="${issue.assetType == 'BED' ? 'Chờ sửa chữa' : labels[issue.displayStatus]}" default="${issue.displayStatus}"/></span>
                         </p>
-                        <form class="workflow-action" method="post">
-                            <input type="hidden" name="csrf" value="${csrf}">
-                            <input type="hidden" name="issueId" value="${issue.id}">
-                            <label>Trạng thái sau khi kiểm tra
-                                <select name="status" required>
-                                    <c:forEach items="${['AVAILABLE','IN_USE','OUT_OF_SERVICE','RETIRED']}" var="status">
-                                        <option value="${status}" ${issue.displayStatus == status ? 'selected' : ''}><c:out value="${labels[status]}"/></option>
-                                    </c:forEach>
-                                </select>
-                            </label>
-                            <label>Ghi chú kiểm tra (không bắt buộc)
-                                <textarea name="resolution" rows="2" maxlength="1000" placeholder="Ví dụ: đã thay pin; cần chờ linh kiện; kiểm tra không phát hiện lỗi"></textarea>
-                            </label>
-                            <button class="button" type="submit" name="action" value="resolveIssue">Ghi nhận kết quả kiểm tra</button>
-                        </form>
+                        <c:choose>
+                            <c:when test="${issue.assetType == 'BED'}">
+                                <form class="workflow-action" method="post">
+                                    <input type="hidden" name="csrf" value="${csrf}">
+                                    <input type="hidden" name="issueId" value="${issue.id}">
+                                    <input type="hidden" name="status" value="BED_REPAIRED">
+                                    <label>Ghi chú sửa chữa (không bắt buộc)
+                                        <textarea name="resolution" rows="2" maxlength="1000" placeholder="Ghi lại việc đã sửa hoặc kiểm tra giường"></textarea>
+                                    </label>
+                                    <button class="button" type="submit" name="action" value="resolveIssue">Xác nhận giường đã sửa</button>
+                                </form>
+                            </c:when>
+                            <c:otherwise>
+                                <form class="workflow-action" method="post">
+                                    <input type="hidden" name="csrf" value="${csrf}">
+                                    <input type="hidden" name="issueId" value="${issue.id}">
+                                    <label>Trạng thái sau khi kiểm tra
+                                        <select name="status" required>
+                                            <c:forEach items="${['AVAILABLE','IN_USE','OUT_OF_SERVICE','RETIRED']}" var="status">
+                                                <option value="${status}" ${issue.displayStatus == status ? 'selected' : ''}><c:out value="${labels[status]}"/></option>
+                                            </c:forEach>
+                                        </select>
+                                    </label>
+                                    <label>Ghi chú kiểm tra (không bắt buộc)
+                                        <textarea name="resolution" rows="2" maxlength="1000" placeholder="Ví dụ: đã thay pin; cần chờ linh kiện; kiểm tra không phát hiện lỗi"></textarea>
+                                    </label>
+                                    <button class="button" type="submit" name="action" value="resolveIssue">Ghi nhận kết quả kiểm tra</button>
+                                </form>
+                            </c:otherwise>
+                        </c:choose>
                     </article>
                 </c:forEach>
             </div>
@@ -69,10 +85,11 @@
                 <div class="workflow-list">
                     <c:forEach items="${issueHistory}" var="issue">
                         <article>
-                            <strong><c:out value="${issue.equipmentName}"/></strong>
+                            <strong><c:out value="${issue.assetName}"/></strong>
                             <p class="notice-meta"><fmt:formatDate value="${issue.created}" pattern="dd/MM/yyyy HH:mm"/> · Báo bởi <c:out value="${issue.reporterName}"/></p>
+                            <c:if test="${not empty issue.location}"><p>Vị trí: <c:out value="${issue.location}"/></p></c:if>
                             <p><c:out value="${issue.details}"/></p>
-                            <p>Trạng thái sau kiểm tra: <span class="workflow-status"><c:out value="${labels[issue.resolvedStatus]}" default="${issue.resolvedStatus}"/></span>
+                            <p>Trạng thái sau kiểm tra: <span class="workflow-status"><c:out value="${issue.resolvedStatus == 'BED_REPAIRED' ? 'Đã sửa chữa' : labels[issue.resolvedStatus]}" default="${issue.resolvedStatus}"/></span>
                                 · Xử lý bởi <c:out value="${issue.resolvedBy}"/></p>
                             <c:if test="${not empty issue.resolution}"><p>Ghi chú: <c:out value="${issue.resolution}"/></p></c:if>
                         </article>
