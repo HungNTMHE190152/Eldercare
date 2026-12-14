@@ -15,6 +15,7 @@
             <a href="${pageContext.request.contextPath}/care?view=overview" <c:if test="${fn:contains(requestPath, '/care') and careView == 'overview'}">aria-current="page"</c:if>>Tổng quan chăm sóc</a>
             <a href="${pageContext.request.contextPath}/care?view=residents" <c:if test="${fn:contains(requestPath, '/care') and careView == 'residents'}">aria-current="page"</c:if>>Người già</a>
             <a href="${pageContext.request.contextPath}/care?view=plans" <c:if test="${fn:contains(requestPath, '/care') and careView == 'plans'}">aria-current="page"</c:if>>Kế hoạch chăm sóc</a>
+            <a href="${pageContext.request.contextPath}/care?view=task-dashboard" <c:if test="${fn:contains(requestPath, '/care') and careView == 'task-dashboard'}">aria-current="page"</c:if>>Dashboard công việc</a>
             <a href="${pageContext.request.contextPath}/care?view=tasks" <c:if test="${fn:contains(requestPath, '/care') and careView == 'tasks'}">aria-current="page"</c:if>>Theo dõi công việc</a>
             <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký cư dân</a>
         </c:if>

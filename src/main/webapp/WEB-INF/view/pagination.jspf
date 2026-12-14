@@ -11,6 +11,8 @@
                     <c:if test="${not empty paginationQueue}"><c:param name="queue" value="${paginationQueue}"/></c:if>
                     <c:if test="${not empty paginationSearch}"><c:param name="q" value="${paginationSearch}"/></c:if>
                     <c:if test="${not empty paginationStatus}"><c:param name="status" value="${paginationStatus}"/></c:if>
+                    <c:if test="${not empty paginationCategory}"><c:param name="category" value="${paginationCategory}"/></c:if>
+                    <c:if test="${not empty paginationOverdue}"><c:param name="overdue" value="${paginationOverdue}"/></c:if>
                     <c:if test="${not empty paginationWeek}"><c:param name="week" value="${paginationWeek}"/></c:if>
                 </c:url>
                 <a class="button button-outline button-compact" rel="prev" href="${previousPageUrl}">← Trước</a>
@@ -24,6 +26,8 @@
                     <c:if test="${not empty paginationQueue}"><c:param name="queue" value="${paginationQueue}"/></c:if>
                     <c:if test="${not empty paginationSearch}"><c:param name="q" value="${paginationSearch}"/></c:if>
                     <c:if test="${not empty paginationStatus}"><c:param name="status" value="${paginationStatus}"/></c:if>
+                    <c:if test="${not empty paginationCategory}"><c:param name="category" value="${paginationCategory}"/></c:if>
+                    <c:if test="${not empty paginationOverdue}"><c:param name="overdue" value="${paginationOverdue}"/></c:if>
                     <c:if test="${not empty paginationWeek}"><c:param name="week" value="${paginationWeek}"/></c:if>
                 </c:url>
                 <a class="button button-outline button-compact" rel="next" href="${nextPageUrl}">Tiếp →</a>

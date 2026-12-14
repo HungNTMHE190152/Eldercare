@@ -176,6 +176,10 @@ public final class Message {
     public static final String DIARY_REVISION_NOT_UPDATED = "Cần chỉnh sửa nội dung nhật ký theo yêu cầu của Manager trước khi gửi lại.";
     public static final String DIARY_ENTRY_REQUIRED = "Cần ghi tình trạng ăn uống, sử dụng thuốc và tinh thần trước khi gửi nhật ký.";
     public static final String DIARY_FEEDBACK_REQUIRED = "Nhập góp ý cho nhật ký, tối đa 4000 ký tự.";
+    public static final String DIARY_FEEDBACK_WAITING_MANAGER = "Góp ý đang chờ Manager tiếp nhận trước khi bạn gửi phản hồi tiếp theo.";
+    public static final String DIARY_FEEDBACK_NOT_PENDING = "Không tìm thấy góp ý đang chờ tiếp nhận của người thân.";
+    public static final String DIARY_FEEDBACK_TOO_LONG = "Tổng nội dung góp ý tối đa 4000 ký tự. Hãy rút gọn phần trao đổi tiếp theo.";
+    public static final String DIARY_TASKS_PENDING = "Cần có báo cáo cho tất cả công việc trong ngày trước khi gửi nhật ký cho Manager.";
     public static final String DIARY_ALREADY_SUBMITTED = "Ngày này đã gửi hoặc công bố nhật ký, không thể thêm công việc mới.";
     public static final String DIARY_NO_MANAGER = "Chưa có tài khoản quản lý đang hoạt động để duyệt nhật ký.";
 

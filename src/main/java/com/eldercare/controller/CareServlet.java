@@ -60,7 +60,7 @@ import java.util.TreeSet;
 @WebServlet("/care/*")
 public final class CareServlet extends HttpServlet {
     private static final Set<String> TASK_FILTER_STATUSES = Set.of(
-            "ALL", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "DEFERRED", "CANCELLED");
+            "ALL", "OPEN", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "DEFERRED", "CANCELLED");
     /** Medicine lines on the exam form. */
     private static final int MAX_MEDICINES = 8;
     private static final int MAX_FEEDBACK = 4000;
@@ -127,7 +127,7 @@ public final class CareServlet extends HttpServlet {
                 }
                 String requestedView = Objects.toString(request.getParameter("view"), "");
                 Set<String> allowedViews = switch (account.role()) {
-                    case MANAGER -> Set.of("overview", "residents", "plans", "tasks", "diaries");
+                    case MANAGER -> Set.of("overview", "residents", "plans", "task-dashboard", "tasks", "diaries");
                     case STAFF -> Set.of("tasks", "diaries");
                     case DOCTOR -> Set.of("exams");
                     case FAMILY -> Set.of("plans", "diaries");
@@ -145,6 +145,9 @@ public final class CareServlet extends HttpServlet {
                 request.setAttribute("careView", allowedViews.contains(requestedView) ? requestedView : defaultView);
                 Map<String, Object> listing = care.list(account);
                 listing.forEach(request::setAttribute);
+                if (account.role() == Role.MANAGER && "task-dashboard".equals(request.getAttribute("careView"))) {
+                    care.taskDashboard(account).forEach(request::setAttribute);
+                }
                 String listName = switch (account.role()) {
                     case MANAGER -> switch ((String) request.getAttribute("careView")) {
                         case "residents" -> "residents";
@@ -175,7 +178,18 @@ public final class CareServlet extends HttpServlet {
                         request.setAttribute("taskFilterSearch", taskSearch);
                         request.setAttribute("paginationSearch", taskSearch);
                         request.setAttribute("paginationStatus", "ALL".equals(taskStatus) ? null : taskStatus);
-                        rows = filterCareRows(rows, taskStatus, taskSearch, List.of("title", "elderly", "staff"));
+                        String taskCategory = Objects.toString(request.getParameter("category"), "ALL")
+                                .strip().toUpperCase(Locale.ROOT);
+                        if (!"ALL".equals(taskCategory) && !Constants.CARE_CATEGORIES.contains(taskCategory)) {
+                            taskCategory = "ALL";
+                        }
+                        request.setAttribute("taskFilterCategory", taskCategory);
+                        request.setAttribute("paginationCategory", "ALL".equals(taskCategory) ? null : taskCategory);
+                        boolean overdueOnly = "1".equals(request.getParameter("overdue"));
+                        request.setAttribute("taskFilterOverdue", overdueOnly);
+                        request.setAttribute("paginationOverdue", overdueOnly ? "1" : null);
+                        rows = filterCareRows(rows, taskStatus, taskSearch, List.of("title", "elderly", "staff"),
+                                taskCategory, overdueOnly);
                     } else if (account.role() == Role.FAMILY && "plans".equals(listName) && rows instanceof List<?> familyPlans) {
                         String status = Objects.toString(request.getParameter("status"), "ALL").strip();
                         if ("DRAFT".equals(status) || !Constants.CARE_PLAN_STATUS_LABELS.containsKey(status)) {
@@ -290,7 +304,7 @@ public final class CareServlet extends HttpServlet {
                     try {
                         String destination = process(request, account, page, id);
                         String target = destination != null ? "/care/" + destination
-                                : "diary".equals(page) ? "/care?view=diaries"
+                                : "diary".equals(page) ? "/care/diary/" + id
                                 : "task".equals(page) && account.role() == Role.STAFF
                                     ? staffTaskTarget(request, id, taskSuccessStatus(request))
                                     : "task".equals(page) ? "/care?view=tasks" : "/care";
@@ -411,6 +425,8 @@ public final class CareServlet extends HttpServlet {
                 care.submitDailyDiary(account, id, diarySummary(request));
             } else if ("feedback".equals(action)) {
                 care.submitDailyDiaryFeedback(account, id, field(request, "feedback", 4000, true));
+            } else if ("acknowledgeFeedback".equals(action)) {
+                care.acknowledgeDailyDiaryFeedback(account, id, number(request.getParameter("familyId")));
             } else {
                 String notes = field(request, "reviewNotes", 1000, "return".equals(action));
                 care.reviewDailyDiary(account, id, action, notes);
@@ -684,16 +700,35 @@ public final class CareServlet extends HttpServlet {
         request.setAttribute("paginationView", view);
     }
 
-    @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> filterCareRows(Object rows, String status, String search, List<String> fields) {
+        return filterCareRows(rows, status, search, fields, "ALL");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> filterCareRows(Object rows, String status, String search,
+                                                             List<String> fields, String category) {
+        return filterCareRows(rows, status, search, fields, category, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> filterCareRows(Object rows, String status, String search,
+                                                             List<String> fields, String category, boolean overdueOnly) {
         if (!(rows instanceof List<?> list)) {
             return List.of();
         }
         String needle = search.toLowerCase(Locale.ROOT);
+        LocalDateTime now = LocalDateTime.now(CenterTime.ZONE);
         return list.stream()
                 .filter(Map.class::isInstance)
                 .map(row -> (Map<String, Object>) row)
-                .filter(task -> "ALL".equals(status) || status.equals(task.get("status")))
+                .filter(task -> "ALL".equals(status) || "OPEN".equals(status)
+                        && ("PENDING".equals(task.get("status")) || "IN_PROGRESS".equals(task.get("status")))
+                        || status.equals(task.get("status")))
+                .filter(task -> "ALL".equals(category) || category.equals(task.get("category")))
+                .filter(task -> !overdueOnly || ("PENDING".equals(task.get("status"))
+                        || "IN_PROGRESS".equals(task.get("status")))
+                        && task.get("scheduled") instanceof java.sql.Timestamp scheduled
+                        && scheduled.toLocalDateTime().isBefore(now))
                 .filter(task -> needle.isEmpty() || fields.stream()
                         .map(task::get)
                         .filter(Objects::nonNull)

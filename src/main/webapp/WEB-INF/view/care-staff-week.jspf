@@ -68,6 +68,7 @@
                                     <a class="staff-week-task" data-task-status="<c:out value='${slot.status}'/>" href="<c:out value='${slotUrl}'/>">
                                         <small><fmt:formatDate value="${slot.scheduled}" pattern="HH:mm"/><c:if test="${fn:substring(slot.localTime, 0, 10) != day}"> · <fmt:formatDate value="${slot.scheduled}" pattern="dd/MM"/></c:if></small>
                                         <strong><c:out value="${slot.title}"/></strong>
+                                        <c:if test="${slot.category == 'MEDICATION'}"><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if>
                                         <span><c:out value="${slot.elderly}"/></span>
                                         <small><c:out value="${slot.location}" default="Chưa xác định khu vực"/></small>
                                         <span class="staff-week-status"><c:choose><c:when test="${slot.status == 'CANCELLED' and not empty slot.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[slot.status]}" default="${slot.status}"/></c:otherwise></c:choose></span>

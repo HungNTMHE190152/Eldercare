@@ -16,6 +16,7 @@
     <c:when test="${role == 'MANAGER' and careView == 'overview'}"><c:set var="pageTitle" value="Tổng quan chăm sóc"/></c:when>
     <c:when test="${role == 'MANAGER' and careView == 'residents'}"><c:set var="pageTitle" value="Người già đang lưu trú"/></c:when>
     <c:when test="${careView == 'plans'}"><c:set var="pageTitle" value="Kế hoạch chăm sóc"/></c:when>
+    <c:when test="${role == 'MANAGER' and careView == 'task-dashboard'}"><c:set var="pageTitle" value="Dashboard theo dõi công việc"/></c:when>
     <c:when test="${role == 'MANAGER' and careView == 'tasks'}"><c:set var="pageTitle" value="Theo dõi công việc đã giao"/></c:when>
     <c:when test="${role == 'STAFF' and careView == 'tasks'}"><c:set var="pageTitle" value="Công việc được giao"/></c:when>
     <c:when test="${role == 'STAFF' and careView == 'diaries'}"><c:set var="pageTitle" value="Nhật ký hằng ngày"/></c:when>
@@ -72,6 +73,30 @@
                 <h2><c:out value="${dailyDiary.elderly}"/> · ngày <fmt:formatDate value="${dailyDiary.diaryDate}" pattern="dd/MM/yyyy"/></h2>
                 <p><span class="workflow-status"><c:out value="${diaryLabels[dailyDiary.status]}" default="${dailyDiary.status}"/></span></p>
                 <c:if test="${not empty dailyDiary.reviewNotes}"><p class="notice"><strong>Ghi chú của quản lý:</strong> <c:out value="${dailyDiary.reviewNotes}"/></p></c:if>
+                <section class="workflow-card diary-task-report">
+                    <h3>Công việc theo kế hoạch trong ngày <span class="workflow-status">${fn:length(taskReports)} công việc</span></h3>
+                    <p>Nhật ký lấy kết quả từ báo cáo task; công việc chưa hoàn thành vẫn được ghi cùng thông tin Staff báo cáo.</p>
+                    <c:choose>
+                        <c:when test="${empty taskReports}"><p class="notice">Chưa có task nào được lên kế hoạch cho ngày này.</p></c:when>
+                        <c:otherwise><div class="workflow-table-wrap"><table class="workflow-table">
+                            <thead><tr><th scope="col">Giờ dự kiến / thực hiện</th><th scope="col">Công việc</th><th scope="col">Người thực hiện</th><th scope="col">Trạng thái và kết quả</th></tr></thead>
+                            <tbody><c:forEach items="${taskReports}" var="taskReport"><tr>
+                                <td><fmt:formatDate value="${taskReport.scheduled}" pattern="HH:mm"/><c:if test="${not empty taskReport.performedAt}"><br>Thực hiện <fmt:formatDate value="${taskReport.performedAt}" pattern="HH:mm"/></c:if></td>
+                                <td><strong><c:out value="${taskReport.title}"/></strong><br><c:out value="${taskReport.categoryLabel}"/><c:if test="${taskReport.medicationPriority}"><br><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if></td>
+                                <td><c:out value="${taskReport.staff}" default="Chưa phân công"/></td>
+                                <td><c:choose>
+                                    <c:when test="${empty taskReport.reportedAt}"><span class="workflow-status status-alert">Chưa gửi báo cáo</span></c:when>
+                                    <c:otherwise><span class="workflow-status"><c:choose><c:when test="${taskReport.status == 'CANCELLED'}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskReport.statusLabel}"/></c:otherwise></c:choose></span></c:otherwise>
+                                </c:choose>
+                                <c:if test="${not empty taskReport.result}"><br><c:out value="${taskReport.result}"/></c:if>
+                                <c:if test="${not empty taskReport.notes}"><br><small>Ghi chú: <c:out value="${taskReport.notes}"/></small></c:if>
+                                <c:if test="${taskReport.incident}"><br><strong>Có sự cố cần lưu ý</strong></c:if></td>
+                            </tr></c:forEach></tbody>
+                        </table></div></c:otherwise>
+                    </c:choose>
+                    <c:if test="${role == 'STAFF' and not allTasksReported}"><p class="notice">Còn task chưa có báo cáo. Vui lòng gửi kết quả từng công việc trước khi nộp nhật ký. <a href="${root}?view=tasks">Mở danh sách công việc</a></p></c:if>
+                    <c:if test="${role == 'MANAGER' and not empty dailyDiary.taskSummary}"><details><summary>Bản task đã lưu trong nhật ký</summary><pre class="diary-task-snapshot"><c:out value="${dailyDiary.taskSummary}"/></pre></details></c:if>
+                </section>
                 <c:choose>
                     <c:when test="${role == 'STAFF' and canSubmitDiary}">
                         <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
@@ -90,7 +115,7 @@
                             <label>Hoạt động khác<textarea name="other" maxlength="4000"><c:out value="${not empty param.other ? param.other : dailyDiary.other}"/></textarea></label>
                             <label>Sự cố phát sinh<textarea name="incidents" maxlength="4000"><c:out value="${not empty param.incidents ? param.incidents : dailyDiary.incidents}"/></textarea></label>
                             <label>Ghi chú của nhân viên<textarea name="staffNotes" maxlength="4000"><c:out value="${not empty param.staffNotes ? param.staffNotes : dailyDiary.staffNotes}"/></textarea></label>
-                            <button class="button" name="action" value="submit">${dailyDiary.status == 'REVISION_REQUIRED' ? 'Gửi lại nhật ký cho Manager' : 'Gửi nhật ký cho Manager'}</button>
+                            <button class="button" name="action" value="submit" ${not allTasksReported ? 'disabled' : ''}>${dailyDiary.status == 'REVISION_REQUIRED' ? 'Gửi lại nhật ký cho Manager' : 'Gửi nhật ký cho Manager'}</button>
                         </form>
                     </c:when>
                     <c:otherwise>
@@ -140,19 +165,40 @@
                                 <h3><c:out value="${familyNote.familyName}"/></h3>
                                 <p class="workflow-terms"><c:out value="${familyNote.feedback}"/></p>
                                 <p><c:choose><c:when test="${not empty familyNote.updatedAt}">Cập nhật <fmt:formatDate value="${familyNote.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></c:when><c:otherwise>Gửi <fmt:formatDate value="${familyNote.submittedAt}" pattern="dd/MM/yyyy HH:mm"/></c:otherwise></c:choose></p>
+                                <c:choose>
+                                    <c:when test="${empty familyNote.acknowledgedAt}"><form method="post" action="${root}/diary/${dailyDiary.id}"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="familyId" value="${familyNote.familyId}"><button class="button button-outline button-compact" name="action" value="acknowledgeFeedback">Tiếp nhận góp ý</button></form></c:when>
+                                    <c:otherwise><p><span class="workflow-status">Đã tiếp nhận</span> · <fmt:formatDate value="${familyNote.acknowledgedAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:otherwise>
+                                </c:choose>
                             </article>
                         </c:forEach>
                     </section>
                 </c:if>
-                <c:if test="${role == 'FAMILY' and canCommentDiary}">
+                <c:if test="${role == 'FAMILY'}">
                     <section class="workflow-card workflow-action">
                         <h2>Góp ý về nhật ký</h2>
-                        <c:if test="${not empty familyDiaryFeedback.feedback}"><p>Góp ý trước đó đã được lưu. Bạn có thể cập nhật bên dưới.</p></c:if>
-                        <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
-                            <input type="hidden" name="csrf" value="${csrf}">
-                            <label>Ý kiến của người thân<textarea name="feedback" rows="4" maxlength="4000" required><c:out value="${not empty param.feedback ? param.feedback : familyDiaryFeedback.feedback}"/></textarea></label>
-                            <button class="button" name="action" value="feedback">${empty familyDiaryFeedback.feedback ? 'Gửi góp ý cho trung tâm' : 'Cập nhật góp ý'}</button>
-                        </form>
+                        <c:choose>
+                            <c:when test="${empty familyDiaryFeedback.feedback}">
+                                <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
+                                    <input type="hidden" name="csrf" value="${csrf}">
+                                    <label>Ý kiến của người thân<textarea name="feedback" rows="4" maxlength="4000" required><c:out value="${param.feedback}"/></textarea></label>
+                                    <button class="button" name="action" value="feedback">Gửi góp ý cho Manager</button>
+                                </form>
+                            </c:when>
+                            <c:otherwise>
+                                <h3>Ý kiến đã gửi</h3><p class="workflow-terms"><c:out value="${familyDiaryFeedback.feedback}"/></p>
+                                <c:choose>
+                                    <c:when test="${empty familyDiaryFeedback.acknowledgedAt}"><p class="notice">Góp ý đang chờ Manager tiếp nhận. Sau khi tiếp nhận, bạn có thể gửi thêm ý kiến.</p></c:when>
+                                    <c:otherwise>
+                                        <p><span class="workflow-status">Manager đã tiếp nhận</span> · <fmt:formatDate value="${familyDiaryFeedback.acknowledgedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
+                                        <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
+                                            <input type="hidden" name="csrf" value="${csrf}">
+                                            <label>Ý kiến bổ sung<textarea name="feedback" rows="4" maxlength="1000" placeholder="Nhập phần trao đổi tiếp theo" required><c:out value="${param.feedback}"/></textarea></label>
+                                            <button class="button" name="action" value="feedback">Gửi ý kiến tiếp theo</button>
+                                        </form>
+                                    </c:otherwise>
+                                </c:choose>
+                            </c:otherwise>
+                        </c:choose>
                     </section>
                 </c:if>
             </section>
@@ -414,6 +460,7 @@
                     <a class="care-dashboard-card" href="${root}?view=residents"><span>Người già đang lưu trú</span><strong>${fn:length(residents)}</strong><small>Xem hồ sơ và lập kế hoạch</small></a>
                     <a class="care-dashboard-card" href="${root}?view=plans"><span>Kế hoạch chăm sóc</span><strong>${fn:length(plans)}</strong><small>Theo dõi kế hoạch và phân công</small></a>
                     <a class="care-dashboard-card" href="${root}?view=tasks"><span>Công việc đã phân công</span><strong>${fn:length(managerTasks)}</strong><small>Xem người phụ trách và mọi trạng thái</small></a>
+                    <a class="care-dashboard-card" href="${root}?view=task-dashboard"><span>Dashboard công việc</span><strong>${fn:length(managerTasks)}</strong><small>Theo dõi quá hạn, chuyển ca và thuốc</small></a>
                     <a class="care-dashboard-card" href="${root}?view=diaries"><span>Nhật ký cư dân</span><strong>${fn:length(dailyDiaries)}</strong><small>Kiểm tra, phê duyệt và công bố</small></a>
                 </section>
             </c:if>
@@ -548,6 +595,53 @@
                 </c:choose>
             </section>
             </c:if>
+            <c:if test="${role == 'MANAGER' and careView == 'task-dashboard'}">
+                <section class="workflow-card workflow-action">
+                    <div class="workflow-section-heading">
+                        <div><h2>Tình hình thực hiện công việc</h2><p>${taskTotal} task · Số liệu tổng hợp từ các kế hoạch đang áp dụng.</p></div>
+                        <a class="button button-outline button-compact" href="${root}?view=tasks">Mở danh sách và bộ lọc</a>
+                    </div>
+                    <div class="care-dashboard">
+                        <a class="care-dashboard-card" href="${root}?view=tasks&status=PENDING"><span>Chưa thực hiện</span><strong>${taskPending}</strong><small>Đang chờ Staff bắt đầu</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&status=IN_PROGRESS"><span>Đang thực hiện</span><strong>${taskInProgress}</strong><small>Chưa có báo cáo kết quả</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&status=COMPLETED"><span>Đã hoàn thành</span><strong>${taskCompleted}</strong><small>Đã có báo cáo</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&status=NOT_COMPLETED"><span>Chưa hoàn thành</span><strong>${taskNotCompleted}</strong><small>Cần xem kết quả Staff báo cáo</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&status=DEFERRED"><span>Đề nghị chuyển ca</span><strong>${taskDeferred}</strong><small>Cần theo dõi xử lý ở ca tiếp theo</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&status=CANCELLED"><span>Cư dân từ chối / hủy</span><strong>${taskCancelled}</strong><small>Đã ghi nhận lựa chọn của cư dân</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&overdue=1"><span>Quá hạn chưa báo cáo</span><strong>${taskOverdue}</strong><small>Có thể gửi nhắc Staff</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&category=MEDICATION&status=OPEN"><span>Thuốc chưa báo cáo</span><strong>${medicationPending}</strong><small>Ưu tiên theo dõi đúng giờ</small></a>
+                        <a class="care-dashboard-card" href="${root}?view=tasks&category=MEDICATION&overdue=1"><span>Thuốc quá giờ</span><strong>${medicationOverdue}</strong><small>Cần nhắc Staff xử lý ngay theo chỉ định</small></a>
+                    </div>
+                    <p class="notice">Việc dùng thuốc cần được xử lý đúng giờ bởi điều dưỡng. Nếu cư dân từ chối hoặc chưa thể dùng, Staff báo cáo tình trạng thực tế để Manager xử lý theo chuyên môn.</p>
+                </section>
+                <section class="workflow-card workflow-action">
+                    <h2>Công việc cần Manager theo dõi</h2>
+                    <c:choose>
+                        <c:when test="${empty taskFollowUp}"><p>Không có việc quá hạn hoặc cần xem xét.</p></c:when>
+                        <c:otherwise><ul class="care-task-list">
+                            <c:forEach items="${taskFollowUp}" var="task" begin="0" end="9">
+                                <li><article class="workflow-card care-task-item">
+                                    <strong><c:out value="${task.elderly}"/> · <c:out value="${task.title}"/></strong>
+                                    <p>Staff: <c:out value="${task.staff}" default="Chưa phân công"/> · <fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></p>
+                                    <p><span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span>
+                                        <c:if test="${task.overdue}"><span class="workflow-status status-alert">Quá hạn</span></c:if>
+                                        <c:if test="${task.medicationPriority}"><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if></p>
+                                    <c:if test="${not empty task.result}"><p><strong>Kết quả:</strong> <c:out value="${task.result}"/></p></c:if>
+                                    <c:if test="${not empty task.notes}"><p><strong>Ghi chú:</strong> <c:out value="${task.notes}"/></p></c:if>
+                                    <c:if test="${task.incident}"><p class="error">Staff đánh dấu có sự cố cần lưu ý.</p></c:if>
+                                    <c:if test="${task.status == 'PENDING' or task.status == 'IN_PROGRESS'}">
+                                        <c:choose>
+                                            <c:when test="${not empty task.reminderSentAt}"><span class="workflow-status">Đã gửi nhắc Staff</span></c:when>
+                                            <c:when test="${not empty task.staff}"><form method="post" action="${root}/task/${task.id}"><input type="hidden" name="csrf" value="${csrf}"><button class="button button-outline button-compact" name="action" value="remind">Nhắc Staff hoàn thành</button></form></c:when>
+                                        </c:choose>
+                                    </c:if>
+                                    <a class="button button-outline button-compact" href="${root}?view=tasks&status=${task.status}">Xem trong danh sách</a>
+                                </article></li>
+                            </c:forEach>
+                        </ul></c:otherwise>
+                    </c:choose>
+                </section>
+            </c:if>
             <c:if test="${role == 'MANAGER' and careView == 'tasks'}">
                 <section class="workflow-card workflow-action">
                     <h2>Công việc đã phân công</h2>
@@ -558,6 +652,7 @@
                         <label for="manager-task-search">Tìm cư dân, công việc hoặc Staff<input id="manager-task-search" type="search" name="q" maxlength="100" value="${fn:escapeXml(taskFilterSearch)}" placeholder="Nhập từ khóa"></label>
                         <label for="manager-task-status">Trạng thái<select id="manager-task-status" name="status">
                             <option value="ALL" ${taskFilterStatus == 'ALL' ? 'selected' : ''}>Tất cả trạng thái</option>
+                            <option value="OPEN" ${taskFilterStatus == 'OPEN' ? 'selected' : ''}>Chưa có báo cáo</option>
                             <option value="PENDING" ${taskFilterStatus == 'PENDING' ? 'selected' : ''}>Chưa thực hiện</option>
                             <option value="IN_PROGRESS" ${taskFilterStatus == 'IN_PROGRESS' ? 'selected' : ''}>Đang thực hiện</option>
                             <option value="COMPLETED" ${taskFilterStatus == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
@@ -565,8 +660,13 @@
                             <option value="DEFERRED" ${taskFilterStatus == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển ca</option>
                             <option value="CANCELLED" ${taskFilterStatus == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối / hủy</option>
                         </select></label>
+                        <label for="manager-task-category">Nhóm công việc<select id="manager-task-category" name="category">
+                            <option value="ALL" ${taskFilterCategory == 'ALL' ? 'selected' : ''}>Tất cả nhóm</option>
+                            <c:forEach items="${categoryOptions}" var="category"><option value="${category}" ${taskFilterCategory == category ? 'selected' : ''}><c:out value="${categoryLabels[category]}"/></option></c:forEach>
+                        </select></label>
+                        <label class="workflow-checkbox"><input type="checkbox" name="overdue" value="1" ${taskFilterOverdue ? 'checked' : ''}> Chỉ xem việc quá hạn chưa báo cáo</label>
                         <div class="workflow-task-filter-actions"><button class="button button-outline button-compact" type="submit">Lọc công việc</button>
-                            <c:if test="${not empty taskFilterSearch or taskFilterStatus != 'ALL'}"><a href="${root}?view=tasks">Xóa lọc</a></c:if>
+                            <c:if test="${not empty taskFilterSearch or taskFilterStatus != 'ALL' or taskFilterCategory != 'ALL' or taskFilterOverdue}"><a href="${root}?view=tasks">Xóa lọc</a></c:if>
                         </div>
                     </form>
                     <ul class="care-task-list">
@@ -584,12 +684,15 @@
                                     <span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span>
                                 </summary>
                                 <div class="care-task-content">
+                                    <c:if test="${task.category == 'MEDICATION'}"><p><span class="workflow-status status-alert">Ưu tiên thuốc · cần xử lý đúng giờ</span></p></c:if>
                                     <p>Thời gian dự kiến <fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/>
                                         · Ca <c:out value="${states[task.shift]}" default="${task.shift}"/>
                                         <c:if test="${not empty task.location}">· <c:out value="${task.location}"/></c:if>
                                     </p>
                                     <c:if test="${not empty task.performedAt}"><p>Thời gian thực hiện <fmt:formatDate value="${task.performedAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:if>
                                     <c:if test="${not empty task.result}"><p><strong>Kết quả:</strong> <c:out value="${task.result}"/></p></c:if>
+                                    <c:if test="${not empty task.notes}"><p><strong>Ghi chú:</strong> <c:out value="${task.notes}"/></p></c:if>
+                                    <c:if test="${task.incident}"><p class="error">Staff đánh dấu có sự cố cần lưu ý.</p></c:if>
                                     <c:choose>
                                         <c:when test="${task.status == 'PENDING' or task.status == 'IN_PROGRESS'}">
                                             <c:choose>
@@ -605,7 +708,7 @@
                                         </c:when>
                                         <c:when test="${task.status == 'COMPLETED'}"><span class="workflow-status">Đã hoàn thành và ghi nhận</span></c:when>
                                         <c:when test="${task.status == 'NOT_COMPLETED'}"><p class="notice">Staff đã báo cáo chưa hoàn thành. Xem kết quả ở trên.</p></c:when>
-                                        <c:when test="${task.status == 'DEFERRED'}"><p class="notice">Staff đề nghị chuyển công việc sang ca sau. Quản lý cần sắp xếp thời gian và nhân viên tiếp theo.</p><a class="button button-outline button-compact" href="${root}/plan/${task.planId}/tasks#care-tasks">Mở kế hoạch để sắp xếp</a></c:when>
+                                        <c:when test="${task.status == 'DEFERRED'}"><p class="notice">Staff đã báo công việc cần chuyển sang ca sau. Thông tin đã được gửi Manager và hiển thị trên Dashboard công việc.</p></c:when>
                                         <c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}"><p class="notice">Cư dân đã từ chối hoặc không thể thực hiện. Công việc không bị ép tiếp tục.</p></c:when>
                                     </c:choose>
                                 </div>
@@ -645,6 +748,7 @@
                                 <dt>Vận động</dt><dd><c:out value="${entry.mobility}" default="Chưa có ghi nhận"/> <c:out value="${entry.exercise}"/></dd>
                                 <dt>Sinh hoạt, nghỉ ngơi</dt><dd><c:out value="${entry.recreation}" default="Chưa có ghi nhận"/> <c:out value="${entry.rest}"/></dd>
                                 <dt>Sử dụng thuốc</dt><dd><c:out value="${entry.medication}" default="Chưa có ghi nhận"/></dd>
+                                <dt>Kết quả công việc</dt><dd><pre class="diary-task-snapshot"><c:out value="${entry.taskSummary}" default="Chưa có báo cáo task được lưu"/></pre></dd>
                                 <dt>Sức khỏe, tinh thần</dt><dd><c:out value="${entry.health}" default="Chưa có ghi nhận"/> <c:out value="${entry.mental}"/></dd>
                                 <dt>Hoạt động khác</dt><dd><c:out value="${entry.other}" default="Chưa có ghi nhận"/></dd>
                                 <dt>Sự cố</dt><dd><c:out value="${entry.incidents}" default="Không ghi nhận sự cố"/></dd>

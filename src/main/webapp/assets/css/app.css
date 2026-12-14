@@ -327,6 +327,13 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .care-task-summary .workflow-status { justify-self: center; text-align: center; }
 .care-task-content { display: grid; gap: .7rem; padding: .9rem 1.1rem 1.1rem; border-top: 1px solid var(--line); }
 .care-task-content > :first-child { margin-top: 0; }
+.workflow-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
+.workflow-section-heading h2, .workflow-section-heading p { margin: 0; }
+.diary-task-report { display: grid; gap: .8rem; margin-block: 1rem; }
+.diary-task-report h3 { margin: 0; }
+.diary-task-snapshot { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.workflow-task-filter .workflow-checkbox { grid-column: 1 / -1; display: flex; align-items: center; gap: .55rem; }
+.workflow-task-filter .workflow-checkbox input { width: auto; }
 .workflow-task-filter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(11rem, 15rem) auto; align-items: end; gap: .75rem 1rem; margin-block: 1rem; }
 .workflow-task-filter label { display: grid; min-width: 0; gap: .3rem; font-weight: 700; }
 .workflow-task-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
