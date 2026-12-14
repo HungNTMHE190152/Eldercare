@@ -23,11 +23,12 @@
             </div>
             <c:if test="${not empty entry}">
                 <div class="adm-head-actions">
+                    <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf" target="_blank" rel="noopener"
+                       data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf" data-doc-image="false" data-pdf-title="Hợp đồng lưu trú (PDF)">Hợp đồng (PDF)</a>
                     <c:if test="${not empty entry.invoice and not entry.invoice.conflict}">
-                        <button type="button" class="button button-outline" onclick="window.print()">
-                            <svg class="adm-icon adm-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                            In hóa đơn / Phiếu thu
-                        </button>
+                        <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf" target="_blank" rel="noopener"
+                           data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf" data-doc-image="false" data-pdf-title="Hóa đơn &amp; Biên nhận thanh toán (PDF)">Hóa đơn (PDF)</a>
+                        <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf?download=1">Tải Hóa đơn PDF</a>
                     </c:if>
                     <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/payments">← Danh sách hồ sơ</a>
                 </div>
@@ -109,22 +110,29 @@
                     <div class="adm-stack">
                         <section class="adm-card">
                             <div class="adm-card-head">
-                                <h2>Thông tin hợp đồng</h2>
+                                <h2>Hợp đồng lưu trú (PDF)</h2>
                                 <span class="adm-id-chip" title="${fn:escapeXml(entry.contractCode)}"><c:out value="${entry.contractShortCode}" default="${entry.contractCode}"/></span>
                             </div>
-                            <dl class="workflow-facts" style="margin-top:0;">
-                                <dt>Cư dân</dt><dd><strong><c:out value="${entry.elderly}"/></strong></dd>
-                                <dt>Người thân</dt><dd><c:out value="${entry.familyClean}" default="${entry.family}"/></dd>
-                                <dt>Ngày tiếp nhận</dt><dd><c:out value="${entry.startsVi}" default="${entry.starts}"/></dd>
-                                <dt>Phí theo hợp đồng</dt>
-                                <dd>Phòng <fmt:formatNumber value="${entry.roomRate}"/> ₫ + Dịch vụ <fmt:formatNumber value="${entry.careRate}"/> ₫ + VAT (10%) <fmt:formatNumber value="${entry.vatRate}"/> ₫ = <strong><fmt:formatNumber value="${entry.totalRateWithVat}"/> ₫/tháng</strong></dd>
-                            </dl>
+                            <div class="adm-pdf-toolbar">
+                                <div class="adm-inline-meta" style="margin:0;">
+                                    <span>Cư dân: <strong><c:out value="${entry.elderly}"/></strong></span>
+                                    <span>Phí HĐ: <strong><fmt:formatNumber value="${entry.totalRateWithVat}"/> ₫/tháng</strong></span>
+                                </div>
+                                <div class="adm-pdf-btn-group">
+                                    <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf" target="_blank" rel="noopener"
+                                       data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf" data-doc-image="false" data-pdf-title="Hợp đồng lưu trú (PDF)">Xem toàn màn hình</a>
+                                    <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf?download=1">Tải PDF</a>
+                                </div>
+                            </div>
+                            <div class="adm-inline-pdf-wrap">
+                                <iframe class="adm-inline-pdf" src="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf#view=FitH" title="Hợp đồng lưu trú PDF"></iframe>
+                            </div>
                         </section>
 
                         <c:if test="${not empty entry.invoice and not entry.invoice.conflict}">
                             <section class="adm-card">
                                 <div class="adm-card-head">
-                                    <h2>Hóa đơn <span title="${fn:escapeXml(entry.invoice.code)}"><c:out value="${entry.invoice.shortCode}" default="${entry.invoice.code}"/></span></h2>
+                                    <h2>Hóa đơn &amp; Biên nhận <span title="${fn:escapeXml(entry.invoice.code)}"><c:out value="${entry.invoice.shortCode}" default="${entry.invoice.code}"/></span> (PDF)</h2>
                                     <span class="status-badge status-badge--${entry.invoice.paid ? 'success' : 'amber'}">${entry.invoice.paid ? 'Đã thanh toán đủ' : 'Chờ thu đủ'}</span>
                                 </div>
                                 <div class="adm-kpi-grid">
@@ -132,26 +140,21 @@
                                     <div class="adm-kpi adm-kpi--accent"><span>Đã xác minh</span><strong><fmt:formatNumber value="${entry.invoice.verified}"/> ₫</strong></div>
                                     <div class="adm-kpi ${entry.invoice.balance > 0 ? 'adm-kpi--warn' : 'adm-kpi--accent'}"><span>Còn thiếu</span><strong><fmt:formatNumber value="${entry.invoice.balance > 0 ? entry.invoice.balance : 0}"/> ₫</strong></div>
                                 </div>
-                                <dl class="workflow-facts">
-                                    <dt>Mã SePay</dt><dd><code class="sepay-code-pill"><c:out value="${entry.invoice.paymentCode}"/></code></dd>
-                                    <c:if test="${not empty entry.invoice.vatFee and entry.invoice.vatFee > 0}">
-                                        <dt>Cơ cấu hóa đơn</dt>
-                                        <dd>Phòng <fmt:formatNumber value="${entry.invoice.roomFee}"/> ₫ + Dịch vụ <fmt:formatNumber value="${entry.invoice.careFee}"/> ₫ + Thuế VAT (10%) <fmt:formatNumber value="${entry.invoice.vatFee}"/> ₫</dd>
-                                    </c:if>
-                                </dl>
-                                <c:if test="${entry.invoice.paid}"><p class="adm-callout adm-callout--ok">Đã thanh toán đủ. Bộ phận Tiếp nhận có thể tiếp tục check-in khi người cao tuổi đến.</p></c:if>
-                                <c:if test="${not entry.invoice.collectible}"><p class="adm-callout adm-callout--error">Hóa đơn này không đủ điều kiện để ghi nhận thanh toán.</p></c:if>
-                                <c:if test="${not empty entry.payments}">
-                                    <h3 class="workflow-subheading" style="font-size:.94rem;">Các khoản đã ghi nhận</h3>
-                                    <ul class="workflow-services">
-                                        <c:forEach items="${entry.payments}" var="payment">
-                                            <li>
-                                                <span><c:out value="${payment.code}"/> · ${payment.method == 'CASH' ? 'Tiền mặt' : not empty payment.gatewayName ? payment.gatewayName : fn:startsWith(payment.code, 'SEPAYPG-') ? 'Cổng SePay' : fn:startsWith(payment.code, 'SEPAY-') ? 'Chuyển khoản SePay' : 'Chuyển khoản'} · <fmt:formatDate value="${payment.verified}" pattern="dd/MM/yyyy HH:mm"/></span>
-                                                <strong><fmt:formatNumber value="${payment.amount}"/> ₫</strong>
-                                            </li>
-                                        </c:forEach>
-                                    </ul>
-                                </c:if>
+                                <div class="adm-pdf-toolbar">
+                                    <div class="adm-inline-meta" style="margin:0;">
+                                        <span>Mã SePay: <code class="sepay-code-pill"><c:out value="${entry.invoice.paymentCode}"/></code></span>
+                                    </div>
+                                    <div class="adm-pdf-btn-group">
+                                        <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf" target="_blank" rel="noopener"
+                                           data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf" data-doc-image="false" data-pdf-title="Hóa đơn &amp; Biên nhận thanh toán (PDF)">Xem toàn màn hình</a>
+                                        <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf?download=1">Tải PDF</a>
+                                    </div>
+                                </div>
+                                <div class="adm-inline-pdf-wrap">
+                                    <iframe class="adm-inline-pdf" src="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf#view=FitH" title="Hóa đơn và biên nhận PDF"></iframe>
+                                </div>
+                                <c:if test="${entry.invoice.paid}"><p class="adm-callout adm-callout--ok" style="margin-top:.75rem;">Đã thanh toán đủ. Bộ phận Tiếp nhận có thể tiếp tục check-in khi người cao tuổi đến.</p></c:if>
+                                <c:if test="${not entry.invoice.collectible}"><p class="adm-callout adm-callout--error" style="margin-top:.75rem;">Hóa đơn này không đủ điều kiện để ghi nhận thanh toán.</p></c:if>
                             </section>
 
                             <c:if test="${entry.invoice.collectible and not entry.invoice.paid}">
@@ -268,6 +271,7 @@
             </c:otherwise>
         </c:choose>
     </main>
+    <%@ include file="adm-pdf-modal.jspf" %>
     <%@ include file="admission-footer.jspf" %>
 
     <script>

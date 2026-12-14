@@ -104,6 +104,7 @@ sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d ElderCareDB_V3_Simple -i scripts/a
 | `FRONTEND_URL` | URL gốc ứng dụng để SePay chuyển hướng sau thanh toán (ví dụ `http://localhost:8080/eldercare`, để trống sẽ tự lấy theo request) |
 | `SEPAY_PREFIX` | Tiền tố mã thanh toán (mặc định `EC`, tạo mã dạng `EC000042` theo `InvoiceID`) |
 | `SEPAY_BANK`, `SEPAY_ACCOUNT`, `SEPAY_WEBHOOK_API_KEY`, `SEPAY_API_TOKEN` | Tùy chọn nếu dùng thêm chế độ VietQR chuyển khoản ngân hàng trực tiếp |
+| `GEMINI_API_KEY` | Tùy chọn: khóa Gemini Vision để đọc tự động PDF scan / ảnh chụp giấy khám sức khỏe Mẫu 03 (không đặt sẽ fallback PDFBox cho PDF có text) |
 
 Thông báo được lưu trong ứng dụng. Giường được giữ riêng cho hồ sơ từ lúc nhân viên chốt giường. File PDF được tải xuống qua kiểm tra vai trò và quyền sở hữu hồ sơ.
 

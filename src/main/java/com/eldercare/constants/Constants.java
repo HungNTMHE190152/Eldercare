@@ -38,6 +38,7 @@ public final class Constants {
     // Admissions
     public static final int BED_RESERVATION_HOURS = 72;
     public static final int VAT_PERCENT = 10;
+    public static final List<Integer> STAY_TERM_MONTHS = List.of(1, 2, 3, 6, 12);
     public static final Set<String> GENDERS = Set.of("Nam", "Nữ", "Khác");
     public static final Map<String, String> ADMISSION_STATUS_LABELS = Map.ofEntries(
             Map.entry("PENDING", "Chờ xác minh hồ sơ"),
@@ -54,6 +55,10 @@ public final class Constants {
             Map.entry("CANCELLED", "Đã hủy"));
     /** Statuses a manager cannot see because staff have not verified the documents yet. */
     public static final Set<String> UNVERIFIED_ADMISSIONS = Set.of("PENDING", "NEEDS_DOCUMENTS");
+    public static final Map<String, String> TRANSFER_STATUS_LABELS = Map.of(
+            "PENDING", "Chờ tiếp nhận xử lý",
+            "APPROVED", "Đã đổi phòng",
+            "REJECTED", "Đã từ chối");
 
     // Initial payment
     public static final Set<String> PAYMENT_METHODS = Set.of("CASH", "BANK_TRANSFER");

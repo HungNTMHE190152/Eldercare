@@ -76,9 +76,16 @@ public final class AuthServlet extends HttpServlet {
         String password = Validation.raw(request.getParameter("password"));
         String name = Validation.trimmed(request.getParameter("fullName"));
         String phone = Validation.trimmed(request.getParameter("phone"));
+        String accountType = Validation.trimmed(request.getParameter("accountType"));
+        if (!"Elderly".equals(accountType)) {
+            accountType = "Family";
+        }
+        String citizenId = Validation.trimmed(request.getParameter("citizenId"));
         request.setAttribute("email", email);
         request.setAttribute("fullName", name);
         request.setAttribute("phone", phone);
+        request.setAttribute("accountType", accountType);
+        request.setAttribute("citizenId", citizenId);
 
         if (!Validation.isEmail(email) || password.isEmpty() || password.length() > Constants.MAX_PASSWORD) {
             render(request, response, registering, Message.LOGIN_CHECK_EMAIL_PASSWORD);
@@ -86,15 +93,28 @@ public final class AuthServlet extends HttpServlet {
         }
         try {
             if (registering) {
+                boolean elderlySignup = "Elderly".equals(accountType);
                 if (name.isEmpty() || name.length() > Constants.MAX_NAME || phone.length() > Constants.MAX_PHONE
                         || password.length() < Constants.MIN_PASSWORD
                         || !password.equals(request.getParameter("confirmPassword"))) {
                     render(request, response, true, Message.REGISTER_INVALID.formatted(Constants.MIN_PASSWORD));
-                } else if (accounts.registerFamily(name, email, phone, password)) {
-                    session.setAttribute("registered", true);
-                    View.redirect(request, response, "/login");
+                } else if (elderlySignup && !Constants.CCCD.matcher(citizenId).matches()) {
+                    render(request, response, true, Message.REGISTER_ELDERLY_INVALID
+                            .formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
                 } else {
-                    render(request, response, true, Message.REGISTER_EMAIL_TAKEN);
+                    try {
+                        boolean created = elderlySignup
+                                ? accounts.registerElderly(name, email, phone, citizenId, password)
+                                : accounts.registerFamily(name, email, phone, password);
+                        if (created) {
+                            session.setAttribute("registered", true);
+                            View.redirect(request, response, "/login");
+                        } else {
+                            render(request, response, true, Message.REGISTER_EMAIL_TAKEN);
+                        }
+                    } catch (IllegalArgumentException exception) {
+                        render(request, response, true, exception.getMessage());
+                    }
                 }
                 return;
             }

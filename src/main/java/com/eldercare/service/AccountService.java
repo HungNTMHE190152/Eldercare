@@ -58,6 +58,28 @@ public final class AccountService {
         return create(name, email, phone, password, "Family", null);
     }
 
+    /** Public elderly self-registration with CCCD 12 digits; links existing unlinked ElderlyProfiles matching CCCD. */
+    public boolean registerElderly(String name, String email, String phone, String citizenId, String password)
+            throws SQLException {
+        String hash = Passwords.hash(password);
+        try {
+            return Jdbc.transaction(connection -> {
+                if (accounts.elderlyUserExistsByCitizenId(connection, citizenId)) {
+                    throw new IllegalArgumentException(Message.CCCD_ELDERLY_USER_TAKEN);
+                }
+                int userId = accounts.insertWithCitizenId(
+                        connection, name, email, phone, citizenId, hash, "Elderly", null);
+                accounts.linkElderlyProfilesByCitizenId(connection, citizenId, userId);
+                return true;
+            });
+        } catch (SQLException exception) {
+            if (Jdbc.isDuplicateKey(exception)) {
+                return false;
+            }
+            throw exception;
+        }
+    }
+
     /** Creates an account with the given role. Returns false when the email is taken. */
     public boolean create(String name, String email, String phone, String password, String role, String position)
             throws SQLException {

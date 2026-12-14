@@ -17,8 +17,8 @@
         <nav aria-label="Điều hướng chính">
             <a href="${navCtx}/portal" ${navSection == 'portal' ? 'aria-current="page"' : ''}>
                 <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg>Tổng quan</a>
-            <c:if test="${navUser.admissionsOperator}"><a href="${navCtx}/admissions" ${navSection == 'admissions' ? 'aria-current="page"' : ''}>
-                <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Hồ sơ lưu trú</a></c:if>
+            <c:if test="${navUser.admissionsViewer}"><a href="${navCtx}/admissions" ${navSection == 'admissions' ? 'aria-current="page"' : ''}>
+                <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>${navUser.role == 'ELDERLY' ? 'Lưu trú & Đổi phòng' : 'Hồ sơ lưu trú'}</a></c:if>
             <c:if test="${navUser.cashier}"><a href="${navCtx}/admissions/payments" ${navSection == 'payments' ? 'aria-current="page"' : ''}>
                 <svg class="nav-icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h3"/></svg>Đối soát thanh toán</a></c:if>
             <c:if test="${navUser.role == 'ADMINISTRATOR'}"><a href="${navCtx}/admin/users" ${navSection == 'accounts' ? 'aria-current="page"' : ''}>

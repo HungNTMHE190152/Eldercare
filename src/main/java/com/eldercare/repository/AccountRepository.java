@@ -55,21 +55,32 @@ public final class AccountRepository {
     /** Inserts a user with the named role. Throws SQLException for a duplicate email. */
     public void insert(Connection connection, String name, String email, String phone, String passwordHash,
                        String role, String position) throws SQLException {
-        String query = """
-                INSERT INTO dbo.Users (RoleID, FullName, Email, Phone, PasswordHash, Position)
-                SELECT RoleID, ?, ?, ?, ?, ? FROM dbo.Roles WHERE RoleName = ?
-                """;
-        try (var statement = connection.prepareStatement(query)) {
-            statement.setNString(1, name);
-            statement.setNString(2, email);
-            statement.setNString(3, phone == null || phone.isEmpty() ? null : phone);
-            statement.setNString(4, passwordHash);
-            statement.setNString(5, position);
-            statement.setNString(6, role);
-            if (statement.executeUpdate() != 1) {
-                throw new SQLException("Account role is missing from dbo.Roles");
-            }
-        }
+        insertWithCitizenId(connection, name, email, phone, null, passwordHash, role, position);
+    }
+
+    public int insertWithCitizenId(Connection connection, String name, String email, String phone, String citizenId,
+                                   String passwordHash, String role, String position) throws SQLException {
+        return Jdbc.insert(connection, """
+                INSERT INTO dbo.Users (RoleID, FullName, Email, Phone, CitizenId, PasswordHash, Position)
+                OUTPUT inserted.UserID
+                SELECT RoleID, ?, ?, ?, ?, ?, ? FROM dbo.Roles WHERE RoleName = ?
+                """, name, email, phone == null || phone.isEmpty() ? null : phone,
+                citizenId == null || citizenId.isEmpty() ? null : citizenId, passwordHash, position, role);
+    }
+
+    public boolean elderlyUserExistsByCitizenId(Connection connection, String citizenId) throws SQLException {
+        return !Jdbc.one(connection, """
+                SELECT TOP (1) u.UserID AS id
+                FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = 'Elderly' AND u.CitizenId = ?
+                """, citizenId).isEmpty();
+    }
+
+    public int linkElderlyProfilesByCitizenId(Connection connection, String citizenId, int userId) throws SQLException {
+        return Jdbc.update(connection, """
+                UPDATE dbo.ElderlyProfiles SET UserID = ?
+                WHERE CitizenId = ? AND UserID IS NULL
+                """, userId, citizenId);
     }
 
     public List<Map<String, Object>> unlinkedResidents(Connection connection) throws SQLException {
