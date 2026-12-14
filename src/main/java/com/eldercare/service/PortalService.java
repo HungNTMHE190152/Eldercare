@@ -45,9 +45,19 @@ public final class PortalService {
             case MANAGER -> manager(account, cards);
             case ADMINISTRATOR -> administrator(cards);
             case STAFF -> staff(account, cards);
-            default -> { }
+            case ELDERLY -> elderly(account, cards);
         }
         return cards;
+    }
+
+    private void elderly(Account account, List<Card> cards) throws SQLException {
+        var requests = admissions.list(account);
+        long active = requests.stream()
+                .filter(row -> "ADMITTED".equals(row.get("status")) && "ACTIVE".equals(row.get("stayStatus")))
+                .count();
+        cards.add(new Card("Lưu trú & Đổi phòng", (int) active, "hồ sơ",
+                "Xem thông tin phòng giường hiện tại hoặc gửi yêu cầu đổi phòng.",
+                "Chưa có đợt lưu trú đang hoạt động.", "/admissions", false));
     }
 
     private void family(Account account, List<Card> cards) throws SQLException {
@@ -105,9 +115,9 @@ public final class PortalService {
         cards.add(new Card("Lịch khám hôm nay", examsToday, "lượt", "Các lượt khám đã đặt cho hôm nay.",
                 "Hôm nay không có lịch khám.", "/care/exams", false));
         var requests = admissions.list(account);
-        cards.add(new Card("Hồ sơ lưu trú chờ duyệt", count(requests, "status", "UNDER_REVIEW", "WAITING_CONTRACT_APPROVAL"),
-                "hồ sơ", "Yêu cầu lưu trú hoặc hợp đồng đang chờ bạn duyệt.",
-                "Không có hồ sơ nào chờ duyệt.", "/admissions", false));
+        cards.add(new Card("Hợp đồng chờ duyệt", count(requests, "status", "WAITING_CONTRACT_APPROVAL", "UNDER_REVIEW"),
+                "hồ sơ", "Dự thảo hợp đồng đang chờ bạn phê duyệt.",
+                "Không có hợp đồng nào chờ duyệt.", "/admissions", false));
         var plans = list(care.list(account).get("plans"));
         cards.add(new Card("Kế hoạch chăm sóc cần xử lý", count(plans, "status", "REVISION_REQUIRED", "FAMILY_ACCEPTED"),
                 "kế hoạch", "Người thân đã góp ý hoặc đã đồng ý. Hãy sửa hoặc chốt kế hoạch.",
@@ -126,14 +136,20 @@ public final class PortalService {
     private void staff(Account account, List<Card> cards) throws SQLException {
         if (account.isAdmissionsOperator()) {
             var requests = admissions.list(account);
-            cards.add(new Card("Hồ sơ chờ xác minh", count(requests, "status", "PENDING"), "hồ sơ",
-                    "Kiểm tra giấy tờ của hồ sơ lưu trú mới gửi.", "Không có hồ sơ mới.", "/admissions", false));
+            int pendingTransfers = (int) requests.stream()
+                    .filter(row -> row.get("pendingTransfers") instanceof Number n && n.intValue() > 0)
+                    .count();
+            cards.add(new Card("Hồ sơ chờ duyệt", count(requests, "status", "PENDING"), "hồ sơ",
+                    "Kiểm tra giấy tờ và duyệt tiếp nhận hồ sơ mới gửi.", "Không có hồ sơ mới.", "/admissions", false));
             cards.add(new Card("Giữ giường và lập hợp đồng", count(requests, "status", "APPROVED", "ROOM_SELECTED", "CONTRACT_CHANGES"),
                     "hồ sơ", "Hồ sơ đã duyệt đang chờ giữ giường, lập hoặc sửa hợp đồng.",
                     "Không có hồ sơ nào chờ hợp đồng.", "/admissions", false));
             cards.add(new Card("Chờ tiếp nhận vào ở", count(requests, "status", "CONFIRMED"), "người",
                     "Đã xác nhận hợp đồng. Tiếp nhận khi đã thanh toán đủ khoản ban đầu.",
                     "Không có ai chờ vào ở.", "/admissions", false));
+            cards.add(new Card("Yêu cầu đổi phòng", pendingTransfers, "hồ sơ",
+                    "Cư dân hoặc gia đình đang chờ sắp xếp phòng mới.",
+                    "Không có yêu cầu đổi phòng.", "/admissions?queue=transfer", pendingTransfers > 0));
         }
         if (account.isCashier()) {
             int open = (int) payments.queue().stream().filter(row -> !paid(row)).count();

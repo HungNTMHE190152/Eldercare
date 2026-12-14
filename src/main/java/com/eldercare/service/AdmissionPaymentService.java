@@ -189,6 +189,10 @@ public final class AdmissionPaymentService {
         return payload;
     }
 
+    public List<Map<String, Object>> verifiedPayments(Connection connection, Object invoiceId) throws SQLException {
+        return invoiceId == null ? List.of() : payments.verifiedPayments(connection, invoiceId);
+    }
+
     /** Creates the invoice of the admission month. The total must be greater than 0. */
     public void issue(Account cashier, int id, BigDecimal room, BigDecimal care) throws SQLException {
         if (room.add(care).signum() == 0) {
