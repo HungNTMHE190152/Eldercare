@@ -27,7 +27,7 @@
                 <p class="eyebrow">Khu vực <c:out value="${account.areaLabel}" /></p>
                 <h1 id="portal-title">Xin chào, <c:out value="${account.fullName}" />.</h1>
                 <p><c:out value="${account.description}" /></p>
-                <c:if test="${account.admissionsOperator or account.role == 'ADMINISTRATOR' or account.cashier or account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'ELDERLY' or account.role == 'DOCTOR' or account.careWorker}">
+                <c:if test="${account.admissionsOperator or account.role == 'ADMINISTRATOR' or account.cashier or account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'ELDERLY' or account.role == 'DOCTOR' or account.careWorker or account.videoCallParticipant}">
                     <div class="actions">
                         <c:if test="${account.admissionsOperator}">
                             <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
@@ -41,11 +41,20 @@
                         <c:if test="${account.cashier}">
                             <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions/payments">Đối soát tiền trước check-in</a>
                         </c:if>
+                        <c:if test="${account.videoCallParticipant}">
+                            <a class="button portal-cta" href="${pageContext.request.contextPath}/video-calls">Lịch gọi video</a>
+                        </c:if>
                         <c:if test="${account.admissionsOperator and account.role == 'FAMILY'}">
                             <a class="portal-link" href="${pageContext.request.contextPath}/admissions/new">Đăng ký lưu trú</a>
                         </c:if>
                         <c:if test="${account.admissionsOperator and account.role == 'MANAGER'}">
                             <a class="portal-link" href="${pageContext.request.contextPath}/admissions/inventory">Phòng và giường</a>
+                        </c:if>
+                        <c:if test="${account.videoCallParticipant and account.role == 'FAMILY'}">
+                            <a class="portal-link" href="${pageContext.request.contextPath}/video-calls/new">Đặt lịch gọi mới</a>
+                        </c:if>
+                        <c:if test="${account.videoCallParticipant}">
+                            <a class="portal-link" href="${pageContext.request.contextPath}/video-calls/history">Lịch sử cuộc gọi</a>
                         </c:if>
                     </div>
                 </c:if>

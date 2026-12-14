@@ -30,6 +30,14 @@ public record Account(int id, String fullName, Role role, String position) {
         return role == Role.STAFF && ("Caregiver".equalsIgnoreCase(position) || "Nurse".equalsIgnoreCase(position));
     }
 
+    public boolean isVideoCallStaff() {
+        return role == Role.STAFF && !"Cashier".equalsIgnoreCase(position);
+    }
+
+    public boolean isVideoCallParticipant() {
+        return role == Role.FAMILY || role == Role.ELDERLY || isVideoCallStaff();
+    }
+
     /** Name of this person's area on the start page: the position for staff, otherwise the role. */
     public String getAreaLabel() {
         return isNurse() ? "Điều dưỡng" : isCareWorker() ? "Chăm sóc" : isCashier() ? "Thu ngân"

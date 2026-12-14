@@ -92,4 +92,13 @@ public final class Constants {
             "DRAFT", "Đang tổng hợp", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
             "REVISION_REQUIRED", "Cần bổ sung", "APPROVED", "Đã phê duyệt", "PUBLISHED", "Đã công bố");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
+
+    // Scheduled video calls (SW05)
+    public static final Map<String, String> VIDEO_CALL_STATUS_LABELS = Map.of(
+            "PENDING", "Chờ sắp xếp",
+            "SCHEDULED", "Đã lên lịch",
+            "IN_PROGRESS", "Đang gọi",
+            "COMPLETED", "Đã hoàn thành",
+            "CANCELLED", "Đã hủy",
+            "MISSED", "Bỏ lỡ cuộc gọi");
 }
