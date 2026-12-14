@@ -14,7 +14,9 @@ public final class Message {
     // Sign in and registration
     public static final String LOGIN_CHECK_EMAIL_PASSWORD = "Hãy kiểm tra địa chỉ email và mật khẩu.";
     public static final String REGISTER_INVALID = "Kiểm tra thông tin và nhập hai mật khẩu giống nhau, ít nhất %d ký tự.";
+    public static final String REGISTER_ELDERLY_INVALID = "Kiểm tra họ tên, email, số CCCD 12 chữ số và nhập hai mật khẩu giống nhau, từ %d đến %d ký tự.";
     public static final String REGISTER_EMAIL_TAKEN = "Email này đã được sử dụng. Bạn có thể đăng nhập bằng email đó.";
+    public static final String CCCD_ELDERLY_USER_TAKEN = "Số CCCD này đã được đăng ký cho một tài khoản cư dân khác.";
     public static final String LOGIN_FAILED = "Email hoặc mật khẩu chưa đúng, hoặc tài khoản đang bị khóa.";
     public static final String ACCOUNT_SYSTEM_UNAVAILABLE = "Tạm thời không thể kết nối hệ thống tài khoản. Vui lòng thử lại.";
 
@@ -65,19 +67,24 @@ public final class Message {
     public static final String ADMISSION_YEAR_INVALID = "Ngày trong hồ sơ chưa đúng. Vui lòng kiểm tra lại năm.";
     public static final String ADMISSION_DATE_INVALID = "Vui lòng kiểm tra các trường ngày tháng.";
     public static final String ADMISSION_CHOICE_INVALID = "Vui lòng chọn một giá trị hợp lệ.";
-    public static final String ADMISSION_DATES_INCONSISTENT = "Kiểm tra ngày sinh, ngày dự kiến vào và ngày dự kiến kết thúc.";
+    public static final String ADMISSION_TERM_INVALID = "Vui lòng chọn thời hạn lưu trú hợp lệ (1, 2, 3, 6 tháng hoặc 1 năm).";
+    public static final String ADMISSION_DATES_INCONSISTENT = "Kiểm tra ngày sinh và ngày bắt đầu lưu trú (ngày bắt đầu phải từ hôm nay trở đi).";
     public static final String CCCD_INVALID = "Số CCCD phải gồm đúng 12 chữ số.";
     public static final String CCCD_DUPLICATE_SAME = "Số CCCD của người cao tuổi và người thân không được trùng nhau.";
+    public static final String CCCD_DUPLICATE_PAIR = "Số CCCD của hai người cao tuổi không được trùng nhau.";
     public static final String CCCD_ELDERLY_ACTIVE = "Số CCCD người cao tuổi này đang có hồ sơ lưu trú mở hoặc đang ở tại trung tâm.";
     public static final String COMPANION_INVALID = "Hồ sơ người thân ở chung phòng không hợp lệ hoặc không còn hoạt động.";
+    public static final String COMPANION_ROOM_NEEDS_MULTI = "Để ở chung cùng 1 phòng cho 2 người, vui lòng chọn loại phòng từ 2 giường trở lên.";
     public static final String GENDER_REQUIRED = "Vui lòng chọn giới tính.";
     public static final String CONFIRMATION_REQUIRED = "Vui lòng đánh dấu xác nhận trước khi tiếp tục.";
     public static final String FLOOR_INVALID = "Tầng phải là số từ 0 đến 99.";
-    public static final String PROOF_REQUIRED = "Vui lòng đính kèm giấy tờ xác minh dạng PDF.";
-    public static final String PDF_ONLY = "Chỉ nhận tệp PDF tối đa %d MB.";
+    public static final String PROOF_REQUIRED = "Vui lòng đính kèm giấy tờ xác minh quan hệ (tệp PDF hoặc ảnh).";
+    public static final String MEDICAL_REQUIRED = "Vui lòng đính kèm hồ sơ y tế / bệnh án (tệp PDF hoặc ảnh).";
+    public static final String PDF_ONLY = "Chỉ nhận tệp PDF hoặc ảnh (JPG, PNG, WEBP) tối đa %d MB.";
 
     // Admissions: business rules
     public static final String ROOM_TYPE_INVALID = "Vui lòng chọn một loại phòng trong danh sách.";
+    public static final String ROOM_PRICE_INVALID = "Đơn giá phòng phải là số nguyên VND hợp lệ.";
     public static final String FLOOR_INACTIVE = "Tầng đã ngừng hoạt động.";
     public static final String ROOM_CONFLICT = "Phòng đã tồn tại với loại phòng khác hoặc đang ngừng sử dụng.";
     public static final String ROOM_FULL = "Phòng đã đủ số giường theo loại phòng.";
@@ -86,6 +93,9 @@ public final class Message {
     public static final String STAY_EXPIRED = "Đã quá thời gian lưu trú dự kiến của hồ sơ này.";
     public static final String BED_UNAVAILABLE = "Giường không còn khả dụng. Vui lòng chọn giường khác.";
     public static final String BED_GENDER_CONFLICT = "Không thể xếp phòng ghép khác giới với cư dân ngoài gia đình. Chỉ hỗ trợ ở chung khác giới cho người thân cùng gia đình.";
+    public static final String TRANSFER_NOT_ELIGIBLE = "Chỉ gửi được yêu cầu đổi phòng khi cư dân đang lưu trú tại trung tâm và còn trong kỳ hợp đồng.";
+    public static final String TRANSFER_ALREADY_OPEN = "Hồ sơ này đang có một yêu cầu đổi phòng chờ xử lý.";
+    public static final String TRANSFER_BED_SAME = "Giường mới phải khác giường cư dân đang sử dụng.";
     public static final String CHECK_IN_OUTSIDE_STAY = "Chỉ tiếp nhận vào ở trong khoảng thời gian lưu trú đã xác nhận.";
     public static final String CHECK_IN_UNPAID = "Chưa xác minh thanh toán đủ hóa đơn ban đầu. Vui lòng liên hệ Thu ngân trước khi tiếp nhận vào ở.";
     public static final String CANCEL_HAS_PAYMENT = "Hồ sơ đã có khoản thanh toán được xác minh, không thể tự hủy trực tiếp. Vui lòng liên hệ Quản lý và Thu ngân để xử lý.";
@@ -105,12 +115,16 @@ public final class Message {
     public static final String NOTICE_ADMISSION_CANCELLED = "Hồ sơ lưu trú đã được hủy";
     public static final String NOTICE_BED_RELEASED = "Đã giải phóng giường do hết hạn giữ chỗ";
     public static final String NOTICE_CHECKED_OUT = "Đã hoàn tất xuất viện";
+    public static final String NOTICE_TRANSFER_REQUESTED = "Yêu cầu đổi phòng mới";
+    public static final String NOTICE_TRANSFER_APPROVED = "Yêu cầu đổi phòng đã hoàn tất";
+    public static final String NOTICE_TRANSFER_REJECTED = "Yêu cầu đổi phòng không được duyệt";
     public static final String NOTICE_ADMISSION_PREFIX = "Hồ sơ #";
 
     // Admissions: flash feedback after workflow transitions
-    public static final String FLASH_ADMISSION_CREATED = "Đã gửi yêu cầu lưu trú. Nhân viên tiếp nhận sẽ xác minh hồ sơ.";
-    public static final String FLASH_ADMISSION_SUPPLEMENTED = "Đã gửi bổ sung giấy tờ để nhân viên xác minh lại.";
-    public static final String FLASH_ADMISSION_VERIFIED = "Đã xác minh quan hệ và chuyển hồ sơ cho quản lý xét duyệt.";
+    public static final String FLASH_ADMISSION_CREATED = "Đã gửi yêu cầu lưu trú. Nhân viên tiếp nhận sẽ kiểm tra và duyệt hồ sơ.";
+    public static final String FLASH_ADMISSION_CREATED_DUAL = "Đã gửi hồ sơ lưu trú cho cả 2 người cao tuổi (#%d và #%d). Nhân viên tiếp nhận sẽ kiểm tra và duyệt hồ sơ.";
+    public static final String FLASH_ADMISSION_SUPPLEMENTED = "Đã gửi bổ sung giấy tờ để nhân viên kiểm tra lại.";
+    public static final String FLASH_ADMISSION_VERIFIED = "Đã duyệt tiếp nhận hồ sơ. Nhân viên có thể chọn và giữ giường ngay.";
     public static final String FLASH_ADMISSION_DOCS_REQUESTED = "Đã gửi yêu cầu bổ sung giấy tờ cho người thân.";
     public static final String FLASH_ADMISSION_APPROVED = "Đã duyệt yêu cầu lưu trú. Nhân viên tiếp nhận có thể chọn và giữ giường.";
     public static final String FLASH_ADMISSION_REJECTED = "Đã từ chối yêu cầu lưu trú và gửi thông báo cho người thân.";
@@ -123,6 +137,10 @@ public final class Message {
     public static final String FLASH_ADMISSION_CANCELLED = "Đã hủy hồ sơ lưu trú và giải phóng giường đang giữ (nếu có).";
     public static final String FLASH_BED_RELEASED = "Đã nhả giường về trạng thái còn trống và chuyển hồ sơ về bước chờ chọn phòng.";
     public static final String FLASH_CHECKED_OUT = "Đã hoàn tất xuất viện và trả giường về trạng thái còn trống.";
+    public static final String FLASH_ROOM_PRICE_UPDATED = "Đã cập nhật đơn giá phòng.";
+    public static final String FLASH_TRANSFER_REQUESTED = "Đã gửi yêu cầu đổi phòng. Nhân viên tiếp nhận sẽ kiểm tra phòng trống và bố trí cho cư dân.";
+    public static final String FLASH_TRANSFER_APPROVED = "Đã duyệt đổi phòng và chuyển giường cho cư dân thành công.";
+    public static final String FLASH_TRANSFER_REJECTED = "Đã từ chối yêu cầu đổi phòng.";
 
     // Initial payment
     public static final String PAYMENT_UNAVAILABLE = "Hệ thống đối soát tạm thời không khả dụng.";

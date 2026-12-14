@@ -192,7 +192,7 @@
                                             <c:if test="${not empty entry.elderlyCccd}">
                                                 <span class="adm-cccd-inline">CCCD <c:out value="${entry.elderlyCccd}"/></span>
                                             </c:if>
-                                            <c:if test="${role != 'FAMILY'}">
+                                            <c:if test="${role != 'FAMILY' and role != 'ELDERLY'}">
                                                 <span class="adm-rep-inline">Đại diện: <c:out value="${entry.familyClean}" default="${entry.family}"/></span>
                                             </c:if>
                                         </div>
@@ -200,7 +200,7 @@
                                     <td>
                                         <span class="adm-date-range">${entry.startsVi} → ${entry.endsVi}</span>
                                         <c:if test="${not empty entry.stayDays}">
-                                            <span class="adm-date-days">${entry.stayDays} ngày</span>
+                                            <span class="adm-date-days"><c:out value="${entry.stayDurationVi}" default="${entry.stayDays} ngày"/></span>
                                         </c:if>
                                     </td>
                                     <td>
@@ -220,6 +220,9 @@
                                                 </span>
                                                 <c:if test="${entry.reservationExpired}">
                                                     <span class="status-badge status-badge--danger" style="margin-top:.28rem;">Quá hạn giữ giường</span>
+                                                </c:if>
+                                                <c:if test="${entry.pendingTransfers > 0}">
+                                                    <span class="status-badge status-badge--amber" style="margin-top:.28rem;">Yêu cầu đổi phòng</span>
                                                 </c:if>
                                             </c:otherwise>
                                         </c:choose>

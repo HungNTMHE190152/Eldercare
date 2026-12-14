@@ -190,6 +190,14 @@ public final class CareService {
             data.put("exam", exam);
             data.put("readings", readings);
             data.put("abnormalCount", abnormal);
+            if (readings.isEmpty()) {
+                var latest = care.health(connection, resident);
+                for (var item : latest) {
+                    item.put("flags", HealthThresholds.flags(item));
+                    trimNumbers(item);
+                }
+                data.put("baselineReadings", latest);
+            }
             data.put("previous", care.previousExam(connection, resident, id));
             data.putAll(medications.examData(connection, id, resident));
             data.put("knownAllergies", MedicationService.hasAllergies(exam.get("allergies")));
