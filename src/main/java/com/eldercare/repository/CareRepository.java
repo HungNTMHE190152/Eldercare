@@ -169,14 +169,14 @@ public final class CareRepository {
                 """);
     }
 
-    /** Draft and returned diaries for days on which this staff member has an active assignment. */
+    /** Draft, submitted, and returned diaries for shifts on which this staff member has an assignment. */
     public List<Map<String, Object>> dailyDiariesForStaff(Connection connection, int staff) throws SQLException {
         return rows(connection, """
                 SELECT d.DiaryID AS id,d.DiaryDate AS diaryDate,d.ShiftName AS shiftName,d.Status AS status,
                        d.ManagerReviewNotes AS reviewNotes,d.SubmittedAt AS submittedAt,
                        d.RevisionRequestedAt AS revisionRequestedAt,e.FullName AS elderly
                 FROM dbo.DailyResidentDiaries d JOIN dbo.ElderlyProfiles e ON e.ElderlyID=d.ElderlyID
-                WHERE d.Status IN ('DRAFT','REVISION_REQUIRED') AND EXISTS (
+                WHERE d.Status IN ('DRAFT','PENDING_REVIEW','REVISION_REQUIRED') AND EXISTS (
                     SELECT 1 FROM dbo.CarePlans p JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                     JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                     WHERE p.ElderlyID=d.ElderlyID

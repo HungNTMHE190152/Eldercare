@@ -218,7 +218,7 @@ public final class CareService {
             var diary = required(care.dailyDiary(connection, id));
             String status = (String) diary.get("status");
             if (actor.isCareWorker() && (!care.staffHasTaskForDiary(connection, id, actor.id())
-                    || !List.of("DRAFT", "REVISION_REQUIRED").contains(status))) {
+                    || !List.of("DRAFT", "PENDING_REVIEW", "REVISION_REQUIRED").contains(status))) {
                 throw new SecurityException();
             }
             var data = new LinkedHashMap<String, Object>();

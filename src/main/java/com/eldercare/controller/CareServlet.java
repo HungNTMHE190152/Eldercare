@@ -307,7 +307,9 @@ public final class CareServlet extends HttpServlet {
                         String destination = process(request, account, page, id);
                         String target = destination != null ? "/care/" + destination
                                 : "diary".equals(page) ? "/care/diary/" + id
-                                    + ("saveNotes".equals(request.getParameter("action")) ? "?updated=notesSaved" : "")
+                                    + ("saveNotes".equals(request.getParameter("action")) ? "?updated=notesSaved"
+                                        : "submit".equals(request.getParameter("action")) && account.isCareWorker()
+                                            ? "?updated=submitted" : "")
                                 : "task".equals(page) && account.role() == Role.STAFF
                                     ? staffTaskTarget(request, id, taskSuccessStatus(request))
                                     : "task".equals(page) ? "/care?view=tasks" : "/care";

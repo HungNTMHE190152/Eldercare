@@ -69,6 +69,7 @@
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
                 <c:if test="${param.updated == 'taskRevised'}"><p class="notice" role="status">Đã cập nhật báo cáo hoạt động. Nội dung nhật ký sẽ lấy kết quả mới nhất khi bạn gửi Manager.</p></c:if>
                 <c:if test="${param.updated == 'notesSaved'}"><p class="notice" role="status">Đã lưu ghi chú cho nhật ký ca.</p></c:if>
+                <c:if test="${param.updated == 'submitted' and dailyDiary.status == 'PENDING_REVIEW'}"><p class="notice" role="status">Đã gửi nhật ký ca cho Manager. Nhật ký đang chờ duyệt; bạn có thể xem lại nội dung bên dưới.</p></c:if>
     <c:choose>
         <c:when test="${not empty dailyDiary}">
             <section class="workflow-card workflow-action">
@@ -770,7 +771,7 @@
                     <p><c:out value="${diaryLabels[entry.status]}" default="${entry.status}"/> · Hạn nộp <fmt:formatDate value="${entry.diaryDeadline}" pattern="HH:mm dd/MM/yyyy"/></p>
                     <c:if test="${entry.late}"><p class="notice">Đã quá hạn. Vui lòng gửi sớm để Manager tiếp nhận.</p></c:if>
                     <c:if test="${not empty entry.reviewNotes}"><p class="notice">Yêu cầu Manager: <c:out value="${entry.reviewNotes}"/></p></c:if>
-                    <a class="button" href="${root}/diary/${entry.id}">${entry.status == 'REVISION_REQUIRED' ? 'Bổ sung nhật ký ca' : 'Mở nhật ký ca'}</a>
+                    <a class="button" href="${root}/diary/${entry.id}">${entry.status == 'REVISION_REQUIRED' ? 'Bổ sung nhật ký ca' : entry.status == 'PENDING_REVIEW' ? 'Xem nhật ký đã gửi' : 'Mở nhật ký ca'}</a>
                 </article>
             </c:forEach>
         </section>
