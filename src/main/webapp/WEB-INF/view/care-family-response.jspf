@@ -1,0 +1,61 @@
+<%@ page pageEncoding="UTF-8" %>
+<aside aria-labelledby="family-response-title">
+    <section class="workflow-card workflow-action family-response">
+        <h2 id="family-response-title">Phản hồi kế hoạch</h2>
+        <c:choose>
+            <c:when test="${plan.status == 'WAITING_FEEDBACK' or plan.status == 'REVISION_REQUIRED'}">
+                <p>${plan.status == 'REVISION_REQUIRED'
+                    ? 'Trung tâm đã nhận góp ý. Bạn có thể bổ sung ý kiến cho đến khi Quản lý gửi phiên bản mới.'
+                    : 'Chọn nội dung cần điều chỉnh và thay đổi mong muốn để trung tâm xem xét.'}</p>
+                <form class="workflow-action-form" method="post">
+                    <input type="hidden" name="csrf" value="${csrf}">
+                    <label>Nội dung cần điều chỉnh<select name="feedbackScope" required>
+                        <option value="">Chọn nội dung</option>
+                        <option value="Toàn bộ kế hoạch" ${param.feedbackScope == 'Toàn bộ kế hoạch' ? 'selected' : ''}>Toàn bộ kế hoạch</option>
+                        <option value="Kỳ áp dụng" ${param.feedbackScope == 'Kỳ áp dụng' ? 'selected' : ''}>Kỳ áp dụng</option>
+                        <c:forEach items="${plan.description.split('(?m)(?=^• )')}" var="feedbackBlock">
+                            <c:if test="${fn:startsWith(feedbackBlock, '• ')}">
+                                <c:set var="feedbackHeading" value="${fn:trim(fn:substring(feedbackBlock, 2, fn:length(feedbackBlock))).split('(?m)$', 2)[0]}"/>
+                                <c:set var="feedbackOption" value="${fn:substring(feedbackHeading, 0, 156)}"/>
+                                <c:if test="${not empty feedbackOption}">
+                                    <option value="<c:out value='${feedbackOption}'/>" ${param.feedbackScope == feedbackOption ? 'selected' : ''}><c:out value="${feedbackOption}"/></option>
+                                </c:if>
+                            </c:if>
+                        </c:forEach>
+                    </select></label>
+                    <label>Thay đổi mong muốn<select name="feedbackChange" required>
+                        <option value="">Chọn loại thay đổi</option>
+                        <c:forEach items="${['TIMING','SUPPORT','ADD','REVIEW']}" var="change">
+                            <option value="${change}" ${param.feedbackChange == change ? 'selected' : ''}><c:out value="${feedbackChanges[change]}"/></option>
+                        </c:forEach>
+                    </select></label>
+                    <details class="family-feedback-extra" ${not empty param.feedbackTiming or not empty param.feedbackNote ? 'open' : ''}>
+                        <summary>Thông tin bổ sung (không bắt buộc)</summary>
+                        <div class="workflow-action-form">
+                            <label>Thời điểm hoặc tần suất mong muốn<input name="feedbackTiming" maxlength="120" value="<c:out value='${param.feedbackTiming}'/>"></label>
+                            <label>Ghi chú<textarea name="feedbackNote" maxlength="3500" rows="3"><c:out value="${param.feedbackNote}"/></textarea></label>
+                        </div>
+                    </details>
+                    <button class="button" name="action" value="feedback">${plan.status == 'REVISION_REQUIRED' ? 'Gửi ý kiến bổ sung' : 'Gửi đề nghị điều chỉnh'}</button>
+                </form>
+                <c:if test="${plan.status == 'WAITING_FEEDBACK'}">
+                    <form class="workflow-action-form family-accept" method="post">
+                    <input type="hidden" name="csrf" value="${csrf}">
+                    <p>Nếu nội dung đã phù hợp, xác nhận để trung tâm chốt kế hoạch.</p>
+                    <button class="button button-outline" name="action" value="accept">Không có thêm góp ý</button>
+                    </form>
+                </c:if>
+            </c:when>
+            <c:otherwise>
+                <p><c:choose>
+                    <c:when test="${plan.status == 'FAMILY_ACCEPTED'}">Trung tâm đã nhận phản hồi và đang chờ Quản lý xác nhận.</c:when>
+                    <c:when test="${plan.status == 'SUPERSEDED'}">Đây là phiên bản trước. Mở lịch sử để xem phiên bản mới hơn.</c:when>
+                    <c:when test="${plan.status == 'CONFIRMED'}">Quản lý đã xác nhận và đang chuẩn bị phân công chăm sóc.</c:when>
+                    <c:when test="${plan.status == 'ACTIVE'}">Kế hoạch đã được phân công và đang thực hiện.</c:when>
+                    <c:otherwise><c:out value="${labels[plan.status]}" default="${plan.status}"/>.</c:otherwise>
+                </c:choose></p>
+                <a class="quiet-link" href="${root}/plan/${plan.id}/history">Xem lịch sử phiên bản</a>
+            </c:otherwise>
+        </c:choose>
+    </section>
+</aside>

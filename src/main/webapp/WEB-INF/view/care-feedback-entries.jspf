@@ -1,0 +1,19 @@
+<%@ page pageEncoding="UTF-8" %>
+<%@ page import="com.eldercare.view.CareFeedback" %>
+<c:choose>
+    <c:when test="${empty feedbackText}">
+        <p>${empty feedbackTime ? 'Chưa có phản hồi cho phiên bản này.' : 'Không có thêm góp ý.'}</p>
+    </c:when>
+    <c:otherwise>
+        <div class="care-feedback-entries">
+            <c:forEach items="${CareFeedback.newestFirst(feedbackText)}" var="feedbackEntry" varStatus="feedbackPosition">
+                <article class="care-feedback-entry">
+                    <c:if test="${feedbackPosition.first}">
+                        <strong>Ý kiến mới nhất</strong>
+                    </c:if>
+                    <p class="plan-activity-note"><c:out value="${feedbackEntry}"/></p>
+                </article>
+            </c:forEach>
+        </div>
+    </c:otherwise>
+</c:choose>

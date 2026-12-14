@@ -1,0 +1,73 @@
+<%@ page pageEncoding="UTF-8" %>
+<header class="draft-resident">
+    <div>
+        <h2><c:out value="${resident.name}"/></h2>
+        <p><c:out value="${resident.building}"/> · Tầng ${resident.floor} · Phòng <c:out value="${resident.room}"/> · Giường <c:out value="${resident.bed}"/></p>
+    </div>
+    <span class="workflow-status">${empty recommendation ? 'Chờ khuyến nghị bác sĩ' : 'Đã có khuyến nghị bác sĩ'}</span>
+</header>
+<div class="draft-layout">
+    <%@ include file="care-reference.jspf" %>
+    <c:choose>
+        <c:when test="${empty recommendation}">
+            <section class="workflow-card workflow-action">
+                <h2>Lập kế hoạch chăm sóc</h2>
+                <p>Bác sĩ cần lưu khuyến nghị trước khi Quản lý lập kế hoạch.</p>
+                <a class="button button-outline" href="${root}/exams">Mở lịch khám</a>
+            </section>
+        </c:when>
+        <c:otherwise>
+            <form class="workflow-card workflow-action draft-editor" method="post" data-draft-editor>
+                <h2>Tạo bản nháp</h2>
+                <input type="hidden" name="csrf" value="${csrf}">
+                <label>Tên kế hoạch<input name="title" maxlength="150" placeholder="Ví dụ: Hỗ trợ sinh hoạt hằng ngày"
+                     value="<c:out value='${param.title}'/>" required></label>
+                <div class="workflow-fields">
+                    <label>Bắt đầu<input name="starts" type="date" min="${today}" max="${resident.stayEnds}" value="<c:out value='${param.starts}'/>" required></label>
+                    <label>Kết thúc<input name="ends" type="date" min="${today}" max="${resident.stayEnds}" value="<c:out value='${param.ends}'/>" required></label>
+                </div>
+                <%@ include file="care-draft-timetable.jspf" %>
+                <section class="draft-suggestions" data-draft-suggestions hidden aria-labelledby="draft-suggestions-title">
+                    <h3 id="draft-suggestions-title">Danh mục hoạt động chăm sóc</h3>
+                    <p>Chọn hoạt động phù hợp với người già. Điều chỉnh thời điểm, tần suất và hướng dẫn thực hiện trước khi thêm vào kế hoạch.</p>
+                    <label>Nhóm hoạt động<select data-draft-category disabled>
+                        <option>Đang tải nhóm hoạt động…</option>
+                    </select></label>
+                    <div class="draft-template-list" data-draft-list></div>
+                    <template data-draft-template>
+                        <article class="draft-template">
+                            <label class="draft-template-choice"><input type="checkbox" data-select>
+                                <span><strong data-title></strong><small data-summary></small></span>
+                            </label>
+                            <div class="draft-template-fields" hidden>
+                                <div class="workflow-fields">
+                                    <label>Thời điểm hoặc tần suất<input data-frequency type="text" maxlength="100"></label>
+                                    <label>Vai trò phụ trách<select data-owner>
+                                        <option value="Chưa xác định">Chưa xác định</option>
+                                        <option value="Nhân viên chăm sóc">Nhân viên chăm sóc</option>
+                                        <option value="Điều dưỡng">Điều dưỡng</option>
+                                        <option value="Nhân viên chăm sóc và Điều dưỡng">Nhân viên chăm sóc và Điều dưỡng</option>
+                                    </select></label>
+                                </div>
+                                <label>Hướng dẫn thực hiện<textarea data-instructions rows="3" maxlength="6000"></textarea></label>
+                            </div>
+                        </article>
+                    </template>
+                    <textarea hidden data-doctor-note><c:out value="${recommendation.recommendation}"/></textarea>
+                    <div class="draft-template-actions">
+                        <button class="button button-compact" type="button" data-draft-insert disabled>Thêm vào kế hoạch</button>
+                        <span data-draft-selection></span>
+                    </div>
+                    <p class="draft-editor-status" data-draft-status aria-live="polite"></p>
+                </section>
+                <p class="workflow-hint" data-draft-fallback>Đang tải danh mục hoạt động. Có thể nhập nội dung kế hoạch trực tiếp bên dưới.</p>
+                <label>Hoạt động chăm sóc dự kiến
+                    <textarea name="description" rows="9" maxlength="6000" required><c:out value="${param.description}"/></textarea>
+                </label>
+                <button class="button" type="submit">Lưu bản nháp</button>
+            </form>
+            <script defer src="${pageContext.request.contextPath}/assets/js/care-draft.js?v=3"></script>
+        </c:otherwise>
+    </c:choose>
+</div>
+<%@ include file="care-health.jspf" %>

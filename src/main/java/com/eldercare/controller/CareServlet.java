@@ -28,10 +28,12 @@ import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -62,6 +64,11 @@ public final class CareServlet extends HttpServlet {
     /** Medicine lines on the exam form. */
     private static final int MAX_MEDICINES = 8;
     private static final int MAX_FEEDBACK = 4000;
+    private static final Map<String, String> FEEDBACK_CHANGES = Map.of(
+            "TIMING", "Điều chỉnh thời điểm hoặc tần suất",
+            "SUPPORT", "Điều chỉnh cách hỗ trợ",
+            "ADD", "Bổ sung hoạt động",
+            "REVIEW", "Trao đổi lại với trung tâm");
     private final AccountService accounts = new AccountService();
     private final CareService care = new CareService();
     private final ExamService exams = new ExamService();
@@ -105,6 +112,7 @@ public final class CareServlet extends HttpServlet {
             request.setAttribute("account", account);
             request.setAttribute("nurse", MedicationService.isNurse(account));
             request.setAttribute("labels", Constants.CARE_PLAN_STATUS_LABELS);
+            request.setAttribute("feedbackChanges", FEEDBACK_CHANGES);
             request.setAttribute("taskLabels", Constants.CARE_TASK_STATUS_LABELS);
             request.setAttribute("taskTypeLabels", Constants.CARE_TASK_TYPE_LABELS);
             request.setAttribute("categoryLabels", Constants.CARE_CATEGORY_LABELS);
@@ -167,15 +175,35 @@ public final class CareServlet extends HttpServlet {
                         request.setAttribute("taskFilterSearch", taskSearch);
                         request.setAttribute("paginationSearch", taskSearch);
                         request.setAttribute("paginationStatus", "ALL".equals(taskStatus) ? null : taskStatus);
-                        rows = filterTaskRows(rows, taskStatus, taskSearch);
+                        rows = filterCareRows(rows, taskStatus, taskSearch, List.of("title", "elderly", "staff"));
+                    } else if (account.role() == Role.FAMILY && "plans".equals(listName) && rows instanceof List<?> familyPlans) {
+                        String status = Objects.toString(request.getParameter("status"), "ALL").strip();
+                        if ("DRAFT".equals(status) || !Constants.CARE_PLAN_STATUS_LABELS.containsKey(status)) {
+                            status = "ALL";
+                        }
+                        String query = Objects.toString(request.getParameter("q"), "").strip();
+                        query = query.substring(0, Math.min(query.length(), 100));
+                        request.setAttribute("familyPlanTotal", familyPlans.size());
+                        request.setAttribute("familyPlanWaiting", filterCareRows(rows, "WAITING_FEEDBACK", "", List.of()).size());
+                        request.setAttribute("familyPlanActive", filterCareRows(rows, "ACTIVE", "", List.of()).size());
+                        request.setAttribute("paginationSearch", query);
+                        request.setAttribute("paginationStatus", "ALL".equals(status) ? null : status);
+                        rows = filterCareRows(rows, status, query, List.of("title", "elderly", "id"));
                     }
-                    if ("tasks".equals(request.getAttribute("careView"))) {
-                        String focusedPage = pageContainingTask(rows, request.getParameter("taskId"));
+                    if (account.role() == Role.STAFF && "tasks".equals(listName)) {
+                        staffWeek(request, rows);
+                        Object weekTasks = request.getAttribute("tasks");
+                        String focusedTask = Objects.toString(request.getParameter("taskId"),
+                                request.getParameter("openTask"));
+                        String focusedPage = pageContainingTask(weekTasks, focusedTask);
                         if (focusedPage != null) {
                             request.setAttribute("paginationRequestedPage", focusedPage);
                         }
+                        request.setAttribute("paginationWeek", request.getAttribute("staffWeekStart"));
+                        paginate(request, weekTasks, listName, "/care", (String) request.getAttribute("careView"));
+                    } else {
+                        paginate(request, rows, listName, "/care", (String) request.getAttribute("careView"));
                     }
-                    paginate(request, rows, listName, "/care", (String) request.getAttribute("careView"));
                 }
             } else if (!post && "/residents".equals(path)) {
                 permit(account.role() == Role.MANAGER);
@@ -262,16 +290,11 @@ public final class CareServlet extends HttpServlet {
                 if (post) {
                     try {
                         String destination = process(request, account, page, id);
-                        String target;
-                        if (destination != null) {
-                            target = "/care/" + destination;
-                        } else if ("diary".equals(page)) {
-                            target = "/care?view=diaries";
-                        } else if ("task".equals(page) && "start".equals(request.getParameter("action"))) {
-                            target = taskListTarget(request, id);
-                        } else {
-                            target = "task".equals(page) ? "/care?view=tasks" : "/care";
-                        }
+                        String target = destination != null ? "/care/" + destination
+                                : "diary".equals(page) ? "/care?view=diaries"
+                                : "task".equals(page) && account.role() == Role.STAFF
+                                    ? taskListTarget(request, id)
+                                    : "task".equals(page) ? "/care?view=tasks" : "/care";
                         View.redirect(request, response, target);
                         return;
                     } catch (IllegalStateException | IllegalArgumentException exception) {
@@ -288,7 +311,21 @@ public final class CareServlet extends HttpServlet {
                     case "task" -> {
                         Map<String, Object> listing = care.list(account);
                         listing.forEach(request::setAttribute);
-                        paginate(request, listing.get("tasks"), "tasks", "/care", "tasks");
+                        if (account.role() == Role.STAFF) {
+                            request.setAttribute("careView", "tasks");
+                            request.setAttribute("openStaffTask", id);
+                            request.setAttribute("taskFilterStatus", "ALL");
+                            staffWeek(request, listing.get("tasks"));
+                            Object weekTasks = request.getAttribute("tasks");
+                            String focusedPage = pageContainingTask(weekTasks, Integer.toString(id));
+                            if (focusedPage != null) {
+                                request.setAttribute("paginationRequestedPage", focusedPage);
+                            }
+                            request.setAttribute("paginationWeek", request.getAttribute("staffWeekStart"));
+                            paginate(request, weekTasks, "tasks", "/care", "tasks");
+                        } else {
+                            paginate(request, listing.get("tasks"), "tasks", "/care", "tasks");
+                        }
                     }
                     default -> care.plan(account, id).forEach(request::setAttribute);
                 }
@@ -425,9 +462,32 @@ public final class CareServlet extends HttpServlet {
             return "plan/" + id + "/tasks?updated=assign#care-tasks";
         }
         return "plan/" + care.transition(account, id, action,
-                "feedback".equals(action) ? Validation.text(request.getParameter("feedback"), MAX_FEEDBACK, true,
-                        Message.CARE_FEEDBACK_REQUIRED.formatted(MAX_FEEDBACK)) : null,
+                "feedback".equals(action) ? familyFeedback(request) : null,
                 "revise".equals(action) ? draft(request, false) : null);
+    }
+
+    private static String familyFeedback(HttpServletRequest request) {
+        if (request.getParameter("feedbackChange") == null) {
+            return Validation.text(request.getParameter("feedback"), MAX_FEEDBACK, true,
+                    Message.CARE_FEEDBACK_REQUIRED.formatted(MAX_FEEDBACK));
+        }
+        String scope = Validation.text(request.getParameter("feedbackScope"), 160, true,
+                "Chọn nội dung cần điều chỉnh.");
+        String change = FEEDBACK_CHANGES.get(Objects.toString(request.getParameter("feedbackChange"), ""));
+        if (change == null) {
+            throw new IllegalArgumentException("Chọn loại thay đổi mong muốn.");
+        }
+        String timing = field(request, "feedbackTiming", 120, false);
+        String note = field(request, "feedbackNote", 3500, false);
+        var message = new StringBuilder().append("Nội dung cần điều chỉnh: ").append(scope)
+                .append("\nĐề nghị: ").append(change);
+        if (timing != null) {
+            message.append("\nThời điểm hoặc tần suất mong muốn: ").append(timing);
+        }
+        if (note != null) {
+            message.append("\nGhi chú: ").append(note);
+        }
+        return message.toString();
     }
 
     private static void requireTaskCancellation(HttpServletRequest request) {
@@ -547,13 +607,14 @@ public final class CareServlet extends HttpServlet {
     }
 
     private static String taskListTarget(HttpServletRequest request, int taskId) {
-        String search = Objects.toString(request.getParameter("listSearch"), "").strip();
+        String search = Objects.toString(request.getParameter("listSearch"),
+                Objects.toString(request.getParameter("q"), "")).strip();
         if (search.length() > 100) {
             search = search.substring(0, 100);
         }
-        return "/care?view=tasks&taskId=" + taskId
+        return "/care?view=tasks&week=" + weekStart(request) + "&openTask=" + taskId
                 + (search.isEmpty() ? "" : "&q=" + URLEncoder.encode(search, StandardCharsets.UTF_8))
-                + "#task-" + taskId;
+                + "#staff-task-" + taskId;
     }
 
     private static String pageContainingTask(Object rows, String taskId) {
@@ -567,6 +628,46 @@ public final class CareServlet extends HttpServlet {
             }
         }
         return null;
+    }
+
+    private static LocalDate weekStart(HttpServletRequest request) {
+        LocalDate day = LocalDate.now(CenterTime.ZONE);
+        String requested = request.getParameter("week");
+        if (requested != null && requested.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            try {
+                day = LocalDate.parse(requested);
+            } catch (DateTimeParseException ignored) {
+                // Keep the current week for invalid input.
+            }
+        }
+        return day.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+    }
+
+    private static void staffWeek(HttpServletRequest request, Object rows) {
+        LocalDate start = weekStart(request);
+        LocalDate end = start.plusDays(6);
+        var days = start.datesUntil(end.plusDays(1)).map(LocalDate::toString).toList();
+        var grid = new LinkedHashMap<String, Map<String, List<Map<String, Object>>>>();
+        CareService.SHIFT_STARTS.keySet().forEach(shift -> grid.put(shift, new LinkedHashMap<>()));
+        var visible = new ArrayList<Map<String, Object>>();
+        for (var task : filterCareRows(rows, "ALL", "", List.of())) {
+            String date = Objects.toString(task.get("shiftDate"), "");
+            var byDay = grid.get(task.get("shift"));
+            if (byDay != null && days.contains(date)) {
+                byDay.computeIfAbsent(date, key -> new ArrayList<>()).add(task);
+                visible.add(task);
+            }
+        }
+        request.setAttribute("tasks", visible);
+        request.setAttribute("staffWeekGrid", grid);
+        request.setAttribute("staffWeekDays", days);
+        request.setAttribute("staffWeekStart", start.toString());
+        request.setAttribute("staffWeekEnd", end.toString());
+        request.setAttribute("staffWeekPrevious", start.minusWeeks(1).toString());
+        request.setAttribute("staffWeekNext", start.plusWeeks(1).toString());
+        request.setAttribute("staffWeekTaskCount", visible.size());
+        request.setAttribute("staffCurrentWeek", LocalDate.now(CenterTime.ZONE)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).toString());
     }
 
     private static void paginate(HttpServletRequest request, Object rows, String attribute, String path, String view) {
@@ -583,7 +684,7 @@ public final class CareServlet extends HttpServlet {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> filterTaskRows(Object rows, String status, String search) {
+    private static List<Map<String, Object>> filterCareRows(Object rows, String status, String search, List<String> fields) {
         if (!(rows instanceof List<?> list)) {
             return List.of();
         }
@@ -592,7 +693,7 @@ public final class CareServlet extends HttpServlet {
                 .filter(Map.class::isInstance)
                 .map(row -> (Map<String, Object>) row)
                 .filter(task -> "ALL".equals(status) || status.equals(task.get("status")))
-                .filter(task -> needle.isEmpty() || List.of("title", "elderly", "staff").stream()
+                .filter(task -> needle.isEmpty() || fields.stream()
                         .map(task::get)
                         .filter(Objects::nonNull)
                         .map(value -> value.toString().toLowerCase(Locale.ROOT))

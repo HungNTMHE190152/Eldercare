@@ -24,7 +24,7 @@
     <c:if test="${not empty param.cancelled and empty error}"><p class="notice" role="status">Đã hủy công việc và thông báo cho nhân viên được giao.</p></c:if>
     <section class="workflow-card workflow-action" aria-labelledby="board-title">
         <h2 id="board-title">Công việc theo ngày bắt đầu ca</h2>
-        <p>Việc sau nửa đêm thuộc ngày bắt đầu của ca đêm.</p>
+        <p>Bảng hiển thị công việc theo ngày bắt đầu ca đã lưu.</p>
         <form class="workflow-action-form" method="get">
             <div class="workflow-fields">
                 <label>Ngày bắt đầu ca<input name="day" type="date" value="${boardDay}" required></label>
@@ -55,7 +55,7 @@
                         <dt>Kế hoạch</dt><dd><a href="${careRoot}/plan/${task.planId}"><c:out value="${task.planTitle}"/></a>
                             · <a href="${careRoot}/plan/${task.planId}/tasks#task-${task.id}">Phân công của kế hoạch</a></dd>
                         <dt>Ngày giờ thực hiện</dt><dd><fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></dd>
-                        <dt>Ca làm</dt><dd><c:out value="${shifts[task.shift]}" default="${task.shift}"/></dd>
+                        <dt>Ca làm</dt><dd><c:out value="${shifts[task.shift]}" default="${task.shift}"/> · ${task.shiftStart}–${task.shiftEnd}</dd>
                         <dt>Người được giao</dt><dd><c:out value="${task.staff}"/></dd>
                         <dt>Khu vực</dt><dd><c:out value="${task.location}" default="—"/></dd>
                     </dl>
