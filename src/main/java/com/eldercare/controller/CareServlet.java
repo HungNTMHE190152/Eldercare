@@ -60,7 +60,7 @@ import java.util.TreeSet;
 @WebServlet("/care/*")
 public final class CareServlet extends HttpServlet {
     private static final Set<String> TASK_FILTER_STATUSES = Set.of(
-            "ALL", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "CANCELLED");
+            "ALL", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "DEFERRED", "CANCELLED");
     /** Medicine lines on the exam form. */
     private static final int MAX_MEDICINES = 8;
     private static final int MAX_FEEDBACK = 4000;
@@ -292,8 +292,7 @@ public final class CareServlet extends HttpServlet {
                         String target = destination != null ? "/care/" + destination
                                 : "diary".equals(page) ? "/care?view=diaries"
                                 : "task".equals(page) && account.role() == Role.STAFF
-                                    ? staffTaskTarget(request, id,
-                                            "start".equals(request.getParameter("action")) ? "started" : "reported")
+                                    ? staffTaskTarget(request, id, taskSuccessStatus(request))
                                     : "task".equals(page) ? "/care?view=tasks" : "/care";
                         View.redirect(request, response, target);
                         return;
@@ -396,7 +395,7 @@ public final class CareServlet extends HttpServlet {
             }
             String outcome = field(request, "outcome", 30, true);
             var actualTime = Validation.dateTime(field(request, "actualTime", 16, true), Message.TASK_TIME_INVALID);
-            String result = field(request, "result", 4000, "COMPLETED".equals(outcome));
+            String result = field(request, "result", 4000, true);
             String notes = field(request, "notes", 1000, false);
             boolean incident = request.getParameter("incident") != null;
             if ("report".equals(action)) {
@@ -609,6 +608,17 @@ public final class CareServlet extends HttpServlet {
                 + (search.isEmpty() ? "" : "&q=" + URLEncoder.encode(search, StandardCharsets.UTF_8))
                 + ("ALL".equals(status) ? "" : "&status=" + URLEncoder.encode(status, StandardCharsets.UTF_8))
                 + "&updated=" + updated + "#task-report";
+    }
+
+    private static String taskSuccessStatus(HttpServletRequest request) {
+        if ("start".equals(request.getParameter("action"))) {
+            return "started";
+        }
+        return switch (Objects.toString(request.getParameter("outcome"), "")) {
+            case "CANCELLED" -> "cancelled";
+            case "DEFERRED" -> "deferred";
+            default -> "reported";
+        };
     }
 
     private static String taskStatusValue(String value) {

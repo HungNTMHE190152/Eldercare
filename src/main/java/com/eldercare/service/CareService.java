@@ -465,6 +465,17 @@ public final class CareService {
             }
             check(care.submitTaskReport(connection, taskId, staff.id(), outcome, actualTime,
                     result, notes, incident), Message.TASK_ALREADY_REPORTED);
+            if (!"COMPLETED".equals(outcome)) {
+                String status = switch (outcome) {
+                    case "NOT_COMPLETED" -> "chưa hoàn thành";
+                    case "DEFERRED" -> "đề nghị chuyển sang ca sau";
+                    case "CANCELLED" -> "được cư dân từ chối hoặc hủy";
+                    default -> "cần được xem xét";
+                };
+                care.notifyCareManagers(connection, "Cập nhật công việc chăm sóc",
+                        staff.fullName() + " báo công việc " + task.get("title") + " của "
+                                + task.get("elderly") + " " + status + ": " + result);
+            }
             return null;
         });
     }
@@ -564,9 +575,9 @@ public final class CareService {
     }
 
     private static void validateReport(String outcome, LocalDateTime actualTime, String result) {
-        if (!List.of("COMPLETED", "NOT_COMPLETED").contains(outcome)
+        if (!List.of("COMPLETED", "NOT_COMPLETED", "CANCELLED", "DEFERRED").contains(outcome)
                 || actualTime == null || actualTime.isAfter(LocalDateTime.now(CenterTime.ZONE))
-                || "COMPLETED".equals(outcome) && (result == null || result.isBlank())) {
+                || result == null || result.isBlank()) {
             throw new IllegalArgumentException(Message.TASK_REPORT_REQUIRED);
         }
     }

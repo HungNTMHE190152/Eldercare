@@ -1490,6 +1490,7 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 .assignment-task-heading [data-task-status="PENDING"] { background: #f8edce; color: #604700; }
 .assignment-task-heading [data-task-status="IN_PROGRESS"] { background: #e2ece8; }
 .assignment-task-heading [data-task-status="NOT_COMPLETED"] { background: #f8e8df; color: #773a22; }
+.assignment-task-heading [data-task-status="DEFERRED"] { background: #f8edce; color: #604700; }
 .assignment-task-heading [data-task-status="CANCELLED"] { background: #eceae4; color: #514e46; }
 .assignment-task-facts {
     display: grid;
@@ -1587,5 +1588,6 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 .staff-week-task:hover { background: #edf3e9; }
 .staff-week-task[data-task-status="PENDING"] { border-left-color: #ae7c29; }
 .staff-week-task[data-task-status="NOT_COMPLETED"] { border-left-color: #aa5940; }
+.staff-week-task[data-task-status="DEFERRED"] { border-left-color: #ae7c29; }
 .staff-week-status { font-size: .76rem; font-weight: 700; }
 .staff-week-note { margin: .65rem 0 0; font-size: .85rem; }

@@ -67,7 +67,7 @@ public final class Constants {
             "COMPLETED", "Đã hoàn tất", "CANCELLED", "Đã hủy");
     public static final Map<String, String> CARE_TASK_STATUS_LABELS = Map.of(
             "PENDING", "Chưa thực hiện", "IN_PROGRESS", "Đang thực hiện", "COMPLETED", "Đã hoàn thành",
-            "NOT_COMPLETED", "Chưa hoàn thành", "CANCELLED", "Đã hủy");
+            "NOT_COMPLETED", "Chưa hoàn thành", "DEFERRED", "Đề nghị chuyển ca", "CANCELLED", "Đã hủy");
     public static final Map<String, String> CARE_TASK_TYPE_LABELS = Map.of(
             "DAILY_CARE", "Chăm sóc hằng ngày", "NURSING", "Điều dưỡng");
     public static final List<String> CARE_CATEGORIES = List.of(

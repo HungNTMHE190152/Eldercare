@@ -6,7 +6,7 @@
 <fmt:setTimeZone value="Asia/Ho_Chi_Minh"/>
 <c:set var="root" value="${pageContext.request.contextPath}/care"/>
 <c:set var="states" value="${{'Morning':'Ca sáng', 'Afternoon':'Ca chiều', 'Night':'Ca tối'}}"/>
-<c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','CANCELLED':'Đã hủy'}}"/>
+<c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','DEFERRED':'Đề nghị chuyển ca','CANCELLED':'Cư dân từ chối / hủy'}}"/>
 <c:url value="/care" var="scheduleUrl">
     <c:param name="view" value="tasks"/>
     <c:param name="week" value="${taskReturnWeek}"/>
@@ -34,6 +34,8 @@
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
     <c:if test="${param.updated == 'started'}"><p class="notice" role="status">Đã bắt đầu công việc. Hãy ghi nhận kết quả sau khi thực hiện.</p></c:if>
     <c:if test="${param.updated == 'reported'}"><p class="notice" role="status">Đã gửi báo cáo công việc cho Quản lý.</p></c:if>
+    <c:if test="${param.updated == 'cancelled'}"><p class="notice" role="status">Đã ghi nhận việc cư dân từ chối hoặc hủy công việc và báo Quản lý.</p></c:if>
+    <c:if test="${param.updated == 'deferred'}"><p class="notice" role="status">Đã báo Quản lý cần sắp xếp công việc sang ca sau.</p></c:if>
 
     <section class="workflow-card workflow-action task-processing-card" id="task-report">
         <header class="assignment-task-heading">
@@ -89,15 +91,18 @@
                 <h3>Báo cáo kết quả</h3>
                 <label>Kết quả công việc
                     <select name="outcome" required>
-                        <option value="COMPLETED" ${param.outcome == 'COMPLETED' or (empty param.outcome and task.status == 'COMPLETED') ? 'selected' : ''}>Đã hoàn thành</option>
-                        <option value="NOT_COMPLETED" ${param.outcome == 'NOT_COMPLETED' or task.status == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
+                        <option value="" ${empty param.outcome ? 'selected' : ''} disabled>Chọn kết quả thực hiện</option>
+                        <option value="COMPLETED" ${param.outcome == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
+                        <option value="NOT_COMPLETED" ${param.outcome == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
+                        <option value="CANCELLED" ${param.outcome == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối hoặc không thể thực hiện</option>
+                        <option value="DEFERRED" ${param.outcome == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển sang ca sau</option>
                     </select>
                 </label>
                 <label>Thời gian thực hiện thực tế
                     <input type="datetime-local" name="actualTime" value="${fn:escapeXml(not empty param.actualTime ? param.actualTime : now)}" required>
                 </label>
-                <label>Kết quả thực hiện
-                    <textarea name="result" maxlength="4000" rows="4"><c:out value="${not empty param.taskId ? param.result : task.result}"/></textarea>
+                <label>Kết quả hoặc tình trạng thực tế
+                    <textarea name="result" maxlength="4000" rows="4" required><c:out value="${not empty param.taskId ? param.result : task.result}"/></textarea>
                 </label>
                 <label>Ghi chú bổ sung
                     <textarea name="notes" maxlength="1000" rows="3"><c:out value="${not empty param.taskId ? param.notes : task.notes}"/></textarea>
@@ -106,7 +111,7 @@
                     <input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.taskId and task.incident) ? 'checked' : ''}>
                     Có sự cố cần lưu ý
                 </label>
-                <p>Ghi nhận tình hình thực tế để Quản lý theo dõi. Báo cáo công việc được lưu riêng với nhật ký hằng ngày.</p>
+                <p>Ghi rõ tình hình thực tế. Nếu cư dân mệt hoặc từ chối, không ép thực hiện. Nếu cần chuyển ca, lựa chọn này gửi đề nghị để Quản lý sắp xếp lịch tiếp theo. Báo cáo được lưu riêng với nhật ký hằng ngày.</p>
                 <button class="button" type="submit">Gửi báo cáo công việc</button>
             </form>
         </c:if>
@@ -114,6 +119,7 @@
         <c:if test="${not empty task.reportedAt}">
             <section class="assignment-task-instructions task-saved-report">
                 <h3>Báo cáo đã gửi</h3>
+                <p><strong>Trạng thái:</strong> <c:out value="${taskStates[task.status]}" default="${task.status}"/></p>
                 <p>Gửi lúc <fmt:formatDate value="${task.reportedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
                 <c:if test="${not empty task.performedAt}"><p>Thời gian thực hiện: <fmt:formatDate value="${task.performedAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:if>
                 <c:if test="${not empty task.result}"><p><strong>Kết quả:</strong> <c:out value="${task.result}"/></p></c:if>

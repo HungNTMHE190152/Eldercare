@@ -562,7 +562,8 @@
                             <option value="IN_PROGRESS" ${taskFilterStatus == 'IN_PROGRESS' ? 'selected' : ''}>Đang thực hiện</option>
                             <option value="COMPLETED" ${taskFilterStatus == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
                             <option value="NOT_COMPLETED" ${taskFilterStatus == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
-                            <option value="CANCELLED" ${taskFilterStatus == 'CANCELLED' ? 'selected' : ''}>Đã hủy</option>
+                            <option value="DEFERRED" ${taskFilterStatus == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển ca</option>
+                            <option value="CANCELLED" ${taskFilterStatus == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối / hủy</option>
                         </select></label>
                         <div class="workflow-task-filter-actions"><button class="button button-outline button-compact" type="submit">Lọc công việc</button>
                             <c:if test="${not empty taskFilterSearch or taskFilterStatus != 'ALL'}"><a href="${root}?view=tasks">Xóa lọc</a></c:if>
@@ -580,7 +581,7 @@
                                             · <fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/>
                                         </small>
                                     </span>
-                                    <span class="workflow-status"><c:out value="${taskLabels[task.status]}" default="${task.status}"/></span>
+                                    <span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span>
                                 </summary>
                                 <div class="care-task-content">
                                     <p>Thời gian dự kiến <fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/>
@@ -604,6 +605,8 @@
                                         </c:when>
                                         <c:when test="${task.status == 'COMPLETED'}"><span class="workflow-status">Đã hoàn thành và ghi nhận</span></c:when>
                                         <c:when test="${task.status == 'NOT_COMPLETED'}"><p class="notice">Staff đã báo cáo chưa hoàn thành. Xem kết quả ở trên.</p></c:when>
+                                        <c:when test="${task.status == 'DEFERRED'}"><p class="notice">Staff đề nghị chuyển công việc sang ca sau. Quản lý cần sắp xếp thời gian và nhân viên tiếp theo.</p><a class="button button-outline button-compact" href="${root}/plan/${task.planId}/tasks#care-tasks">Mở kế hoạch để sắp xếp</a></c:when>
+                                        <c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}"><p class="notice">Cư dân đã từ chối hoặc không thể thực hiện. Công việc không bị ép tiếp tục.</p></c:when>
                                     </c:choose>
                                 </div>
                             </details>
@@ -671,7 +674,7 @@
         </section>
     </c:if>
     <c:if test="${taskPage}">
-            <c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','CANCELLED':'Đã hủy'}}"/>
+            <c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','DEFERRED':'Đề nghị chuyển ca','CANCELLED':'Cư dân từ chối / hủy'}}"/>
             <c:set var="taskStatus" value="${not empty taskStates[param.taskStatus] ? param.taskStatus : ''}"/>
         <%@ include file="care-timetable.jspf" %>
         <section class="workflow-card workflow-action assignment-task-list" id="care-tasks">

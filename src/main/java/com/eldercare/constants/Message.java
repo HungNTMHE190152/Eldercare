@@ -167,7 +167,7 @@ public final class Message {
     public static final String TASK_NOT_DUE = "Chưa đến giờ thực hiện công việc này.";
     public static final String TASK_ALREADY_REPORTED = "Báo cáo công việc đã được gửi hoặc công việc không còn chờ thực hiện.";
     public static final String TASK_START_INVALID = "Chỉ nhân viên được phân công mới có thể bắt đầu công việc đang chờ.";
-    public static final String TASK_REPORT_REQUIRED = "Cần ghi kết quả nếu công việc đã hoàn thành.";
+    public static final String TASK_REPORT_REQUIRED = "Hãy ghi tình hình thực tế, đặc biệt khi công việc chưa hoàn thành, cư dân từ chối hoặc cần chuyển sang ca sau.";
     public static final String TASK_REMINDER_UNAVAILABLE = "Công việc đã có báo cáo hoặc không còn chờ xử lý nên không thể gửi nhắc nhở.";
     public static final String TASK_CATEGORY_INVALID = "Chọn nhóm chăm sóc hợp lệ.";
     public static final String MEDICATION_NEEDS_NURSE = "Công việc sử dụng thuốc phải giao cho Điều dưỡng theo chỉ định của Bác sĩ.";

@@ -1,5 +1,5 @@
-/* Keep the CareTasks state constraint in sync with the report form.
-   NOT_COMPLETED is a valid outcome and does not require a separate FailureReason field. */
+/* Keep the CareTasks state constraint in sync with the four staff report outcomes.
+   DEFERRED records a request for the Manager to arrange a later shift. */
 USE [ElderCareDB_V3_Simple];
 GO
 
@@ -22,6 +22,7 @@ IF EXISTS (
       AND definition LIKE N'%IN_PROGRESS%'
       AND definition LIKE N'%COMPLETED%'
       AND definition LIKE N'%NOT_COMPLETED%'
+      AND definition LIKE N'%DEFERRED%'
       AND definition LIKE N'%CANCELLED%'
       AND NOT EXISTS (
           SELECT 1
@@ -40,7 +41,7 @@ IF EXISTS (
       )
 )
 BEGIN
-    PRINT N'CareTasks status constraint already allows NOT_COMPLETED.';
+    PRINT N'CareTasks status constraint already allows all report outcomes.';
     RETURN;
 END;
 
@@ -58,6 +59,7 @@ DECLARE careTaskStatusChecks CURSOR LOCAL FAST_FORWARD FOR
                 (parent_column_id = COLUMNPROPERTY(@careTasksId, N'Status', 'ColumnId')
                  OR (definition LIKE N'%Status%' AND definition NOT LIKE N'%DiaryStatus%'))
                 AND (definition LIKE N'%NOT_COMPLETED%'
+                     OR definition LIKE N'%DEFERRED%'
                      OR (definition LIKE N'%PENDING%'
                          AND definition LIKE N'%IN_PROGRESS%'
                          AND definition LIKE N'%COMPLETED%'))
@@ -77,7 +79,7 @@ DEALLOCATE careTaskStatusChecks;
 
 ALTER TABLE dbo.CareTasks WITH CHECK
     ADD CONSTRAINT CK_CareTasks_Status
-        CHECK (Status IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'NOT_COMPLETED', 'CANCELLED'));
+        CHECK (Status IN ('PENDING', 'IN_PROGRESS', 'COMPLETED', 'NOT_COMPLETED', 'DEFERRED', 'CANCELLED'));
 
 COMMIT TRANSACTION;
-PRINT N'CareTasks status constraint updated to allow NOT_COMPLETED without a separate failure reason.';
+PRINT N'CareTasks status constraint updated for the four staff report outcomes.';

@@ -90,7 +90,7 @@ public final class CareRepository {
         return rows(connection, PLAN + " ORDER BY p.CarePlanID DESC");
     }
 
-    /** All non-cancelled tasks across active plans, including completed and unsuccessful reports. */
+    /** All active-plan tasks, including reported resident cancellations. */
     public List<Map<String, Object>> managerTasks(Connection connection) throws SQLException {
         return rows(connection, """
                 SELECT t.TaskID AS id,t.CarePlanID AS planId,t.TaskName AS title,t.TaskType AS type,
@@ -104,7 +104,7 @@ public final class CareRepository {
                 LEFT JOIN dbo.Users u ON u.UserID=t.AssignedEmployeeID
                 LEFT JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                 LEFT JOIN dbo.FacilityLocations l ON l.FloorID=s.FloorID
-                WHERE p.Status='ACTIVE' AND t.Status<>'CANCELLED'
+                WHERE p.Status='ACTIVE' AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 ORDER BY t.TaskID DESC
                 """);
     }
@@ -169,7 +169,7 @@ public final class CareRepository {
                     SELECT 1 FROM dbo.CarePlans p JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                     WHERE p.ElderlyID=d.ElderlyID AND p.Status='ACTIVE'
                       AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.AssignedEmployeeID=?
-                      AND t.Status<>'CANCELLED')
+                      AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL))
                 ORDER BY d.DiaryDate DESC,e.FullName
                 """, staff);
     }
@@ -276,7 +276,8 @@ public final class CareRepository {
     public List<Map<String, Object>> staffTasks(Connection connection, int staff) throws SQLException {
         return rows(connection, TASKS + """
                 WHERE t.AssignedEmployeeID = ? AND s.EmployeeID = ? AND s.Status <> 'CANCELLED'
-                AND t.Status <> 'CANCELLED' AND p.Status = 'ACTIVE' ORDER BY t.TaskID DESC
+                AND (t.Status <> 'CANCELLED' OR t.ReportedAt IS NOT NULL) AND p.Status = 'ACTIVE'
+                ORDER BY t.TaskID DESC
                 """, staff, staff);
     }
 
@@ -284,7 +285,8 @@ public final class CareRepository {
     public Map<String, Object> staffTask(Connection connection, int task, int staff) throws SQLException {
         return one(connection, TASKS + """
                 WHERE t.TaskID = ? AND t.AssignedEmployeeID = ? AND s.EmployeeID = ?
-                AND s.Status <> 'CANCELLED' AND t.Status <> 'CANCELLED' AND p.Status = 'ACTIVE'
+                AND s.Status <> 'CANCELLED' AND (t.Status <> 'CANCELLED' OR t.ReportedAt IS NOT NULL)
+                AND p.Status = 'ACTIVE'
                 """, task, staff, staff);
     }
 
@@ -598,10 +600,11 @@ public final class CareRepository {
 
     public Map<String, Object> lockTask(Connection connection, int task, int employee) throws SQLException {
         return one(connection, """
-                SELECT t.Status AS status,t.CareCategory AS category,t.ScheduledTime AS scheduled,p.ElderlyID AS resident,
-                       t.ReportedAt AS reportedAt
+                SELECT t.Status AS status,t.CareCategory AS category,t.ScheduledTime AS scheduled,
+                       p.ElderlyID AS resident,e.FullName AS elderly,t.TaskName AS title,t.ReportedAt AS reportedAt
                 FROM dbo.CareTasks t WITH (UPDLOCK,HOLDLOCK)
                 JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
+                JOIN dbo.ElderlyProfiles e ON e.ElderlyID=p.ElderlyID
                 WHERE t.TaskID=? AND t.AssignedEmployeeID=? AND p.Status='ACTIVE'
                 """, task, employee);
     }
@@ -667,7 +670,7 @@ public final class CareRepository {
                 JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                   AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.AssignedEmployeeID=?
-                  AND t.Status<>'CANCELLED'
+                  AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 WHERE d.DiaryID=? AND p.Status='ACTIVE'
                 """, staff, diary).isEmpty();
     }
@@ -741,6 +744,14 @@ public final class CareRepository {
                 """, title, content);
     }
 
+    public void notifyCareManagers(Connection connection, String title, String content) throws SQLException {
+        update(connection, """
+                INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType)
+                SELECT u.UserID, ?, ?, 'CARE_TASK' FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
+                WHERE r.RoleName='Manager' AND u.Status='ACTIVE'
+                """, title, content);
+    }
+
     public void notifyEmployee(Connection connection, int employee, String title, String content) throws SQLException {
         update(connection, """
                 INSERT INTO dbo.Notifications (UserID,Title,Content,NotificationType) VALUES (?,?,?,'CARE_TASK')
@@ -778,7 +789,8 @@ public final class CareRepository {
                 SELECT DISTINCT t.AssignedEmployeeID, ?, ?, 'CARE_DIARY'
                 FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
-                  AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.Status<>'CANCELLED'
+                  AND CAST(t.ScheduledTime AS date)=d.DiaryDate
+                  AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 JOIN dbo.Users u ON u.UserID=t.AssignedEmployeeID AND u.Status='ACTIVE'
                 WHERE d.DiaryID=? AND p.Status='ACTIVE' AND t.AssignedEmployeeID IS NOT NULL
                 """, title, content, diary);
