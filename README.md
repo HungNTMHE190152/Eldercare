@@ -142,7 +142,7 @@ sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/e
 ```
 
 - **Manager** mở **Cơ sở vật chất** để bổ sung giường (hệ thống tạo tầng/phòng nếu chưa có), rồi mở **Thiết bị** để đăng ký, phân bổ theo tầng/phòng và cập nhật trạng thái.
-- **Staff** xem danh mục/chi tiết thiết bị và gửi báo cáo khi phát hiện hư hỏng. Ngay khi gửi, thiết bị được tạm ngưng sử dụng và báo cáo chuyển đến Manager.
+- **Staff** mở **Thiết bị → Báo thiết bị hỏng** (hoặc nút trên chi tiết thiết bị), chọn thiết bị và mô tả tình trạng. Ngay khi gửi, thiết bị được tạm ngưng sử dụng và báo cáo chuyển đến Manager.
 - **Manager** mở **Thiết bị → Báo cáo cần xử lý**, kiểm tra mô tả rồi ghi nhận trạng thái sau kiểm tra. Báo cáo được lưu trong `Notifications` hiện có; không thêm bảng.
 
 ## Resident Management

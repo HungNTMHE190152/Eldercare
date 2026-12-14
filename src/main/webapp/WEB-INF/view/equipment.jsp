@@ -24,13 +24,19 @@
             </c:choose></h1>
         </div>
         <c:choose>
-            <c:when test="${not listing}"><a class="quiet-link" href="${root}">← Danh sách thiết bị</a></c:when>
+            <c:when test="${not listing}">
+                <div class="workflow-toolbar-actions">
+                    <a class="quiet-link" href="${root}">← Danh sách thiết bị</a>
+                    <c:if test="${not manager and not creating}"><a class="button button-outline" href="#equipment-report">Báo hỏng thiết bị</a></c:if>
+                </div>
+            </c:when>
             <c:when test="${manager}">
                 <div class="workflow-toolbar-actions">
                     <a class="button button-outline" href="${root}/issues">Báo cáo cần xử lý</a>
                     <a class="button" href="${root}/new">Thêm thiết bị <span aria-hidden="true">+</span></a>
                 </div>
             </c:when>
+            <c:otherwise><a class="button" href="${root}/report">Báo thiết bị hỏng</a></c:otherwise>
         </c:choose>
     </div>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
@@ -132,7 +138,7 @@
     </c:if>
 
     <c:if test="${not manager and not empty item}">
-        <form class="workflow-card workflow-action" method="post">
+        <form class="workflow-card workflow-action" id="equipment-report" method="post">
             <h2>Báo thiết bị cần kiểm tra</h2>
             <p>Khi gửi báo cáo, thiết bị sẽ được chuyển sang trạng thái tạm ngưng sử dụng cho đến khi Manager kiểm tra.</p>
             <input type="hidden" name="csrf" value="${csrf}">

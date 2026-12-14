@@ -91,6 +91,29 @@ public final class EquipmentServlet extends HttpServlet {
                 request.setAttribute("resolved", "1".equals(request.getParameter("resolved")));
                 request.getRequestDispatcher("/WEB-INF/view/equipment-issues.jsp").forward(request, response);
                 return;
+            } else if ("/report".equals(path)) {
+                if (manager) {
+                    response.sendError(403);
+                    return;
+                }
+                if (post) {
+                    try {
+                        if (!"reportIssue".equals(request.getParameter("action"))) {
+                            throw new IllegalArgumentException("Thao tác không hợp lệ.");
+                        }
+                        int equipmentId = number(request.getParameter("equipmentId"));
+                        equipment.reportIssue(actor, equipmentId, field(request, "details", 2000));
+                        response.sendRedirect(request.getContextPath() + "/equipment/" + equipmentId + "?reported=1");
+                        return;
+                    } catch (IllegalArgumentException | IllegalStateException exception) {
+                        response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
+                        request.setAttribute("error", exception.getMessage());
+                        request.setAttribute("selectedEquipment", request.getParameter("equipmentId"));
+                    }
+                }
+                request.setAttribute("items", equipment.inventory());
+                request.getRequestDispatcher("/WEB-INF/view/equipment-report.jsp").forward(request, response);
+                return;
             } else if (!post && "/".equals(path)) {
                 request.setAttribute("items", equipment.inventory());
             } else if ("/new".equals(path) || path.matches("/[1-9][0-9]{0,9}")) {
