@@ -101,8 +101,8 @@
                 <label>Thời gian thực hiện thực tế
                     <input type="datetime-local" name="actualTime" value="${fn:escapeXml(not empty param.actualTime ? param.actualTime : now)}" required>
                 </label>
-                <label>Kết quả hoặc tình trạng thực tế
-                    <textarea name="result" maxlength="4000" rows="4" required><c:out value="${not empty param.taskId ? param.result : task.result}"/></textarea>
+                <label>Kết quả thực hiện hoặc lý do chưa hoàn thành
+                    <textarea name="result" maxlength="4000" rows="4" required placeholder="Nếu chưa hoàn thành, hãy ghi rõ lý do và tình trạng thực tế."><c:out value="${not empty param.taskId ? param.result : task.result}"/></textarea>
                 </label>
                 <label>Ghi chú bổ sung
                     <textarea name="notes" maxlength="1000" rows="3"><c:out value="${not empty param.taskId ? param.notes : task.notes}"/></textarea>
@@ -111,7 +111,7 @@
                     <input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.taskId and task.incident) ? 'checked' : ''}>
                     Có sự cố cần lưu ý
                 </label>
-                <p>Ghi rõ tình hình thực tế. Nếu cư dân mệt hoặc từ chối, không ép thực hiện. Nếu cần chuyển ca, lựa chọn này gửi đề nghị để Quản lý sắp xếp lịch tiếp theo. Báo cáo được lưu riêng với nhật ký hằng ngày.</p>
+                <p>Ghi kết quả nếu hoàn thành; nếu chưa hoàn thành, cư dân từ chối hoặc đề nghị chuyển ca, hãy ghi rõ lý do trong cùng ô này. Nếu cư dân mệt hoặc từ chối, không ép thực hiện. Báo cáo được tổng hợp vào nhật ký theo kế hoạch chăm sóc.</p>
                 <button class="button" type="submit">Gửi báo cáo công việc</button>
             </form>
         </c:if>
@@ -122,7 +122,7 @@
                 <p><strong>Trạng thái:</strong> <c:out value="${taskStates[task.status]}" default="${task.status}"/></p>
                 <p>Gửi lúc <fmt:formatDate value="${task.reportedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
                 <c:if test="${not empty task.performedAt}"><p>Thời gian thực hiện: <fmt:formatDate value="${task.performedAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:if>
-                <c:if test="${not empty task.result}"><p><strong>Kết quả:</strong> <c:out value="${task.result}"/></p></c:if>
+                <c:if test="${not empty task.result}"><p><strong>${task.status == 'COMPLETED' ? 'Kết quả' : 'Lý do / tình trạng'}:</strong> <c:out value="${task.result}"/></p></c:if>
                 <c:if test="${not empty task.notes}"><p><strong>Ghi chú:</strong> <c:out value="${task.notes}"/></p></c:if>
                 <c:if test="${task.incident}"><p class="error">Báo cáo có đánh dấu sự cố.</p></c:if>
             </section>

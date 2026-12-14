@@ -322,7 +322,8 @@ public final class CareRepository {
     /** Task outcomes that will be carried into this resident's diary for the scheduled day. */
     public List<Map<String, Object>> diaryTasks(Connection connection, int diary) throws SQLException {
         return rows(connection, """
-                SELECT t.TaskID AS id,t.TaskName AS title,t.CareCategory AS category,t.Status AS status,
+                SELECT t.TaskID AS id,p.PlanName AS planName,t.TaskName AS title,t.Description AS description,
+                       t.CareCategory AS category,t.Status AS status,
                        t.ScheduledTime AS scheduled,t.PerformedAt AS performedAt,t.ReportedAt AS reportedAt,
                        t.Result AS result,t.Notes AS notes,t.IncidentOccurred AS incident,u.FullName AS staff
                 FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID

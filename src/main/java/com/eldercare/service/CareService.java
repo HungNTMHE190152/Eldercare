@@ -347,11 +347,19 @@ public final class CareService {
             if (task.get("performedAt") instanceof Timestamp performed) {
                 line.append("Thực hiện: ").append(performed.toLocalDateTime().format(time)).append(" · ");
             }
+            if (task.get("planName") != null && !task.get("planName").toString().isBlank()) {
+                line.append("Kế hoạch: ").append(task.get("planName")).append(" · ");
+            }
             line.append(task.get("title")).append(" · ").append(task.get("categoryLabel"))
                     .append(" · ").append(task.get("statusLabel"));
             if (task.get("staff") != null) line.append(" · Nhân viên: ").append(task.get("staff"));
             if (task.get("result") != null && !task.get("result").toString().isBlank()) {
-                line.append(" · Kết quả: ").append(task.get("result"));
+                String resultLabel = "COMPLETED".equals(task.get("status"))
+                        ? "Kết quả" : "Lý do / tình trạng";
+                line.append(" · ").append(resultLabel).append(": ").append(task.get("result"));
+            }
+            if (task.get("description") != null && !task.get("description").toString().isBlank()) {
+                line.append(" · Hướng dẫn kế hoạch: ").append(task.get("description"));
             }
             if (task.get("notes") != null && !task.get("notes").toString().isBlank()) {
                 line.append(" · Ghi chú: ").append(task.get("notes"));

@@ -79,16 +79,16 @@
                     <c:choose>
                         <c:when test="${empty taskReports}"><p class="notice">Chưa có task nào được lên kế hoạch cho ngày này.</p></c:when>
                         <c:otherwise><div class="workflow-table-wrap"><table class="workflow-table">
-                            <thead><tr><th scope="col">Giờ dự kiến / thực hiện</th><th scope="col">Công việc</th><th scope="col">Người thực hiện</th><th scope="col">Trạng thái và kết quả</th></tr></thead>
+                            <thead><tr><th scope="col">Giờ dự kiến / thực hiện</th><th scope="col">Kế hoạch và công việc</th><th scope="col">Người thực hiện</th><th scope="col">Trạng thái, kết quả / lý do</th></tr></thead>
                             <tbody><c:forEach items="${taskReports}" var="taskReport"><tr>
                                 <td><fmt:formatDate value="${taskReport.scheduled}" pattern="HH:mm"/><c:if test="${not empty taskReport.performedAt}"><br>Thực hiện <fmt:formatDate value="${taskReport.performedAt}" pattern="HH:mm"/></c:if></td>
-                                <td><strong><c:out value="${taskReport.title}"/></strong><br><c:out value="${taskReport.categoryLabel}"/><c:if test="${taskReport.medicationPriority}"><br><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if></td>
+                                <td><c:if test="${not empty taskReport.planName}"><small>Kế hoạch: <c:out value="${taskReport.planName}"/></small><br></c:if><strong><c:out value="${taskReport.title}"/></strong><br><c:out value="${taskReport.categoryLabel}"/><c:if test="${not empty taskReport.description}"><br><small>Hướng dẫn: <c:out value="${taskReport.description}"/></small></c:if><c:if test="${taskReport.medicationPriority}"><br><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if></td>
                                 <td><c:out value="${taskReport.staff}" default="Chưa phân công"/></td>
                                 <td><c:choose>
                                     <c:when test="${empty taskReport.reportedAt}"><span class="workflow-status status-alert">Chưa gửi báo cáo</span></c:when>
                                     <c:otherwise><span class="workflow-status"><c:choose><c:when test="${taskReport.status == 'CANCELLED'}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskReport.statusLabel}"/></c:otherwise></c:choose></span></c:otherwise>
                                 </c:choose>
-                                <c:if test="${not empty taskReport.result}"><br><c:out value="${taskReport.result}"/></c:if>
+                                <c:if test="${not empty taskReport.result}"><br><strong><c:out value="${taskReport.status == 'COMPLETED' ? 'Kết quả' : 'Lý do / tình trạng'}"/>:</strong> <c:out value="${taskReport.result}"/></c:if>
                                 <c:if test="${not empty taskReport.notes}"><br><small>Ghi chú: <c:out value="${taskReport.notes}"/></small></c:if>
                                 <c:if test="${taskReport.incident}"><br><strong>Có sự cố cần lưu ý</strong></c:if></td>
                             </tr></c:forEach></tbody>
@@ -626,7 +626,7 @@
                                     <p><span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span>
                                         <c:if test="${task.overdue}"><span class="workflow-status status-alert">Quá hạn</span></c:if>
                                         <c:if test="${task.medicationPriority}"><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if></p>
-                                    <c:if test="${not empty task.result}"><p><strong>Kết quả:</strong> <c:out value="${task.result}"/></p></c:if>
+                                    <c:if test="${not empty task.result}"><p><strong>${task.status == 'COMPLETED' ? 'Kết quả' : 'Lý do / tình trạng'}:</strong> <c:out value="${task.result}"/></p></c:if>
                                     <c:if test="${not empty task.notes}"><p><strong>Ghi chú:</strong> <c:out value="${task.notes}"/></p></c:if>
                                     <c:if test="${task.incident}"><p class="error">Staff đánh dấu có sự cố cần lưu ý.</p></c:if>
                                     <c:if test="${task.status == 'PENDING' or task.status == 'IN_PROGRESS'}">
@@ -690,7 +690,7 @@
                                         <c:if test="${not empty task.location}">· <c:out value="${task.location}"/></c:if>
                                     </p>
                                     <c:if test="${not empty task.performedAt}"><p>Thời gian thực hiện <fmt:formatDate value="${task.performedAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:if>
-                                    <c:if test="${not empty task.result}"><p><strong>Kết quả:</strong> <c:out value="${task.result}"/></p></c:if>
+                                    <c:if test="${not empty task.result}"><p><strong>${task.status == 'COMPLETED' ? 'Kết quả' : 'Lý do / tình trạng'}:</strong> <c:out value="${task.result}"/></p></c:if>
                                     <c:if test="${not empty task.notes}"><p><strong>Ghi chú:</strong> <c:out value="${task.notes}"/></p></c:if>
                                     <c:if test="${task.incident}"><p class="error">Staff đánh dấu có sự cố cần lưu ý.</p></c:if>
                                     <c:choose>
