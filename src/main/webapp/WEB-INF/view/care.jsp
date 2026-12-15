@@ -163,11 +163,11 @@
                         <h2>Góp ý từ người thân</h2>
                         <c:forEach items="${familyDiaryFeedbacks}" var="familyNote">
                             <article class="workflow-card">
-                                <h3><c:out value="${familyNote.familyName}"/></h3>
+                                <h3><c:out value="${familyNote.familyName}"/> · Ý kiến</h3>
                                 <p class="workflow-terms"><c:out value="${familyNote.feedback}"/></p>
-                                <p><c:choose><c:when test="${not empty familyNote.updatedAt}">Cập nhật <fmt:formatDate value="${familyNote.updatedAt}" pattern="dd/MM/yyyy HH:mm"/></c:when><c:otherwise>Gửi <fmt:formatDate value="${familyNote.submittedAt}" pattern="dd/MM/yyyy HH:mm"/></c:otherwise></c:choose></p>
+                                <p>Gửi <fmt:formatDate value="${familyNote.submittedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
                                 <c:choose>
-                                    <c:when test="${empty familyNote.acknowledgedAt}"><form method="post" action="${root}/diary/${dailyDiary.id}"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="familyId" value="${familyNote.familyId}"><button class="button button-outline button-compact" name="action" value="acknowledgeFeedback">Tiếp nhận góp ý</button></form></c:when>
+                                    <c:when test="${empty familyNote.acknowledgedAt}"><form method="post" action="${root}/diary/${dailyDiary.id}"><input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="familyId" value="${familyNote.familyId}"><input type="hidden" name="feedbackId" value="${familyNote.feedbackId}"><button class="button button-outline button-compact" name="action" value="acknowledgeFeedback">Tiếp nhận ý kiến này</button></form></c:when>
                                     <c:otherwise><p><span class="workflow-status">Đã tiếp nhận</span> · <fmt:formatDate value="${familyNote.acknowledgedAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:otherwise>
                                 </c:choose>
                             </article>
@@ -177,29 +177,23 @@
                 <c:if test="${role == 'FAMILY'}">
                     <section class="workflow-card workflow-action">
                         <h2>Góp ý về nhật ký</h2>
-                        <c:choose>
-                            <c:when test="${empty familyDiaryFeedback.feedback}">
-                                <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
-                                    <input type="hidden" name="csrf" value="${csrf}">
-                                    <label>Ý kiến của người thân<textarea name="feedback" rows="4" maxlength="4000" required><c:out value="${param.feedback}"/></textarea></label>
-                                    <button class="button" name="action" value="feedback">Gửi góp ý cho Manager</button>
-                                </form>
-                            </c:when>
-                            <c:otherwise>
-                                <h3>Ý kiến đã gửi</h3><p class="workflow-terms"><c:out value="${familyDiaryFeedback.feedback}"/></p>
+                        <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Gửi ý kiến mới<textarea name="feedback" rows="4" maxlength="4000" required><c:out value="${param.feedback}"/></textarea></label>
+                            <button class="button" name="action" value="feedback">Gửi góp ý cho Manager</button>
+                        </form>
+                        <h3>Ý kiến đã gửi</h3>
+                        <c:if test="${empty familyDiaryFeedbacks}"><p>Bạn chưa gửi ý kiến nào cho nhật ký này.</p></c:if>
+                        <c:forEach items="${familyDiaryFeedbacks}" var="familyFeedback">
+                            <article class="workflow-card">
+                                <h3>Ý kiến · <fmt:formatDate value="${familyFeedback.submittedAt}" pattern="dd/MM/yyyy HH:mm"/></h3>
+                                <p class="workflow-terms"><c:out value="${familyFeedback.feedback}"/></p>
                                 <c:choose>
-                                    <c:when test="${empty familyDiaryFeedback.acknowledgedAt}"><p class="notice">Góp ý đang chờ Manager tiếp nhận. Sau khi tiếp nhận, bạn có thể gửi thêm ý kiến.</p></c:when>
-                                    <c:otherwise>
-                                        <p><span class="workflow-status">Manager đã tiếp nhận</span> · <fmt:formatDate value="${familyDiaryFeedback.acknowledgedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
-                                        <form class="workflow-action-form" method="post" action="${root}/diary/${dailyDiary.id}">
-                                            <input type="hidden" name="csrf" value="${csrf}">
-                                            <label>Ý kiến bổ sung<textarea name="feedback" rows="4" maxlength="1000" placeholder="Nhập phần trao đổi tiếp theo" required><c:out value="${param.feedback}"/></textarea></label>
-                                            <button class="button" name="action" value="feedback">Gửi ý kiến tiếp theo</button>
-                                        </form>
-                                    </c:otherwise>
+                                    <c:when test="${empty familyFeedback.acknowledgedAt}"><span class="workflow-status">Đang chờ Manager tiếp nhận</span></c:when>
+                                    <c:otherwise><span class="workflow-status">Manager đã tiếp nhận</span> · <fmt:formatDate value="${familyFeedback.acknowledgedAt}" pattern="dd/MM/yyyy HH:mm"/></c:otherwise>
                                 </c:choose>
-                            </c:otherwise>
-                        </c:choose>
+                            </article>
+                        </c:forEach>
                     </section>
                 </c:if>
             </section>

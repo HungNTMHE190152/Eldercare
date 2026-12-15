@@ -177,9 +177,8 @@ public final class Message {
     public static final String DIARY_REVISION_NOT_UPDATED = "Cần chỉnh sửa ít nhất một báo cáo công việc theo yêu cầu của Manager trước khi tạo lại nhật ký.";
     public static final String DIARY_ENTRY_REQUIRED = "Nhật ký được hệ thống tạo tự động từ kế hoạch và báo cáo công việc.";
     public static final String DIARY_FEEDBACK_REQUIRED = "Nhập góp ý cho nhật ký, tối đa 4000 ký tự.";
-    public static final String DIARY_FEEDBACK_WAITING_MANAGER = "Góp ý đang chờ Manager tiếp nhận trước khi bạn gửi phản hồi tiếp theo.";
-    public static final String DIARY_FEEDBACK_NOT_PENDING = "Không tìm thấy góp ý đang chờ tiếp nhận của người thân.";
-    public static final String DIARY_FEEDBACK_TOO_LONG = "Tổng nội dung góp ý tối đa 4000 ký tự. Hãy rút gọn phần trao đổi tiếp theo.";
+    public static final String DIARY_FEEDBACK_NOT_PENDING = "Không tìm thấy ý kiến đang chờ tiếp nhận của người thân.";
+    public static final String DIARY_FEEDBACK_NOT_PUBLISHED = "Nhật ký chưa được công bố hoặc đã thay đổi; không thể gửi góp ý.";
     public static final String DIARY_TASKS_PENDING = "Cần có báo cáo cho tất cả hoạt động trong ngày trước khi gửi nhật ký cho Manager.";
     public static final String DIARY_DAY_ALREADY_SUBMITTED = "Nhật ký ngày này đã gửi Manager; không thể bổ sung hoặc đổi lịch công việc.";
     public static final String DIARY_ALREADY_SUBMITTED = "Ngày này đã gửi hoặc công bố nhật ký, không thể thêm công việc mới.";

@@ -84,6 +84,7 @@ public final class CareRepository {
     private static final String DAILY_DIARY_FEEDBACK_JSON = """
             CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
             WITH (
+                FeedbackID NVARCHAR(36) '$.FeedbackID',
                 FamilyUserID INT '$.FamilyUserID',
                 FeedbackText NVARCHAR(4000) '$.FeedbackText',
                 SubmittedAt DATETIME2 '$.SubmittedAt',
@@ -204,116 +205,84 @@ public final class CareRepository {
                 """, diary, family);
     }
 
-    public Map<String, Object> familyDiaryFeedback(Connection connection, int diary, int family) throws SQLException {
-        return one(connection, """
-                SELECT f.FeedbackText AS feedback,f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,
-                       f.AcknowledgedAt AS acknowledgedAt
+    public List<Map<String, Object>> familyDiaryFeedbacks(Connection connection, int diary, int family)
+            throws SQLException {
+        return rows(connection, """
+                SELECT f.FeedbackID AS feedbackId,f.FamilyUserID AS familyId,f.FeedbackText AS feedback,
+                       f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,f.AcknowledgedAt AS acknowledgedAt
                 FROM dbo.DailyResidentDiaries d
                 """ + DAILY_DIARY_FEEDBACK_JSON + """
                 WHERE d.DiaryID=? AND f.FamilyUserID=?
+                ORDER BY f.SubmittedAt DESC,f.FeedbackID DESC
                 """, diary, family);
     }
 
     public List<Map<String, Object>> familyDiaryFeedbacks(Connection connection, int diary) throws SQLException {
         return rows(connection, """
-                SELECT f.FamilyUserID AS familyId,f.FeedbackText AS feedback,f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,
-                       f.AcknowledgedAt AS acknowledgedAt,
+                SELECT f.FeedbackID AS feedbackId,f.FamilyUserID AS familyId,f.FeedbackText AS feedback,
+                       f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,f.AcknowledgedAt AS acknowledgedAt,
                        u.FullName AS familyName
                 FROM dbo.DailyResidentDiaries d
                 """ + DAILY_DIARY_FEEDBACK_JSON + """
                 JOIN dbo.Users u ON u.UserID=f.FamilyUserID
-                WHERE d.DiaryID=? ORDER BY COALESCE(f.UpdatedAt,f.SubmittedAt) DESC,f.FamilyUserID DESC
+                WHERE d.DiaryID=? ORDER BY f.SubmittedAt DESC,f.FeedbackID DESC
                 """, diary);
     }
 
     public int saveFamilyDiaryFeedback(Connection connection, int diary, int family, String feedback)
             throws SQLException {
-        var result = one(connection, """
-                SET NOCOUNT ON;
-                DECLARE @Feedback TABLE (
-                    FamilyUserID INT NOT NULL PRIMARY KEY,
-                    FeedbackText NVARCHAR(4000) NOT NULL,
-                    SubmittedAt DATETIME2 NOT NULL,
-                    UpdatedAt DATETIME2 NULL,
-                    AcknowledgedAt DATETIME2 NULL
-                );
-                INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt)
-                SELECT f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
-                FROM dbo.DailyResidentDiaries d WITH (UPDLOCK,HOLDLOCK)
-                CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
-                WITH (FamilyUserID INT '$.FamilyUserID',FeedbackText NVARCHAR(4000) '$.FeedbackText',
-                      SubmittedAt DATETIME2 '$.SubmittedAt',UpdatedAt DATETIME2 '$.UpdatedAt',
-                      AcknowledgedAt DATETIME2 '$.AcknowledgedAt') f
-                WHERE d.DiaryID=?;
-
-                DECLARE @CanSave BIT=0;
-                IF NOT EXISTS (SELECT 1 FROM @Feedback WHERE FamilyUserID=?)
-                BEGIN
-                    INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt)
-                    VALUES (?,?,SYSDATETIME(),NULL);
-                    SET @CanSave=1;
-                END
-                ELSE IF EXISTS (SELECT 1 FROM @Feedback WHERE FamilyUserID=? AND AcknowledgedAt IS NOT NULL)
-                BEGIN
-                    UPDATE @Feedback
-                    SET FeedbackText=CONCAT(FeedbackText,CHAR(13),CHAR(10),CHAR(13),CHAR(10),N'Phản hồi bổ sung: ',?),
-                        UpdatedAt=SYSDATETIME(),AcknowledgedAt=NULL
-                    WHERE FamilyUserID=? AND AcknowledgedAt IS NOT NULL;
-                    SET @CanSave=1;
-                END
-
-                DECLARE @Changed TABLE (DiaryID INT NOT NULL);
-                UPDATE d
-                SET FamilyFeedbackJson=COALESCE((
-                    SELECT FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt
-                    FROM @Feedback ORDER BY FamilyUserID FOR JSON PATH
-                ),N'[]')
-                OUTPUT inserted.DiaryID INTO @Changed
-                FROM dbo.DailyResidentDiaries d
-                WHERE d.DiaryID=? AND d.Status='PUBLISHED' AND @CanSave=1;
-
-                SELECT COUNT(*) AS affected FROM @Changed;
-                """, diary, family, family, feedback, family, feedback, family, diary);
-        return ((Number) result.get("affected")).intValue();
+        return update(connection, """
+                UPDATE dbo.DailyResidentDiaries
+                SET FamilyFeedbackJson=JSON_MODIFY(
+                    COALESCE(FamilyFeedbackJson,N'[]'),'append $',
+                    JSON_QUERY((SELECT CONVERT(NVARCHAR(36),NEWID()) AS FeedbackID,? AS FamilyUserID,
+                                       ? AS FeedbackText,SYSDATETIME() AS SubmittedAt
+                                FOR JSON PATH,WITHOUT_ARRAY_WRAPPER)))
+                WHERE DiaryID=? AND Status='PUBLISHED'
+                """, family, feedback, diary);
     }
 
-    public int acknowledgeFamilyDiaryFeedback(Connection connection, int diary, int family) throws SQLException {
+    public int acknowledgeFamilyDiaryFeedback(Connection connection, int diary, int family, String feedbackId)
+            throws SQLException {
         var result = one(connection, """
                 SET NOCOUNT ON;
                 DECLARE @Feedback TABLE (
-                    FamilyUserID INT NOT NULL PRIMARY KEY,
+                    FeedbackID NVARCHAR(36) NOT NULL PRIMARY KEY,
+                    FamilyUserID INT NOT NULL,
                     FeedbackText NVARCHAR(4000) NOT NULL,
                     SubmittedAt DATETIME2 NOT NULL,
                     UpdatedAt DATETIME2 NULL,
                     AcknowledgedAt DATETIME2 NULL
                 );
-                INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt)
-                SELECT f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
+                INSERT INTO @Feedback (FeedbackID,FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt)
+                SELECT f.FeedbackID,f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
                 FROM dbo.DailyResidentDiaries d WITH (UPDLOCK,HOLDLOCK)
                 CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
                 WITH (FamilyUserID INT '$.FamilyUserID',FeedbackText NVARCHAR(4000) '$.FeedbackText',
+                      FeedbackID NVARCHAR(36) '$.FeedbackID',
                       SubmittedAt DATETIME2 '$.SubmittedAt',UpdatedAt DATETIME2 '$.UpdatedAt',
                       AcknowledgedAt DATETIME2 '$.AcknowledgedAt') f
                 WHERE d.DiaryID=? AND d.Status='PUBLISHED';
 
-                DECLARE @Acknowledged TABLE (FamilyUserID INT NOT NULL PRIMARY KEY);
+                DECLARE @Acknowledged TABLE (FeedbackID NVARCHAR(36) NOT NULL PRIMARY KEY);
                 UPDATE @Feedback SET AcknowledgedAt=SYSDATETIME()
-                OUTPUT inserted.FamilyUserID INTO @Acknowledged
-                WHERE FamilyUserID=? AND AcknowledgedAt IS NULL;
+                OUTPUT inserted.FeedbackID INTO @Acknowledged
+                WHERE FeedbackID=? AND FamilyUserID=? AND AcknowledgedAt IS NULL;
 
                 DECLARE @Changed TABLE (DiaryID INT NOT NULL);
                 UPDATE d
                 SET FamilyFeedbackJson=COALESCE((
-                    SELECT FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt
-                    FROM @Feedback ORDER BY FamilyUserID FOR JSON PATH
+                    SELECT FeedbackID,FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt
+                    FROM @Feedback ORDER BY SubmittedAt DESC,FeedbackID DESC
+                    FOR JSON PATH,INCLUDE_NULL_VALUES
                 ),N'[]')
                 OUTPUT inserted.DiaryID INTO @Changed
                 FROM dbo.DailyResidentDiaries d
                 WHERE d.DiaryID=? AND d.Status='PUBLISHED'
-                  AND EXISTS (SELECT 1 FROM @Acknowledged a WHERE a.FamilyUserID=?);
+                  AND EXISTS (SELECT 1 FROM @Acknowledged);
 
                 SELECT COUNT(*) AS affected FROM @Changed;
-                """, diary, family, diary, family, family);
+                """, diary, feedbackId, family, diary);
         return ((Number) result.get("affected")).intValue();
     }
 

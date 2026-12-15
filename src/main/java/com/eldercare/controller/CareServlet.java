@@ -441,7 +441,8 @@ public final class CareServlet extends HttpServlet {
             } else if ("feedback".equals(action)) {
                 care.submitDailyDiaryFeedback(account, id, field(request, "feedback", 4000, true));
             } else if ("acknowledgeFeedback".equals(action)) {
-                care.acknowledgeDailyDiaryFeedback(account, id, number(request.getParameter("familyId")));
+                care.acknowledgeDailyDiaryFeedback(account, id, number(request.getParameter("familyId")),
+                        field(request, "feedbackId", 36, true));
             } else {
                 String notes = field(request, "reviewNotes", 1000, "return".equals(action));
                 care.reviewDailyDiary(account, id, action, notes);

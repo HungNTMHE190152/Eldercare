@@ -80,14 +80,13 @@ BEGIN TRY
     ) approval;
 
     ;WITH FeedbackRows AS (
-        SELECT d.ElderlyID,d.DiaryDate,f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt,
-               ROW_NUMBER() OVER (
-                   PARTITION BY d.ElderlyID,d.DiaryDate,f.FamilyUserID
-                   ORDER BY COALESCE(f.UpdatedAt,f.SubmittedAt) DESC,d.DiaryID DESC
-               ) AS RowNum
+        SELECT d.ElderlyID,d.DiaryDate,
+               COALESCE(NULLIF(f.FeedbackID,N''),CONVERT(NVARCHAR(36),NEWID())) AS FeedbackID,
+               f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
         FROM dbo.DailyResidentDiaries d
         CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
         WITH (
+            FeedbackID NVARCHAR(36) '$.FeedbackID',
             FamilyUserID INT '$.FamilyUserID',
             FeedbackText NVARCHAR(4000) '$.FeedbackText',
             SubmittedAt DATETIME2 '$.SubmittedAt',
@@ -95,20 +94,17 @@ BEGIN TRY
             AcknowledgedAt DATETIME2 '$.AcknowledgedAt'
         ) f
         WHERE f.FamilyUserID IS NOT NULL
-    ), FeedbackByDay AS (
-        SELECT DISTINCT source.ElderlyID,source.DiaryDate,
-               COALESCE((
-                   SELECT f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
-                   FROM FeedbackRows f
-                   WHERE f.ElderlyID=source.ElderlyID AND f.DiaryDate=source.DiaryDate AND f.RowNum=1
-                   ORDER BY f.FamilyUserID
-                   FOR JSON PATH
-               ),N'[]') AS FamilyFeedbackJson
-        FROM FeedbackRows source
     )
-    SELECT ElderlyID,DiaryDate,FamilyFeedbackJson
+    SELECT groups.ElderlyID,groups.DiaryDate,
+           COALESCE((
+               SELECT f.FeedbackID,f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
+               FROM FeedbackRows f
+               WHERE f.ElderlyID=groups.ElderlyID AND f.DiaryDate=groups.DiaryDate
+               ORDER BY f.SubmittedAt DESC,f.FeedbackID DESC
+               FOR JSON PATH,INCLUDE_NULL_VALUES
+           ),N'[]') AS FamilyFeedbackJson
     INTO #FeedbackByDay
-    FROM FeedbackByDay;
+    FROM #DiaryGroups groups;
 
     UPDATE target
     SET target.Status=merged.Status,

@@ -214,9 +214,7 @@ public final class CareService {
                 var data = new LinkedHashMap<String, Object>();
                 data.put("dailyDiary", diary);
                 data.put("taskReports", taskReports);
-                var feedback = care.familyDiaryFeedback(connection, id, actor.id());
-                data.put("familyDiaryFeedback", feedback);
-                data.put("canContinueFeedback", feedback.isEmpty() || feedback.get("acknowledgedAt") != null);
+                data.put("familyDiaryFeedbacks", care.familyDiaryFeedbacks(connection, id, actor.id()));
                 return data;
             }
         }
@@ -262,15 +260,12 @@ public final class CareService {
         }
         transaction(connection -> {
             var diary = required(care.familyDailyDiary(connection, diaryId, family.id()));
-            var previous = care.familyDiaryFeedback(connection, diaryId, family.id());
-            if (!previous.isEmpty() && previous.get("acknowledgedAt") != null) {
-                String existingText = Objects.toString(previous.get("feedback"), "");
-                if (existingText.length() + feedback.strip().length() + 30 > 4000) {
-                    throw new IllegalArgumentException(Message.DIARY_FEEDBACK_TOO_LONG);
-                }
+            String feedbackText = feedback.strip();
+            if (feedbackText.isBlank() || feedbackText.length() > 4000) {
+                throw new IllegalArgumentException(Message.DIARY_FEEDBACK_REQUIRED);
             }
-            check(care.saveFamilyDiaryFeedback(connection, diaryId, family.id(), feedback.strip()),
-                    Message.DIARY_FEEDBACK_WAITING_MANAGER);
+            check(care.saveFamilyDiaryFeedback(connection, diaryId, family.id(), feedbackText),
+                    Message.DIARY_FEEDBACK_NOT_PUBLISHED);
             care.notifyDiaryManagers(connection, Message.NOTICE_DAILY_DIARY_FEEDBACK,
                     family.fullName() + " đã góp ý nhật ký ngày " + diary.get("diaryDate")
                             + " của " + diary.get("elderly") + ".");
@@ -278,18 +273,19 @@ public final class CareService {
         });
     }
 
-    /** Manager acknowledges a Family comment so that Family can continue the discussion. */
-    public void acknowledgeDailyDiaryFeedback(Account manager, int diaryId, int familyId) throws SQLException {
+    /** Manager acknowledges one individual Family feedback entry and notifies its author. */
+    public void acknowledgeDailyDiaryFeedback(Account manager, int diaryId, int familyId, String feedbackId)
+            throws SQLException {
         if (manager.role() != Role.MANAGER) {
             throw new SecurityException();
         }
         transaction(connection -> {
             var diary = required(care.dailyDiary(connection, diaryId));
-            check(care.acknowledgeFamilyDiaryFeedback(connection, diaryId, familyId),
+            check(care.acknowledgeFamilyDiaryFeedback(connection, diaryId, familyId, feedbackId),
                     Message.DIARY_FEEDBACK_NOT_PENDING);
             care.notifyDiaryUser(connection, familyId, "Quản lý đã tiếp nhận góp ý nhật ký",
-                    "Bạn có thể gửi thêm ý kiến cho nhật ký ngày " + diary.get("diaryDate") + " của "
-                            + diary.get("elderly") + ".");
+                    "Ý kiến của bạn về nhật ký ngày " + diary.get("diaryDate") + " của "
+                            + diary.get("elderly") + " đã được tiếp nhận.");
             return null;
         });
     }
