@@ -3,7 +3,6 @@
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="root" value="${pageContext.request.contextPath}/video-calls"/>
-<c:set var="vcNav" value="history"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -13,7 +12,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<%@ include file="video-call-header.jspf" %>
+<%@ include file="app-header.jspf" %>
 <main class="shell portal">
     <div class="workflow-toolbar">
         <div>

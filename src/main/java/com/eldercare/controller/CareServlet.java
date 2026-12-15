@@ -36,7 +36,9 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +46,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * Care planning pages.
@@ -63,6 +66,8 @@ public final class CareServlet extends HttpServlet {
             "ALL", "OPEN", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "DEFERRED", "CANCELLED");
     /** Medicine lines on the exam form. */
     private static final int MAX_MEDICINES = 8;
+    /** "review<prescription id>": the Tiếp tục / Ngưng answer for one current medicine. */
+    private static final Pattern REVIEWED_MED = Pattern.compile("review[1-9][0-9]{0,8}");
     /** Longest reason of an urgent exam or follow-up. */
     static final int MAX_REASON = 500;
     private static final int MAX_FEEDBACK = 4000;
@@ -400,10 +405,11 @@ public final class CareServlet extends HttpServlet {
                 care.startExam(account, id);
                 return "exam/" + id;
             }
-            care.recommend(account, id, field(request, "symptoms", 4000, false),
-                    field(request, "findings", 4000, true), field(request, "treatment", 4000, false),
-                    field(request, "recommendation", 6000, true), prescriptions(request), stops(request),
-                    request.getParameter("allergyChecked") != null, followUp(request));
+            care.recommend(account, id, examField(request, "symptoms", "triệu chứng", 4000, false),
+                    examField(request, "findings", "chẩn đoán", 4000, true),
+                    examField(request, "treatment", "hướng điều trị", 4000, false),
+                    examField(request, "recommendation", "khuyến nghị chăm sóc", 6000, false), prescriptions(request), stops(request),
+                    request.getParameter("allergyChecked") != null, followUp(request), review(request));
             return "exam/" + id;
         }
         if ("task".equals(page)) {
@@ -526,16 +532,14 @@ public final class CareServlet extends HttpServlet {
     private String schedule(HttpServletRequest request, Account account) throws SQLException {
         String action = field(request, "action", 10, true);
         switch (action) {
-            case "create" -> exams.create(account, number(request.getParameter("resident")),
-                    field(request, "type", 10, true), examTime(request), doctor(request));
+            case "create" -> exams.create(account, resident(request), examTime(request), doctor(request));
             case "update" -> {
                 if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request), doctor(request))) {
                     return "unchanged";
                 }
             }
             case "cancel" -> exams.cancel(account, number(request.getParameter("exam")));
-            case "urgent" -> exams.callNow(account, number(request.getParameter("resident")),
-                    number(request.getParameter("doctor")), reason(request));
+            case "urgent" -> exams.callNow(account, resident(request), doctor(request), reason(request));
             default -> throw new IllegalArgumentException(Message.EXAM_ACTION_INVALID);
         }
         return action;
@@ -543,13 +547,16 @@ public final class CareServlet extends HttpServlet {
 
     /**
      * Medicine lines from the exam form. Each line is a set of parameters ending in its row number, for example
-     * medName1, medDose1, medTimes1 ("08:00, 20:00"). Lines without a medicine name are ignored.
+     * medName1, medDose1, medTimes1 ("08:00, 20:00"). Blank lines are ignored; a line with only some
+     * fields filled in (a dose but no name, say) is rejected so nothing the doctor typed is silently lost.
      */
     private static List<PrescriptionDraft> prescriptions(HttpServletRequest request) {
         var drafts = new ArrayList<PrescriptionDraft>();
         for (int row = 1; row <= MAX_MEDICINES; row++) {
             String name = Validation.trimmed(request.getParameter("medName" + row));
-            if (name.isEmpty()) {
+            if (name.isEmpty() && Validation.trimmed(request.getParameter("medDose" + row)).isEmpty()
+                    && Validation.trimmed(request.getParameter("medStrength" + row)).isEmpty()
+                    && Validation.trimmed(request.getParameter("medNote" + row)).isEmpty()) {
                 continue;
             }
             String invalid = Message.MED_ROW_INVALID.formatted(row);
@@ -579,10 +586,30 @@ public final class CareServlet extends HttpServlet {
         return drafts;
     }
 
-    /** Current prescriptions the doctor ticked to stop. */
+    /** Current prescriptions to stop: ticked on most exams, or answered "Ngưng" on a periodic or follow-up exam. */
     private static List<Integer> stops(HttpServletRequest request) {
+        var stops = new LinkedHashSet<Integer>();
         var values = request.getParameterValues("stop");
-        return values == null ? List.of() : Arrays.stream(values).map(CareServlet::number).distinct().toList();
+        if (values != null) {
+            Arrays.stream(values).map(CareServlet::number).forEach(stops::add);
+        }
+        request.getParameterMap().forEach((name, answer) -> {
+            if (REVIEWED_MED.matcher(name).matches() && "stop".equals(answer[0])) {
+                stops.add(number(name.substring("review".length())));
+            }
+        });
+        return List.copyOf(stops);
+    }
+
+    /** A periodic or follow-up exam's answers: keep or adjust the care plan, and each current medicine answered. */
+    private static CareService.Review review(HttpServletRequest request) {
+        var medicines = new HashSet<Integer>();
+        for (String name : request.getParameterMap().keySet()) {
+            if (REVIEWED_MED.matcher(name).matches()) {
+                medicines.add(number(name.substring("review".length())));
+            }
+        }
+        return new CareService.Review(Validation.trimmed(request.getParameter("plan")), medicines);
     }
 
     static String reason(HttpServletRequest request) {
@@ -601,10 +628,14 @@ public final class CareServlet extends HttpServlet {
                         Message.EXAM_REASON_REQUIRED.formatted(MAX_REASON)));
     }
 
-    /** The doctor picked by the manager for an initial exam; doctors book with themselves and send none. */
-    private static int doctor(HttpServletRequest request) {
-        String doctor = Validation.trimmed(request.getParameter("doctor"));
-        return doctor.isEmpty() ? 0 : number(doctor);
+    /** The resident picked in an exam form; shared with the urgent call on the health page. */
+    static int resident(HttpServletRequest request) {
+        return Validation.positiveId(request.getParameter("resident"), Message.EXAM_RESIDENT_REQUIRED);
+    }
+
+    /** The doctor picked in an exam form; shared with the urgent call on the health page. */
+    static int doctor(HttpServletRequest request) {
+        return Validation.positiveId(request.getParameter("doctor"), Message.EXAM_DOCTOR_REQUIRED);
     }
 
     private static LocalDateTime examTime(HttpServletRequest request) {
@@ -639,6 +670,12 @@ public final class CareServlet extends HttpServlet {
 
     private static String field(HttpServletRequest request, String key, int max, boolean required) {
         return Validation.text(request.getParameter(key), max, required, Message.CARE_FIELD_INVALID);
+    }
+
+    /** A text box of the exam form; the error names the box, since the form has several. */
+    private static String examField(HttpServletRequest request, String key, String label, int max, boolean required) {
+        String message = required ? Message.EXAM_TEXT_REQUIRED : Message.EXAM_TEXT_TOO_LONG;
+        return Validation.text(request.getParameter(key), max, required, message.formatted(label, max));
     }
 
     private static int number(String value) {

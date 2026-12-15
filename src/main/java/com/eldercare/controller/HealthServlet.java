@@ -95,8 +95,7 @@ public final class HealthServlet extends HttpServlet {
                     }
                     try {
                         if ("urgent".equals(request.getParameter("action"))) {
-                            exams.callNow(account, Validation.positiveId(request.getParameter("resident"), Message.EXAM_RESIDENT_INVALID),
-                                    Validation.positiveId(request.getParameter("doctor"), Message.EXAM_DOCTOR_INVALID),
+                            exams.callNow(account, CareServlet.resident(request), CareServlet.doctor(request),
                                     CareServlet.reason(request));
                             View.redirect(request, response, "/care/health?called=1");
                             return;

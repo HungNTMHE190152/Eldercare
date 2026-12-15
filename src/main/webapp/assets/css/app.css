@@ -196,10 +196,32 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
     border-radius: .5rem; background: white; color: var(--ink); font: inherit; font-weight: 400;
 }
 .workflow-card textarea { min-height: 4rem; resize: vertical; }
+/* Combobox from select-search.js: one box to type in, with the matching names listed below it. */
+.combo { position: relative; min-width: 0; }
+.workflow-card input.combo-input {
+    padding-right: 2.2rem; cursor: pointer;
+    background: white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23526152' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right .8rem center;
+}
+.workflow-card input.combo-input:focus { cursor: text; }
+.workflow-card input.combo-input:read-only { background-image: none; background-color: var(--sage); cursor: default; }
+.combo-list {
+    position: absolute; z-index: 30; top: calc(100% + .25rem); left: 0; right: 0; max-height: 15rem; overflow-y: auto;
+    margin: 0; padding: .3rem; list-style: none; border: 1px solid #a9b8a9; border-radius: .5rem;
+    background: white; box-shadow: 0 10px 28px rgba(31, 51, 38, .14); font-weight: 400;
+}
+.combo-list li { display: flex; flex-direction: column; padding: .45rem .65rem; border-radius: .35rem; cursor: pointer; line-height: 1.35; }
+.combo-list li small { color: var(--muted); font-size: .82rem; }
+.combo-list li:hover, .combo-list li[aria-selected="true"] { background: #e6efe3; }
+.combo-list li.combo-empty { color: var(--muted); cursor: default; background: none; }
 /* Exam result form: field groups, required marks and boxes that grow with the text. */
 .exam-group { min-width: 0; margin: 0 0 1.1rem; padding: 0; border: 0; }
 .exam-group legend { margin-bottom: .55rem; padding: 0; color: var(--muted); font-size: .8rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }
 .field-req { margin-left: .1rem; color: #a8322a; }
+/* Periodic and follow-up exams: the last exam leads the reference column, choices sit on one line. */
+.exam-review .exam-previous { order: -1; }
+.exam-plan-choice, .med-review { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; }
+.exam-plan-choice > span { flex-basis: 100%; font-weight: 700; }
+.exam-form label[hidden] { display: none; }
 .field-note { margin-left: .3rem; color: var(--muted); font-size: .85rem; font-weight: 400; }
 .workflow-card textarea.auto-grow { overflow: hidden; resize: none; }
 .workflow-card input[type="checkbox"], .workflow-card input[type="radio"] { accent-color: var(--green); }
@@ -354,7 +376,9 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .workflow-toolbar-compact h1 { margin: .3rem 0 0; font-size: clamp(1.7rem, 3vw, 2.3rem); }
 .toolbar-summary { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
 .toolbar-side { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; }
+.toolbar-note { max-width: 62ch; margin-top: .4rem; color: var(--muted); }
 .workflow-status.status-warn { background: #fbefd2; color: #6b4b06; }
+.workflow-status.status-danger { background: #faeae3; color: #79251d; }
 .workflow-status.status-muted { background: #eeebe3; color: #5b5a52; }
 .exam-list { display: grid; gap: .55rem; }
 .exam-item { border: 1px solid var(--line); border-radius: .75rem; background: var(--white); }
@@ -1438,6 +1462,45 @@ label.med-check { display: flex; align-items: center; gap: .5rem; font-weight: 6
 .dose-late th, .dose-late td { background: #fbefd2; }
 .health-errors { margin: .6rem 0 0; padding-left: 1.2rem; }
 .health-errors li { margin: .2rem 0; }
+/* Nurse health readings: manual entry beside the file upload. Each reading is a tile with its unit under the name. */
+.health-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; align-items: stretch; margin-bottom: 1rem; }
+.health-layout > .workflow-card { display: flex; flex-direction: column; gap: 1.1rem; margin: 0; }
+.health-card-head { display: flex; gap: .85rem; align-items: flex-start; }
+.health-card-head h2 { margin: 0; }
+.health-card-head p { margin: .15rem 0 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.health-card-icon { display: grid; flex: none; width: 2.5rem; aspect-ratio: 1; place-items: center; border-radius: .75rem; background: var(--sage); color: var(--green); }
+.health-card-icon svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.health-who { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: .8rem 1rem; }
+.vital-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; padding: .9rem; border-radius: .85rem; background: var(--sage); }
+.workflow-action .vital { display: flex; flex-direction: column; gap: .15rem; min-width: 0; margin: 0; padding: .7rem .8rem .8rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--white); font-size: .9rem; }
+.vital legend { float: left; width: 100%; padding: 0; font: inherit; font-weight: 700; }
+.vital small { display: block; margin-bottom: .35rem; font-size: .78rem; }
+.vital-pressure { grid-column: span 2; }
+.vital-pair { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: 1.2rem; }
+.workflow-card .vital input { font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.health-entry-foot { display: flex; justify-content: flex-end; margin-top: auto; }
+.upload-steps { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; counter-reset: step; font-size: .9rem; }
+.upload-steps li { display: flex; gap: .6rem; align-items: baseline; counter-increment: step; }
+.upload-steps li::before { content: counter(step); display: grid; flex: none; width: 1.45rem; aspect-ratio: 1; place-items: center; border-radius: 50%; background: var(--sage); color: var(--green); font-size: .75rem; font-weight: 800; }
+.upload-steps a { color: var(--green); font-weight: 700; }
+/* The real file input covers the drop area, so a click, a dropped file and the keyboard all reach it. */
+.file-drop { position: relative; display: grid; gap: .25rem; justify-items: center; padding: 1.3rem 1rem; border: 1.5px dashed #a9b8a9; border-radius: .85rem; background: var(--paper); text-align: center; cursor: pointer; transition: border-color .18s ease, background-color .18s ease; }
+.file-drop:hover, .file-drop:focus-within { border-color: var(--green); background: var(--sage); }
+.workflow-card .file-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-drop strong { color: var(--green); overflow-wrap: anywhere; }
+.file-drop small { color: var(--muted); font-size: .8rem; }
+.health-upload form { display: grid; gap: .8rem; }
+.health-upload-submit { width: 100%; }
+.health-upload details { margin-top: auto; font-size: .9rem; }
+.health-legend { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .9rem; }
+.reading-alert-swatch { width: .9rem; height: .9rem; border-radius: 3px; background: #faeae3; border: 1px solid #e7b9a8; }
+.health-table th, .health-table td { white-space: nowrap; }
+.health-table thead small, .health-table td small { display: block; color: var(--muted); font-weight: 400; font-size: .78rem; }
+@media (max-width: 900px) {
+    .health-layout, .health-who { grid-template-columns: 1fr; }
+    .vital-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .health-entry-foot .button { width: 100%; }
+}
 
 /* Signed-in pages only (.app-header from app-header.jspf); the public pages keep their own look. */
 /* Brand on the left; menu, bell and sign-out sit together on the right. */
@@ -1526,6 +1589,8 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 
 /* Care dashboard */
 .care-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
+/* A long lead text shrinks instead of pushing the action button onto its own line; it still wraps on narrow screens. */
+.workflow-toolbar > div:first-child, .care-card-head > div:first-child { flex: 1 1 28rem; min-width: 0; }
 .name-search { position: relative; display: flex; align-items: center; }
 .name-search svg { position: absolute; left: .75rem; width: 1rem; height: 1rem; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 .workflow-card input.care-filter { width: min(100%, 17rem); padding: .45rem .85rem; border: 1px solid #a9b8a9; border-radius: 99rem; background: var(--paper); color: var(--ink); font-size: .9rem; }

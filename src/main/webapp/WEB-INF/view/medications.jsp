@@ -25,12 +25,11 @@
     <c:if test="${empty error and not empty param.done}">
         <p class="notice" role="status">${param.done == 'ask' ? 'Đã gửi câu hỏi cho bác sĩ. Bạn sẽ nhận thông báo khi bác sĩ trả lời.'
             : param.done == 'answer' ? 'Đã gửi câu trả lời cho gia đình.'
-            : param.done == 'accept' ? 'Đã nhận thuốc và cộng vào tồn kho.'
+            : param.done == 'accept' ? 'Đã nhận thuốc, tạo lịch uống thuốc và báo gia đình.'
             : param.done == 'reject' ? 'Đã từ chối thuốc và thông báo gia đình bổ sung hoặc thay thế.'
             : param.done == 'give' ? 'Đã ghi nhận cư dân dùng thuốc.'
             : param.done == 'refuse' ? 'Đã ghi nhận cư dân từ chối thuốc.'
-            : param.done == 'miss' ? 'Đã ghi nhận lượt thuốc bị bỏ lỡ.' : ''}
-            <c:if test="${not empty param.missing}"> Còn thiếu <c:out value="${param.missing}"/> cho cả đợt, gia đình đã được thông báo.</c:if></p>
+            : param.done == 'miss' ? 'Đã ghi nhận lượt thuốc bị bỏ lỡ.' : ''}</p>
     </c:if>
 
     <%-- Family and doctor: prescriptions grouped by exam --%>
@@ -51,10 +50,9 @@
                     <thead><tr><th scope="col">Thuốc</th><th scope="col">Cách dùng</th><th scope="col">Hướng dẫn</th><th scope="col">Trạng thái</th></tr></thead>
                     <tbody><c:forEach items="${order.items}" var="med"><tr>
                         <th scope="row"><c:out value="${med.name}"/> <c:out value="${med.strength}"/></th>
-                        <td><c:out value="${med.line}"/><br><small>Cần mua: ${med.needed} <c:out value="${med.unit}"/></small></td>
+                        <td><c:out value="${med.line}"/><br><small>Cần mua cho cả đợt: ${med.needed} <c:out value="${med.unit}"/></small></td>
                         <td><c:out value="${med.instructions}" default="—"/></td>
-                        <td><span class="workflow-status"><c:out value="${medStatuses[med.status]}"/></span>
-                            <c:if test="${med.status == 'ACTIVE'}"><br><small>Còn ${med.stock} <c:out value="${med.unit}"/></small></c:if></td>
+                        <td><span class="workflow-status"><c:out value="${medStatuses[med.status]}"/></span></td>
                     </tr></c:forEach></tbody>
                 </table></div>
                 <c:if test="${not empty order.question}">
@@ -132,28 +130,24 @@
 
         <c:if test="${nurse}">
             <section class="workflow-card workflow-action">
-                <h2>Tiếp nhận thuốc và tồn kho</h2>
+                <h2>Nhận thuốc từ người thân</h2>
                 <c:choose>
-                    <c:when test="${empty stock}"><p>Chưa có đơn thuốc nào cần nhận thuốc.</p></c:when>
-                    <c:otherwise><div class="exam-list"><c:forEach items="${stock}" var="med">
+                    <c:when test="${empty toReceive}"><p>Không có thuốc nào đang chờ nhận.</p></c:when>
+                    <c:otherwise><div class="exam-list"><c:forEach items="${toReceive}" var="med">
                         <details class="exam-item" data-name="<c:out value='${med.elderly}'/>" ${param.prescription == med.id.toString() ? 'open' : ''}>
                             <summary>
                                 <strong><c:out value="${med.elderly}"/></strong>
                                 <span><c:out value="${med.name}"/> <c:out value="${med.strength}"/></span>
-                                <span class="workflow-status${med.status == 'CONFIRMED' ? ' status-warn' : ''}"><c:out value="${medStatuses[med.status]}"/></span>
-                                <span class="exam-doctor">Tồn ${med.stock} / cần ${med.needed} <c:out value="${med.unit}"/></span>
-                                <c:if test="${not empty med.shortage}"><span class="workflow-status status-alert">Thiếu ${med.shortage} <c:out value="${med.unit}"/></span></c:if>
+                                <span class="workflow-status status-warn"><c:out value="${medStatuses[med.status]}"/></span>
                                 <span class="exam-edit">Nhận thuốc</span>
                             </summary>
                             <form method="post" class="workflow-action-form">
                                 <p><c:out value="${med.line}"/><c:if test="${not empty med.instructions}"> · <c:out value="${med.instructions}"/></c:if></p>
                                 <input type="hidden" name="csrf" value="${csrf}"><input type="hidden" name="prescription" value="${med.id}">
                                 <div class="workflow-fields">
-                                    <label>Người giao thuốc<select name="supplier" required>
+                                    <label>Người giao thuốc<select name="supplier" required data-search>
                                         <c:forEach items="${med.suppliers}" var="family"><option value="${family.id}" ${param.prescription == med.id.toString() and param.supplier == family.id.toString() ? 'selected' : ''}><c:out value="${family.name}"/></option></c:forEach>
                                     </select></label>
-                                    <label>Số lượng nhận (<c:out value="${med.unit}"/>)<input name="quantity" inputmode="decimal" required value="<c:out value='${param.prescription == med.id.toString() ? param.quantity : ""}'/>"></label>
-                                    <label>Hạn sử dụng<input name="expiry" type="date" required value="<c:out value='${param.prescription == med.id.toString() ? param.expiry : ""}'/>"></label>
                                 </div>
                                 <fieldset class="med-section">
                                     <legend>Kiểm tra trước khi nhận (đối chiếu nhãn thuốc với đơn)</legend>
@@ -161,18 +155,18 @@
                                     <c:set var="ticked" value="${param.prescription == med.id.toString() and not empty paramValues.check ? fn:join(paramValues.check, ',') : ''}"/>
                                     <label class="med-check"><input type="checkbox" name="check" value="name" ${fn:contains(ticked, 'name') ? 'checked' : ''}> Đúng tên thuốc: <c:out value="${med.name}"/></label>
                                     <label class="med-check"><input type="checkbox" name="check" value="strength" ${fn:contains(ticked, 'strength') ? 'checked' : ''}> Đúng hàm lượng: <c:out value="${med.strength}" default="theo đơn"/></label>
-                                    <label class="med-check"><input type="checkbox" name="check" value="package" ${fn:contains(ticked, 'package') ? 'checked' : ''}> Bao bì nguyên vẹn, nhãn rõ ràng</label>
-                                    <p><small>Hạn sử dụng phải từ ngày kết thúc đơn <fmt:formatDate value="${med.ends}" pattern="dd/MM/yyyy"/> trở đi.</small></p>
+                                    <label class="med-check"><input type="checkbox" name="check" value="amount" ${fn:contains(ticked, 'amount') ? 'checked' : ''}> Đủ cho cả đợt: ${med.needed} <c:out value="${med.unit}"/></label>
+                                    <label class="med-check"><input type="checkbox" name="check" value="package" ${fn:contains(ticked, 'package') ? 'checked' : ''}> Bao bì nguyên vẹn, còn hạn dùng đến hết ngày <fmt:formatDate value="${med.ends}" pattern="dd/MM/yyyy"/></label>
                                 </fieldset>
                                 <label>Lý do từ chối (bắt buộc khi từ chối)<textarea name="reason" maxlength="500"><c:out value="${param.prescription == med.id.toString() ? param.reason : ''}"/></textarea></label>
                                 <div class="actions">
-                                    <button class="button" name="action" value="accept">Chấp nhận và nhập kho</button>
+                                    <button class="button" name="action" value="accept">Đã nhận thuốc</button>
                                     <button class="button button-outline" name="action" value="reject">Từ chối thuốc</button>
                                 </div>
                                 <c:if test="${not empty med.receipts}">
                                     <h3>Lịch sử nhận thuốc</h3>
                                     <ul class="workflow-services"><c:forEach items="${med.receipts}" var="receipt"><li>
-                                        <fmt:formatDate value="${receipt.received}" pattern="dd/MM/yyyy HH:mm"/> · ${receipt.quantity.stripTrailingZeros().toPlainString()} <c:out value="${med.unit}"/>
+                                        <fmt:formatDate value="${receipt.received}" pattern="dd/MM/yyyy HH:mm"/>
                                         · <c:out value="${receipt.supplier}"/> giao · <c:out value="${receipt.receiver}"/> nhận
                                         · <span class="workflow-status${receipt.status == 'REJECTED' ? ' status-alert' : ''}">${receipt.status == 'ACCEPTED' ? 'Đã nhận' : 'Từ chối'}</span>
                                         <c:if test="${not empty receipt.notes}"> · <c:out value="${receipt.notes}"/></c:if>
@@ -185,6 +179,7 @@
             </section>
         </c:if>
     </c:if>
+<script defer src="${pageContext.request.contextPath}/assets/js/select-search.js?v=6"></script>
 </main>
 </body>
 </html>

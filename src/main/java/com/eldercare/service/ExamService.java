@@ -25,18 +25,18 @@ import java.util.Objects;
 import static com.eldercare.utils.Jdbc.transaction;
 
 /**
- * Health examination scheduling. The manager books the INITIAL exam (part of admission) and picks its doctor;
- * a doctor books PERIODIC exams and follow-ups with themself. Each side can view the other's bookings.
+ * Health examination scheduling. Doctors do not book exams: the manager books the INITIAL exam and picks its doctor,
+ * and every exam ends with the doctor booking the next one (FOLLOW_UP) with themself. The manager only books a
+ * make-up PERIODIC exam when that chain breaks (an exam was missed or cancelled), and changes or cancels bookings.
  *
  * <pre>
  * Check-in -> System notifies managers -> Manager books INITIAL with a doctor (within 1 day of check-in)
- * SCHEDULED --doctor starts and records result--> COMPLETED
- * SCHEDULED --day passes--> MISSED (manager and doctor notified, the same side books a make-up exam)
- * SCHEDULED --cancelled by whoever books that type--> CANCELLED
- * A nurse or manager can call a doctor now (ADDITIONAL, any hour); a doctor can book a FOLLOW_UP when completing
- * an exam. Neither changes the periodic due date.
+ * SCHEDULED --doctor starts and records result, books the next exam--> COMPLETED
+ * SCHEDULED --day passes--> MISSED (manager and doctor notified, the manager books a make-up exam)
+ * SCHEDULED --cancelled by the manager--> CANCELLED
+ * A nurse or manager can call a doctor now (ADDITIONAL, any hour); it does not change the due date.
  * Next due date = date of the last COMPLETED exam + cycle, or the missed date when an exam was MISSED after it
- * (a make-up exam is due at once). The doctor of the last exam (or every doctor) is reminded 3 days before.
+ * (a make-up exam is due at once). Managers are reminded 3 days before a resident is due without a booking.
  * Exams are booked in working hours 07:00-17:00, outside the 11:30-13:00 lunch break, on any day of the week.
  * </pre>
  */
@@ -81,11 +81,6 @@ public final class ExamService {
                         : due.isBefore(today) ? "OVERDUE"
                         : !due.isAfter(today.plusDays(REMIND_DAYS)) ? "DUE_SOON" : "NOT_DUE");
                 counts.merge((String) resident.get("state"), 1, Integer::sum);
-                if (List.of("OVERDUE", "DUE_SOON").contains(resident.get("state"))) {
-                    // Residents to book, per tab: initial exams for the manager, periodic ones for doctors.
-                    counts.merge("TO_BOOK_" + resident.get("dueType"), 1, Integer::sum);
-                    counts.merge(resident.get("state") + "_" + resident.get("dueType"), 1, Integer::sum);
-                }
             }
             residents.sort(Comparator.comparingInt((Map<String, Object> r) -> URGENCY.indexOf(r.get("state")))
                     .thenComparing(r -> LocalDate.parse((String) r.get("due"), DAY)));
@@ -105,7 +100,7 @@ public final class ExamService {
         });
     }
 
-    /** Runs the time-based steps: marks past exams MISSED and reminds managers of periodic exams coming due. */
+    /** Runs the time-based steps: marks past exams MISSED and reminds managers of exams coming due unbooked. */
     public void sweep() throws SQLException {
         transaction(connection -> {
             sweep(connection);
@@ -114,28 +109,15 @@ public final class ExamService {
     }
 
     /**
-     * The manager books an INITIAL exam with the chosen doctor; a doctor books a PERIODIC exam with themself
-     * ({@code chosenDoctor} is then ignored).
+     * The manager books an exam with the chosen doctor: the INITIAL exam until it is done, afterwards a make-up
+     * PERIODIC exam for a resident left without a booking.
      */
-    public int create(Account actor, int resident, String type, LocalDateTime at, int chosenDoctor) throws SQLException {
-        if (!"INITIAL".equals(type) && !"PERIODIC".equals(type)) {
-            throw new IllegalArgumentException(Message.EXAM_TYPE_INVALID);
-        }
-        requireBooker(actor, type);
-        if ("INITIAL".equals(type) && chosenDoctor <= 0) {
-            throw new IllegalArgumentException(Message.EXAM_DOCTOR_REQUIRED);
-        }
-        int doctor = "INITIAL".equals(type) ? chosenDoctor : actor.id();
+    public int create(Account actor, int resident, LocalDateTime at, int doctor) throws SQLException {
+        requireManager(actor);
         return transaction(connection -> {
             sweep(connection);
             var stay = stay(connection, resident);
-            boolean initialDone = exams.hasInitial(connection, resident, "COMPLETED");
-            if ("INITIAL".equals(type) && initialDone) {
-                throw new IllegalStateException(Message.EXAM_INITIAL_DONE);
-            }
-            if ("PERIODIC".equals(type) && !initialDone) {
-                throw new IllegalStateException(Message.EXAM_INITIAL_FIRST);
-            }
+            String type = exams.hasInitial(connection, resident, "COMPLETED") ? "PERIODIC" : "INITIAL";
             if (exams.hasPending(connection, resident, 0)) {
                 throw new IllegalStateException(Message.EXAM_ALREADY_SCHEDULED);
             }
@@ -144,9 +126,7 @@ public final class ExamService {
             int id = exams.insertExam(connection, resident, doctor, at, type, null);
             String body = body(stay.get("name"), type, at) + " Người đặt: " + actor.fullName() + ".";
             notifyTeam(connection, Message.NOTICE_EXAM_NEW, body);
-            if (doctor != actor.id()) {
-                exams.notifyUser(connection, doctor, Message.NOTICE_EXAM_NEW, body);
-            }
+            exams.notifyUser(connection, doctor, Message.NOTICE_EXAM_NEW, body);
             return id;
         });
     }
@@ -188,33 +168,55 @@ public final class ExamService {
     }
 
     /**
-     * The doctor books a follow-up with themself while completing an exam, inside that exam's transaction.
-     * The same time rules as a scheduled exam apply.
+     * The doctor books the next exam (a follow-up) with themself while completing exam {@code source}, inside that
+     * exam's transaction, and the follow-up remembers it. The same time rules as a scheduled exam apply.
+     * When a next exam is already booked it is moved instead, so the resident never has two (say a doctor sees a
+     * resident sooner after an urgent exam). The initial exam is never moved: the manager books it.
      */
-    public void bookFollowUp(Connection connection, Account doctor, int resident, LocalDateTime at, String reason)
-            throws SQLException {
+    public void bookFollowUp(Connection connection, Account doctor, int resident, int source, LocalDateTime at,
+                             String reason) throws SQLException {
         var stay = stay(connection, resident);
-        if (exams.hasPendingOfType(connection, resident, "FOLLOW_UP")) {
+        var next = exams.nextExam(connection, resident, source);
+        if ("INITIAL".equals(next.get("type"))) {
             throw new IllegalStateException(Message.EXAM_FOLLOW_UP_PENDING);
         }
         checkTime(connection, stay, resident, "FOLLOW_UP", at);
-        checkDoctor(connection, doctor.id(), at, 0);
-        exams.insertExam(connection, resident, doctor.id(), at, "FOLLOW_UP", reason);
-        String body = body(stay.get("name"), "FOLLOW_UP", at) + " Người đặt: " + doctor.fullName() + ". Lý do: " + reason;
-        exams.notifyRole(connection, "Manager", "", Message.NOTICE_EXAM_NEW, body);
-        exams.notifyRole(connection, "Staff", "Nurse", Message.NOTICE_EXAM_NEW, body);
+        checkDoctor(connection, doctor.id(), at, next.isEmpty() ? 0 : (Integer) next.get("id"));
+        String body = body(stay.get("name"), "FOLLOW_UP", at) + " Người hẹn: " + doctor.fullName() + ". Lý do: " + reason;
+        String title = Message.NOTICE_EXAM_NEW;
+        if (next.isEmpty()) {
+            exams.linkFollowUp(connection, exams.insertExam(connection, resident, doctor.id(), at, "FOLLOW_UP", reason), source);
+        } else {
+            if (!exams.rebookAsFollowUp(connection, (Integer) next.get("id"), source, at, doctor.id(), reason)) {
+                throw new IllegalStateException(Message.EXAM_STARTED);
+            }
+            title = Message.NOTICE_EXAM_CHANGED;
+            if (next.get("doctorId") instanceof Integer previous && previous != doctor.id()) {
+                exams.notifyUser(connection, previous, Message.NOTICE_EXAM_CANCELLED,
+                        body(stay.get("name"), next.get("type"), toLocal(next.get("scheduled"))));
+            }
+        }
+        exams.notifyRole(connection, "Manager", "", title, body);
+        exams.notifyRole(connection, "Staff", "Nurse", title, body);
     }
 
-    /**
-     * Moves a pending exam: the manager an INITIAL one (time and doctor), a doctor one of their own other exams
-     * (time only, {@code chosenDoctor} is ignored). Returns false, changing nothing, when both are unchanged.
-     */
-    public boolean reschedule(Account actor, int id, LocalDateTime at, int chosenDoctor) throws SQLException {
+    /** The resident's next booked exam other than {@code exam}; while there is one, completing {@code exam} books none. */
+    public Map<String, Object> nextExam(Connection connection, int resident, int exam) throws SQLException {
+        return exams.nextExam(connection, resident, exam);
+    }
+
+    /** The suggested date of the next exam: one cycle from today. */
+    public LocalDate nextDate(Connection connection) throws SQLException {
+        LocalDate today = LocalDate.now(CenterTime.ZONE);
+        return "WEEKLY".equals(exams.cycle(connection)) ? today.plusWeeks(1) : today.plusMonths(1);
+    }
+
+    /** The manager moves a pending exam (time and doctor). Returns false, changing nothing, when both are unchanged. */
+    public boolean reschedule(Account actor, int id, LocalDateTime at, int doctor) throws SQLException {
         return transaction(connection -> {
             var exam = editable(connection, actor, id);
             String type = (String) exam.get("type");
             Integer previous = (Integer) exam.get("doctorId");
-            int doctor = "INITIAL".equals(type) ? chosenDoctor : previous;
             if (toLocal(exam.get("scheduled")).equals(at) && previous != null && doctor == previous) {
                 return false;
             }
@@ -224,9 +226,7 @@ public final class ExamService {
             exams.reschedule(connection, id, at, doctor);
             String body = body(exam.get("elderly"), type, at) + " Người sửa: " + actor.fullName() + ".";
             notifyTeam(connection, Message.NOTICE_EXAM_CHANGED, body);
-            if (doctor != actor.id()) {
-                exams.notifyUser(connection, doctor, Message.NOTICE_EXAM_CHANGED, body);
-            }
+            exams.notifyUser(connection, doctor, Message.NOTICE_EXAM_CHANGED, body);
             if (previous != null && previous != doctor) {
                 exams.notifyUser(connection, previous, Message.NOTICE_EXAM_CANCELLED,
                         body(exam.get("elderly"), type, toLocal(exam.get("scheduled"))));
@@ -235,7 +235,7 @@ public final class ExamService {
         });
     }
 
-    /** Cancels a pending exam, for example while the resident is treated in hospital. Same rights as reschedule. */
+    /** The manager cancels a pending exam, for example while the resident is treated in hospital. */
     public void cancel(Account actor, int id) throws SQLException {
         transaction(connection -> {
             var exam = editable(connection, actor, id);
@@ -243,7 +243,7 @@ public final class ExamService {
             String body = body(exam.get("elderly"), exam.get("type"), toLocal(exam.get("scheduled")))
                     + " Người hủy: " + actor.fullName() + ".";
             notifyTeam(connection, Message.NOTICE_EXAM_CANCELLED, body);
-            if (exam.get("doctorId") instanceof Integer doctor && doctor != actor.id()) {
+            if (exam.get("doctorId") instanceof Integer doctor) {
                 exams.notifyUser(connection, doctor, Message.NOTICE_EXAM_CANCELLED, body);
             }
             return null;
@@ -280,11 +280,7 @@ public final class ExamService {
             }
             String body = Message.NOTICE_EXAM_DUE_BODY.formatted(resident.get("name"), due.format(DAY));
             if (!exams.notified(connection, body)) {
-                if (resident.get("lastDoctor") instanceof Integer doctor) {
-                    exams.notifyUser(connection, doctor, Message.NOTICE_EXAM_DUE, body);
-                } else {
-                    exams.notifyRole(connection, "Doctor", "", Message.NOTICE_EXAM_DUE, body);
-                }
+                exams.notifyRole(connection, "Manager", "", Message.NOTICE_EXAM_DUE, body);
             }
         }
     }
@@ -350,16 +346,11 @@ public final class ExamService {
         return stay;
     }
 
-    /**
-     * A pending exam this account may change, locked: the manager changes INITIAL exams, a doctor their own others.
-     * Anything else looks like a missing exam.
-     */
+    /** A pending exam the manager may change, locked. */
     private Map<String, Object> editable(Connection connection, Account actor, int id) throws SQLException {
+        requireManager(actor);
         var exam = exams.lockExam(connection, id);
-        boolean allowed = !exam.isEmpty() && ("INITIAL".equals(exam.get("type"))
-                ? actor.role() == Role.MANAGER
-                : actor.role() == Role.DOCTOR && Integer.valueOf(actor.id()).equals(exam.get("doctorId")));
-        if (!allowed) {
+        if (exam.isEmpty()) {
             throw new NoSuchElementException();
         }
         if (!"SCHEDULED".equals(exam.get("status"))) {
@@ -375,8 +366,8 @@ public final class ExamService {
         String time = toLocal(doctor.get("busyAt")).format(HOUR);
         return switch ((String) doctor.get("busyType")) {
             case "STARTED" -> Message.NOTICE_EXAM_URGENT_EXAMINING.formatted(doctor.get("busyWith"), time);
-            case "ADDITIONAL" -> Message.NOTICE_EXAM_URGENT_BUSY.formatted("khám gấp", doctor.get("busyWith"));
-            default -> Message.NOTICE_EXAM_URGENT_BUSY.formatted(time, doctor.get("busyWith"));
+            case "ADDITIONAL" -> Message.NOTICE_EXAM_URGENT_CALLED.formatted(doctor.get("busyWith"));
+            default -> Message.NOTICE_EXAM_URGENT_BOOKED.formatted(doctor.get("busyWith"), time);
         };
     }
 
@@ -419,8 +410,8 @@ public final class ExamService {
     }
 
     /** The manager books INITIAL exams, doctors book PERIODIC ones. */
-    private static void requireBooker(Account account, String type) {
-        if (account.role() != ("INITIAL".equals(type) ? Role.MANAGER : Role.DOCTOR)) {
+    private static void requireManager(Account account) {
+        if (account.role() != Role.MANAGER) {
             throw new SecurityException();
         }
     }

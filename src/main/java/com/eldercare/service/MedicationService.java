@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -39,14 +38,14 @@ import static com.eldercare.utils.Jdbc.transaction;
  * <pre>
  * Doctor prescribes at the exam -> CONFIRMED: the family is told to buy the medicine, nurses to expect it.
  *   The family may ask the doctor a question at any time; the doctor's answer is sent back to them.
- * Nurse receives medicine: checks name, strength, packaging and expiry against the prescription.
+ * Nurse receives the medicine once: checks name, strength, amount for the whole course, packaging and expiry.
  *   rejected -> family notified to replace it
- *   accepted -> stock grows; the first accepted receipt creates the dose schedule -> ACTIVE
- * Nurse records each dose: GIVEN (stock goes down), REFUSED (reason required) or MISSED.
+ *   accepted -> family notified; the dose schedule is created -> ACTIVE
+ *   The centre does not keep a medicine stock: the family buys the whole course.
+ * Nurse records each dose: GIVEN, REFUSED (reason required) or MISSED.
  *   due and not recorded -> the nurses on shift are reminded every 15 minutes (all nurses when no shift is set)
  *   pending 2 hours after its time -> MISSED
  *   3 refusals in a row -> doctor and family notified
- *   less than 3 days of medicine left -> family notified to buy more
  * Last day passed and no dose pending -> COMPLETED. A doctor can stop a prescription at a later exam -> STOPPED.
  * </pre>
  */
@@ -55,8 +54,9 @@ public final class MedicationService {
     public static final int MAX_CHRONIC_DAYS = 90;
     public static final int MISSED_AFTER_HOURS = 2;
     public static final int REFUSALS_TO_REPORT = 3;
-    public static final int LOW_STOCK_DAYS = 3;
     public static final int MAX_TIMES_PER_DAY = 6;
+    /** What the nurse checks before accepting the family's medicine; the form shows one tick for each. */
+    public static final Set<String> RECEIVE_CHECKS = Set.of("name", "strength", "amount", "package");
     /** A dose shows as due this many minutes before its time, and as late this many minutes after. */
     public static final int DOSE_WINDOW_MINUTES = 30;
     /** A dose can be recorded at most this many hours before its time. */
@@ -130,6 +130,13 @@ public final class MedicationService {
 
     /** What an exam changed: new medicine lines and the names of medicines stopped. */
     public record Prescribed(List<String> added, List<String> stopped) {}
+
+    /** Medicines the resident is still using from earlier exams: the ones a periodic exam must review. */
+    public List<Integer> currentIds(Connection connection, int resident, int exam) throws SQLException {
+        return medications.current(connection, resident).stream()
+                .filter(row -> !Integer.valueOf(exam).equals(row.get("exam")))
+                .map(row -> (Integer) row.get("id")).toList();
+    }
 
     /** Prescriptions shown on the exam page: those of this exam, and those the resident is still using. */
     public Map<String, Object> examData(Connection connection, int exam, int resident) throws SQLException {
@@ -231,12 +238,12 @@ public final class MedicationService {
                     }
                     data.put("doses", doses);
                     if (isNurse(account)) {
-                        var stock = decorate(medications.stock(connection));
-                        for (var item : stock) {
+                        var waiting = decorate(medications.toReceive(connection));
+                        for (var item : waiting) {
                             item.put("suppliers", medications.familyMembers(connection, (Integer) item.get("resident")));
                             item.put("receipts", medications.receipts(connection, (Integer) item.get("id")));
                         }
-                        data.put("stock", stock);
+                        data.put("toReceive", waiting);
                     }
                     data.put("nurse", isNurse(account));
                 }
@@ -270,9 +277,8 @@ public final class MedicationService {
         return new ArrayList<>(orders.values());
     }
 
-    /** Adds the readable dose line, the stock left and how much is still needed to prescription rows. */
+    /** Adds the readable dose line and the amount the whole course needs to prescription rows. */
     private static List<Map<String, Object>> decorate(List<Map<String, Object>> rows) {
-        LocalDateTime now = now();
         for (var row : rows) {
             BigDecimal dose = new BigDecimal(row.get("dosage").toString());
             var times = MedicationRepository.times(row.get("times"));
@@ -280,13 +286,9 @@ public final class MedicationService {
             LocalDate ends = LocalDate.parse(row.get("ends").toString());
             row.put("line", line(null, null, dose, (String) row.get("unit"), (String) row.get("route"), times, starts, ends));
             row.put("dosage", number(dose));
-            row.put("days", ChronoUnit.DAYS.between(starts, ends) + 1);
-            BigDecimal stock = ((BigDecimal) row.get("received")).subtract((BigDecimal) row.get("used"));
-            row.put("stock", number(stock));
-            BigDecimal needed = dose.multiply(BigDecimal.valueOf(slots(times, starts, ends, now).size()));
-            row.put("needed", number(needed));
-            BigDecimal shortage = needed.subtract(stock);
-            row.put("shortage", shortage.signum() > 0 ? number(shortage) : null);
+            long days = ChronoUnit.DAYS.between(starts, ends) + 1;
+            row.put("days", days);
+            row.put("needed", number(dose.multiply(BigDecimal.valueOf(days * times.size()))));
         }
         return rows;
     }
@@ -337,19 +339,19 @@ public final class MedicationService {
     // ---- Nurse: receiving medicine ----
 
     /**
-     * Records medicine handed over by the family. Accepting needs every check ticked and an expiry date on or after
-     * the last day of the prescription; otherwise the nurse rejects it with a reason and the family is notified.
-     * The first accepted receipt creates the dose schedule. Returns the amount still missing, or null.
+     * Records the medicine the family hands over for a prescription waiting for it. Accepting needs every check
+     * ticked; it creates the dose schedule and tells the family. Rejecting needs a reason and asks the family to
+     * replace the medicine.
      */
-    public String receive(Account nurse, int prescription, int supplier, BigDecimal quantity, LocalDate expiry,
-                          boolean accept, Set<String> checks, String reason) throws SQLException {
+    public void receive(Account nurse, int prescription, int supplier, boolean accept, Set<String> checks, String reason)
+            throws SQLException {
         requireNurse(nurse);
-        return transaction(connection -> {
+        transaction(connection -> {
             var item = medications.lockPrescription(connection, prescription);
             if (item.isEmpty()) {
                 throw new NoSuchElementException();
             }
-            if (!Set.of("CONFIRMED", "ACTIVE").contains(item.get("status"))) {
+            if (!"CONFIRMED".equals(item.get("status"))) {
                 throw new IllegalStateException(Message.MED_NOT_RECEIVABLE);
             }
             int resident = (Integer) item.get("resident");
@@ -358,34 +360,29 @@ public final class MedicationService {
             }
             LocalDate ends = LocalDate.parse(item.get("ends").toString());
             String label = item.get("name") + (item.get("strength") == null ? "" : " " + item.get("strength"));
+            // The receipt table needs an amount and an expiry: record what the nurse checked, the whole course
+            // and its last day, since nothing is counted afterwards.
+            BigDecimal course = new BigDecimal(decorate(List.of(item)).getFirst().get("needed").toString());
             if (accept) {
-                if (!checks.containsAll(Set.of("name", "strength", "package"))) {
+                if (!checks.containsAll(RECEIVE_CHECKS)) {
                     throw new IllegalArgumentException(Message.MED_CHECKS_REQUIRED);
                 }
-                if (expiry.isBefore(ends)) {
-                    throw new IllegalArgumentException(Message.MED_EXPIRES_EARLY.formatted(expiry.format(DAY), ends.format(DAY)));
+                medications.insertReceipt(connection, prescription, supplier, nurse.id(), course, ends, "ACCEPTED", null);
+                for (LocalDateTime at : slots(MedicationRepository.times(item.get("times")),
+                        LocalDate.parse(item.get("starts").toString()), ends, now())) {
+                    medications.insertSchedule(connection, prescription, at);
                 }
-                medications.insertReceipt(connection, prescription, supplier, nurse.id(), quantity, expiry, "ACCEPTED", null);
-                if ("CONFIRMED".equals(item.get("status"))) {
-                    for (LocalDateTime at : slots(MedicationRepository.times(item.get("times")),
-                            LocalDate.parse(item.get("starts").toString()), ends, now())) {
-                        medications.insertSchedule(connection, prescription, at);
-                    }
-                    medications.activate(connection, prescription);
-                }
-                var updated = decorate(List.of(medications.lockPrescription(connection, prescription))).getFirst();
-                Object shortage = updated.get("shortage");
-                if (shortage != null) {
-                    medications.notifyFamily(connection, resident, Message.NOTICE_MED_SHORT,
-                            Message.NOTICE_MED_SHORT_BODY.formatted(label, item.get("elderly"), shortage, item.get("unit")));
-                    return shortage + " " + item.get("unit");
-                }
+                medications.activate(connection, prescription);
+                String family = medications.familyMembers(connection, resident).stream()
+                        .filter(row -> row.get("id").equals(supplier)).findFirst().orElseThrow().get("name").toString();
+                medications.notifyFamily(connection, resident, Message.NOTICE_MED_RECEIVED,
+                        Message.NOTICE_MED_RECEIVED_BODY.formatted(nurse.fullName(), label, item.get("elderly"), family));
                 return null;
             }
             if (reason == null) {
                 throw new IllegalArgumentException(Message.MED_REASON_REQUIRED);
             }
-            medications.insertReceipt(connection, prescription, supplier, nurse.id(), quantity, expiry, "REJECTED", reason);
+            medications.insertReceipt(connection, prescription, supplier, nurse.id(), course, ends, "REJECTED", reason);
             medications.notifyFamily(connection, resident, Message.NOTICE_MED_REJECTED,
                     Message.NOTICE_MED_REJECTED_BODY.formatted(label, item.get("elderly"), reason));
             return null;
@@ -394,7 +391,7 @@ public final class MedicationService {
 
     // ---- Nurse: administration record ----
 
-    /** Records that the dose was given and takes it out of stock. Warns the family when less than 3 days are left. */
+    /** Records that the dose was given. */
     public void give(Account nurse, int dose, String note) throws SQLException {
         record(nurse, dose, "GIVEN", note);
     }
@@ -430,9 +427,6 @@ public final class MedicationService {
             var item = decorate(List.of(medications.lockPrescription(connection, prescription))).getFirst();
             BigDecimal amount = new BigDecimal(item.get("dosage").toString());
             boolean given = "GIVEN".equals(status);
-            if (given && new BigDecimal(item.get("stock").toString()).compareTo(amount) < 0) {
-                throw new IllegalStateException(Message.MED_OUT_OF_STOCK);
-            }
             medications.recordDose(connection, dose, status, nurse.id(), given ? amount : BigDecimal.ZERO,
                     given ? item.get("dosage") + " " + item.get("unit") : null, note);
             int resident = (Integer) item.get("resident");
@@ -450,34 +444,8 @@ public final class MedicationService {
                     medications.notifyFamily(connection, resident, Message.NOTICE_MED_REFUSED, body);
                 }
             }
-            if (given) {
-                lowStock(connection, prescription, resident, label);
-            }
             return null;
         });
-    }
-
-    /**
-     * Tells the family, once a day per medicine, to buy more when the stock lasts less than 3 days and does not cover
-     * the rest of the course.
-     */
-    private void lowStock(Connection connection, int prescription, int resident, String label) throws SQLException {
-        var item = decorate(List.of(medications.lockPrescription(connection, prescription))).getFirst();
-        BigDecimal stock = new BigDecimal(item.get("stock").toString());
-        BigDecimal perDay = new BigDecimal(item.get("dosage").toString())
-                .multiply(BigDecimal.valueOf(MedicationRepository.times(item.get("times")).size()));
-        int pending = medications.pendingDoses(connection, prescription);
-        BigDecimal pendingNeed = new BigDecimal(item.get("dosage").toString()).multiply(BigDecimal.valueOf(pending));
-        if (stock.compareTo(pendingNeed) >= 0 || stock.compareTo(perDay.multiply(BigDecimal.valueOf(LOW_STOCK_DAYS))) >= 0) {
-            return;
-        }
-        String days = number(stock.divide(perDay, 1, RoundingMode.DOWN));
-        String body = Message.NOTICE_MED_LOW_BODY.formatted(label, item.get("elderly"), item.get("stock"), item.get("unit"),
-                days, number(pendingNeed.subtract(stock)), item.get("unit"));
-        String start = body.substring(0, body.indexOf(" còn ") + 5);
-        if (!medications.notifiedToday(connection, Message.NOTICE_MED_LOW, start)) {
-            medications.notifyFamily(connection, resident, Message.NOTICE_MED_LOW, body);
-        }
     }
 
     /** Run every few minutes by the reminder job: reminds the nurses on shift of each due dose not yet recorded. */

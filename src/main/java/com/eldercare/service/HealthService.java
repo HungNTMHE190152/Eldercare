@@ -45,14 +45,20 @@ public final class HealthService {
     private static final int CLOCK_TOLERANCE_MINUTES = 5;
     public static final String MANUAL_SOURCE = "Nhập tay";
 
-    /** Measurement columns in file order: key, column name, plausible minimum and maximum. */
+    /**
+     * Measurement columns in file order: key, column name, minimum and maximum. The limits are the extremes reported in
+     * living people, not normal ranges: they only catch typing mistakes, so a dangerous reading is saved and alerted
+     * (HealthThresholds), never refused. Heart: escape rhythm about 15, atrial flutter about 300. Pressure: shock about
+     * 40, a hypertensive emergency over 350. Temperature: severe hypothermia with vital signs down to 24 °C, heatstroke
+     * survived at 46.5 °C. Glucose: recovery after 13 mg/dL, hyperosmolar state survived at 2420 mg/dL.
+     */
     private static final List<Field> FIELDS = List.of(
-            new Field("heart", "Nhịp tim", "lần/phút", 20, 250),
-            new Field("systolic", "Huyết áp tâm thu", "mmHg", 50, 260),
-            new Field("diastolic", "Huyết áp tâm trương", "mmHg", 30, 160),
+            new Field("heart", "Nhịp tim", "lần/phút", 15, 300),
+            new Field("systolic", "Huyết áp tâm thu", "mmHg", 40, 350),
+            new Field("diastolic", "Huyết áp tâm trương", "mmHg", 20, 250),
             new Field("spo", "SpO2", "%", 50, 100),
-            new Field("temperature", "Nhiệt độ", "°C", 30, 43),
-            new Field("glucose", "Đường huyết", "mg/dL", 20, 600));
+            new Field("temperature", "Nhiệt độ", "°C", 24, 47),
+            new Field("glucose", "Đường huyết", "mg/dL", 10, 2700));
     public static final List<String> HEADER = List.of("Mã cư dân", "Họ tên", "Thời điểm đo (dd/MM/yyyy HH:mm)",
             "Nhịp tim (lần/phút)", "Huyết áp tâm thu (mmHg)", "Huyết áp tâm trương (mmHg)", "SpO2 (%)",
             "Nhiệt độ (°C)", "Đường huyết (mg/dL)");
@@ -233,7 +239,10 @@ public final class HealthService {
                 if (values.isEmpty() && errors.size() == before) {
                     errors.add(where + Message.HEALTH_NO_VALUE);
                 }
-                if (values.containsKey("systolic") && values.containsKey("diastolic")
+                // A blood pressure is one reading of two numbers; half of it means nothing to the doctor.
+                if (values.containsKey("systolic") != values.containsKey("diastolic")) {
+                    errors.add(where + Message.HEALTH_PRESSURE_PAIR);
+                } else if (values.containsKey("systolic")
                         && values.get("systolic").compareTo(values.get("diastolic")) <= 0) {
                     errors.add(where + Message.HEALTH_PRESSURE_ORDER);
                 }

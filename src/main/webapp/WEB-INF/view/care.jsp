@@ -1,5 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
-<%@ page import="com.eldercare.service.CareService, com.eldercare.service.ExamService, com.eldercare.service.MedicationService" %>
+<%@ page import="com.eldercare.service.CareService, com.eldercare.service.ExamService, com.eldercare.service.MedicationService, com.eldercare.constants.Message" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
@@ -325,7 +325,10 @@
                             <tbody><c:forEach items="${pending}" var="item"><tr data-name="<c:out value='${item.elderly}'/>">
                                 <th scope="row"><fmt:formatDate value="${item.scheduled}" pattern="dd/MM HH:mm"/>
                                     <c:if test="${item.today}"> <span class="workflow-status">Hôm nay</span></c:if>
-                                    <c:if test="${not empty item.started}"> <span class="workflow-status status-warn">Đang khám</span></c:if></th>
+                                    <c:choose>
+                                        <c:when test="${item.unfinished}"> <span class="workflow-status status-danger">Chưa ghi kết quả</span></c:when>
+                                        <c:when test="${not empty item.started}"> <span class="workflow-status status-warn">Đang khám</span></c:when>
+                                    </c:choose></th>
                                 <td><c:out value="${item.elderly}"/></td>
                                 <td><c:out value="${item.room}" default="—"/></td>
                                 <td><span class="${item.type == 'ADDITIONAL' ? 'workflow-status status-alert' : ''}">${ExamService.TYPES[item.type]}</span>

@@ -12,7 +12,7 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<%@ include file="video-call-header.jspf" %>
+<%@ include file="app-header.jspf" %>
 <main class="shell portal">
     <div class="workflow-toolbar">
         <div>

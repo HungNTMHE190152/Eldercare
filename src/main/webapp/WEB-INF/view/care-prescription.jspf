@@ -13,21 +13,31 @@
     </c:if>
     <c:if test="${not empty currentMeds}">
         <h3>Thuốc đang dùng hoặc chờ bắt đầu</h3>
-        <p>Đánh dấu thuốc cần ngưng. Thuốc không đánh dấu được giữ nguyên.</p>
+        <p>${review ? 'Chọn Tiếp tục hoặc Ngưng cho từng thuốc.' : 'Đánh dấu thuốc cần ngưng. Thuốc không đánh dấu được giữ nguyên.'}</p>
         <div class="workflow-table-wrap"><table class="workflow-table">
-            <thead><tr><th scope="col">Thuốc</th><th scope="col">Cách dùng</th><th scope="col">Trạng thái</th><th scope="col">Ngưng</th></tr></thead>
+            <thead><tr><th scope="col">Thuốc</th><th scope="col">Cách dùng</th><th scope="col">Trạng thái</th><th scope="col">${review ? 'Tiếp tục / Ngưng' : 'Ngưng'}</th></tr></thead>
             <tbody><c:forEach items="${currentMeds}" var="med"><tr>
                 <th scope="row"><c:out value="${med.name}"/> <c:out value="${med.strength}"/></th>
                 <td><c:out value="${med.line}"/></td>
                 <td><span class="workflow-status"><c:out value="${medStatuses[med.status]}"/></span></td>
+                <c:choose>
+                <%-- A periodic or follow-up exam answers every medicine, so nothing is kept or stopped by oversight. --%>
+                <c:when test="${review}"><c:set var="answer" value="${param['review'.concat(med.id)]}"/>
+                <td class="med-review">
+                    <label class="med-check"><input type="radio" name="review${med.id}" value="keep" required ${answer == 'keep' ? 'checked' : ''}> Tiếp tục</label>
+                    <label class="med-check"><input type="radio" name="review${med.id}" value="stop" ${answer == 'stop' ? 'checked' : ''}> Ngưng</label>
+                </td></c:when>
+                <c:otherwise>
                 <td><input type="checkbox" name="stop" value="${med.id}" aria-label="Ngưng <c:out value='${med.name}'/>"
                     <c:forEach items="${paramValues.stop}" var="stopped">${stopped == med.id.toString() ? 'checked' : ''}</c:forEach>></td>
+                </c:otherwise>
+                </c:choose>
             </tr></c:forEach></tbody>
         </table></div>
     </c:if>
     <%-- New medicines are folded: many periodic exams prescribe nothing. Reopened when the form comes back with one filled in. --%>
     <c:set var="prescribing" value="${false}"/>
-    <c:forEach begin="1" end="8" var="row"><c:if test="${not empty param['medName'.concat(row)]}"><c:set var="prescribing" value="${true}"/></c:if></c:forEach>
+    <c:forEach begin="1" end="8" var="row"><c:if test="${not empty param['medName'.concat(row)] or not empty param['medDose'.concat(row)]}"><c:set var="prescribing" value="${true}"/></c:if></c:forEach>
     <details class="fold" ${prescribing ? 'open' : ''}>
     <summary>Kê thuốc mới <span class="fold-note">Không bắt buộc</span></summary>
     <div class="med-rows" data-allergies="<c:out value='${knownAllergies ? exam.allergies : ""}'/>">

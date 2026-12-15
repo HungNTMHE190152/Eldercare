@@ -1,6 +1,7 @@
 <%@ page pageEncoding="UTF-8" %>
 <%-- Name search and paging for every list of [data-name] items on the page, done in the browser: the lists are
-     small (one centre's residents), and the search still covers the whole list, not just the page shown. --%>
+     small (one centre's residents), and the search still covers the whole list, not just the page shown.
+     A page may set searchPageSize before the include; the default is 10 rows a page. --%>
 <div class="name-search" role="search">
     <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
     <input type="search" class="care-filter" placeholder="Tìm người cao tuổi…" aria-label="Tìm theo tên người cao tuổi" autocomplete="off">
@@ -8,7 +9,7 @@
 </div>
 <script>
 (function () {
-    var PAGE = 10;
+    var PAGE = ${empty searchPageSize ? 10 : searchPageSize};
     var box = document.currentScript.previousElementSibling;
     var input = box.querySelector('input'), clear = box.querySelector('.name-search-clear');
     var plain = function (s) {

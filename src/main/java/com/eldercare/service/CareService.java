@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 
 import static com.eldercare.utils.Jdbc.transaction;
 
@@ -83,7 +84,8 @@ public final class CareService {
 
     /**
      * Doctor's start page: pending exams by time, each with the number of abnormal readings in the 24 hours
-     * before it and whether it is today, then the 10 latest completed exams, and how many residents have alerts.
+     * before it and whether it is today, then every finished exam, newest first (the page shows them 10 at a time),
+     * and how many residents have alerts.
      */
     private Map<String, Object> doctorList(Connection connection, int doctor) throws SQLException {
         LocalDate today = LocalDate.now(CenterTime.ZONE);
@@ -104,8 +106,11 @@ public final class CareService {
                     alerted.add(exam.get("resident"));
                 }
                 exam.put("today", at.toLocalDate().equals(today));
+                // Started on an earlier day and still without a result: the doctor most likely forgot to finish it.
+                var started = (Timestamp) exam.get("started");
+                exam.put("unfinished", started != null && started.toLocalDateTime().toLocalDate().isBefore(today));
                 pending.add(exam);
-            } else if (done.size() < 10) {
+            } else {
                 done.add(exam);
             }
         }
@@ -205,6 +210,8 @@ public final class CareService {
                 data.put("baselineReadings", latest);
             }
             data.put("previous", care.previousExam(connection, resident, id));
+            data.put("nextExam", exams.nextExam(connection, resident, id));
+            data.put("nextDate", exams.nextDate(connection).toString());
             data.putAll(medications.examData(connection, id, resident));
             data.put("knownAllergies", MedicationService.hasAllergies(exam.get("allergies")));
             return data;
@@ -451,12 +458,7 @@ public final class CareService {
 
     // ---- Doctor ----
 
-    /**
-     * Saves the exam result, care recommendation and prescriptions, stops prescriptions the doctor no longer wants,
-     * completes the exam, books the follow-up if any, sends the result and prescriptions to the family and
-     * notifies managers.
-     */
-    /** The doctor starts one of their pending exams, from {@value ExamService#EXAM_MINUTES} minutes before its time. */
+    /** The doctor starts one of their pending exams, from its booked time on. */
     public void startExam(Account doctor, int exam) throws SQLException {
         transaction(connection -> {
             var row = required(care.findExam(connection, exam, doctor.id()));
@@ -464,33 +466,62 @@ public final class CareService {
                 throw new IllegalStateException(Message.EXAM_TAKEN);
             }
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0);
-            LocalDateTime earliest = ((Timestamp) row.get("scheduled")).toLocalDateTime().minusMinutes(ExamService.EXAM_MINUTES);
-            if (now.isBefore(earliest)) {
-                throw new IllegalArgumentException(Message.EXAM_TOO_EARLY.formatted(earliest.format(EXAM_TIME), ExamService.EXAM_MINUTES));
+            LocalDateTime booked = ((Timestamp) row.get("scheduled")).toLocalDateTime();
+            if (now.isBefore(booked)) {
+                throw new IllegalArgumentException(Message.EXAM_TOO_EARLY.formatted(booked.format(EXAM_TIME)));
             }
             care.startExam(connection, exam, doctor.id(), now);
             return null;
         });
     }
 
+    /**
+     * Saves the exam result, care recommendation and prescriptions, stops prescriptions the doctor no longer wants,
+     * completes the exam, books the next exam (required unless one is booked), sends the result and prescriptions to the family and
+     * notifies managers. A periodic or follow-up exam must also review every current medicine and say whether the
+     * care plan stays; managers are only told when it changes.
+     */
     public void recommend(Account doctor, int exam, String symptoms, String findings, String treatment,
                           String recommendation, List<PrescriptionDraft> drafts, List<Integer> stops,
-                          boolean allergyChecked, FollowUp followUp) throws SQLException {
+                          boolean allergyChecked, FollowUp followUp, Review review) throws SQLException {
         transaction(connection -> {
             var row = required(care.findExam(connection, exam, doctor.id()));
+            // Periodic and follow-up results are only taken after "Bắt đầu khám"; the initial exam keeps its own flow.
+            if (!"INITIAL".equals(row.get("type")) && "SCHEDULED".equals(row.get("status"))
+                    && row.get("started") == null) {
+                throw new IllegalStateException(Message.EXAM_NOT_STARTED);
+            }
             int resident = (Integer) row.get("resident");
-            check(care.completeExam(connection, exam, doctor.id(), symptoms, findings, treatment, recommendation),
+            // Doctors do not book exams: each exam books the next one, unless one is already booked.
+            if (followUp == null && exams.nextExam(connection, resident, exam).isEmpty()) {
+                throw new IllegalArgumentException(Message.EXAM_NEXT_REQUIRED);
+            }
+            boolean reviewing = REVIEW_TYPES.contains(row.get("type"));
+            if (reviewing && !Set.of("keep", "adjust").contains(review.plan())) {
+                throw new IllegalArgumentException(Message.EXAM_PLAN_CHOICE);
+            }
+            if (reviewing && !review.medicines().containsAll(medications.currentIds(connection, resident, exam))) {
+                throw new IllegalArgumentException(Message.EXAM_MED_REVIEW);
+            }
+            boolean planKept = reviewing && "keep".equals(review.plan());
+            String advice = planKept ? null : recommendation;
+            if (!planKept && advice == null) {
+                throw new IllegalArgumentException(Message.EXAM_RECOMMENDATION_REQUIRED);
+            }
+            check(care.completeExam(connection, exam, doctor.id(), symptoms, findings, treatment, advice),
                     Message.EXAM_TAKEN);
             LocalDate stayEnds = row.get("stayEnds") == null ? null : LocalDate.parse(row.get("stayEnds").toString());
             var prescribed = medications.prescribe(connection, exam, resident, row.get("allergies"), stayEnds, drafts,
                     stops, allergyChecked);
             if (followUp != null) {
-                exams.bookFollowUp(connection, doctor, resident, followUp.at(), followUp.reason());
+                exams.bookFollowUp(connection, doctor, resident, exam, followUp.at(), followUp.reason());
             }
-            care.notifyManagers(connection, Message.NOTICE_RECOMMENDATION,
-                    Message.NOTICE_RECOMMENDATION_BODY.formatted(row.get("elderly"), doctor.fullName()));
+            if (!planKept) {
+                care.notifyManagers(connection, Message.NOTICE_RECOMMENDATION,
+                        Message.NOTICE_RECOMMENDATION_BODY.formatted(row.get("elderly"), doctor.fullName()));
+            }
             String body = Message.NOTICE_EXAM_RESULT_BODY.formatted(row.get("elderly"), doctor.fullName(), findings,
-                    recommendation);
+                    planKept ? Message.EXAM_PLAN_KEPT : advice);
             if (!prescribed.added().isEmpty()) {
                 body += Message.NOTICE_EXAM_RESULT_MEDS.formatted(String.join("\n- ", prescribed.added()));
             }
@@ -507,6 +538,12 @@ public final class CareService {
 
     /** A follow-up exam the doctor books at the end of an exam. */
     public record FollowUp(LocalDateTime at, String reason) {}
+
+    /** Exams that check on an ongoing treatment, so they review the care plan and current medicines. */
+    public static final Set<String> REVIEW_TYPES = Set.of("PERIODIC", "FOLLOW_UP");
+
+    /** A periodic or follow-up exam's answers: "keep" or "adjust" the care plan, and the medicines it reviewed. */
+    public record Review(String plan, Set<Integer> medicines) {}
 
     // ---- Plans ----
 
