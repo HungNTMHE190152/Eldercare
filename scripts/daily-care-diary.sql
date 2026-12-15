@@ -150,7 +150,7 @@ GO
 INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,Status)
 SELECT DISTINCT p.ElderlyID,CAST(t.ScheduledTime AS date),'DRAFT'
 FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
-WHERE t.Status<>'CANCELLED'
+WHERE (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM dbo.DailyResidentDiaries d
                   WHERE d.ElderlyID=p.ElderlyID AND d.DiaryDate=CAST(t.ScheduledTime AS date));
 GO

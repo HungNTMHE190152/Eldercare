@@ -107,7 +107,6 @@ public final class MedicationServlet extends HttpServlet {
     private String process(HttpServletRequest request, Account account) throws SQLException {
         String action = Validation.text(request.getParameter("action"), 20, true, Message.INVALID_ACTION);
         switch (action) {
-            case "confirm" -> medications.confirm(account, id(request, "exam"));
             case "ask" -> medications.ask(account, id(request, "exam"), text(request, "question", MAX_MESSAGE, Message.MED_QUESTION_REQUIRED.formatted(MAX_MESSAGE)));
             case "answer" -> medications.answer(account, id(request, "exam"), text(request, "answer", MAX_MESSAGE, Message.MED_ANSWER_REQUIRED.formatted(MAX_MESSAGE)));
             case "accept", "reject" -> {

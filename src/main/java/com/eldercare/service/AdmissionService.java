@@ -563,6 +563,8 @@ public final class AdmissionService {
             LocalDate ends = LocalDate.parse(request.get("ends").toString());
             details.put("today", today.toString());
             details.put("canCheckInDate", !today.isBefore(starts) && today.isBefore(ends));
+            details.put("historyRows", splitClinicalLines(details.get("history")));
+            details.put("careRows", splitClinicalLines(details.get("care")));
             if ("ADMITTED".equals(statusText)) {
                 var transfers = admissions.transfersForRequest(connection, id);
                 Map<String, Object> openTransfer = null;
@@ -639,6 +641,28 @@ public final class AdmissionService {
             enrichDisplayFields(details);
             return details;
         }
+    }
+
+    private static List<Map<String, String>> splitClinicalLines(Object raw) {
+        if (!(raw instanceof String text) || text.isBlank()) {
+            return List.of();
+        }
+        var out = new ArrayList<Map<String, String>>();
+        for (String line : text.split("\\r?\\n")) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            int sep = trimmed.indexOf(':');
+            if (sep > 0 && sep <= 36 && sep + 1 < trimmed.length()) {
+                out.add(Map.of(
+                        "label", trimmed.substring(0, sep).trim(),
+                        "value", trimmed.substring(sep + 1).trim()));
+            } else {
+                out.add(Map.of("label", "", "value", trimmed));
+            }
+        }
+        return out;
     }
 
     private static void enrichContract(Map<String, Object> contract) {

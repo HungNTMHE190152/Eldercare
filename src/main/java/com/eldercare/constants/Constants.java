@@ -16,6 +16,10 @@ public final class Constants {
     public static final int MAX_NAME = 150;
     public static final int MAX_EMAIL = 254;
     public static final int MAX_PHONE = 20;
+    /** 2-150 letters, spaces and . ' - (a title such as "BS." is allowed), starting with a letter. */
+    public static final Pattern PERSON_NAME = Pattern.compile("\\p{L}[\\p{L}\\p{M} .'-]{1,149}");
+    /** Vietnamese number: 0 or +84, then 9 digits (mobile) or 10 digits (landline), not starting with 0. */
+    public static final Pattern PHONE = Pattern.compile("(0|\\+84)[1-9][0-9]{8,9}");
     public static final Pattern CCCD = Pattern.compile("[0-9]{12}");
     public static final int MIN_PASSWORD = 15;
     public static final int MAX_PASSWORD = 128;
@@ -72,7 +76,7 @@ public final class Constants {
             "COMPLETED", "Đã hoàn tất", "CANCELLED", "Đã hủy");
     public static final Map<String, String> CARE_TASK_STATUS_LABELS = Map.of(
             "PENDING", "Chưa thực hiện", "IN_PROGRESS", "Đang thực hiện", "COMPLETED", "Đã hoàn thành",
-            "NOT_COMPLETED", "Chưa hoàn thành", "CANCELLED", "Đã hủy");
+            "NOT_COMPLETED", "Chưa hoàn thành", "DEFERRED", "Đề nghị chuyển ca", "CANCELLED", "Đã hủy");
     public static final Map<String, String> CARE_TASK_TYPE_LABELS = Map.of(
             "DAILY_CARE", "Chăm sóc hằng ngày", "NURSING", "Điều dưỡng");
     public static final List<String> CARE_CATEGORIES = List.of(

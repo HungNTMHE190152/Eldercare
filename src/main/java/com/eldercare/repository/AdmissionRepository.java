@@ -769,6 +769,7 @@ public final class AdmissionRepository {
     }
 
     /** Sends an examination notification to every active manager. */
+    /** Managers book the initial exam, so they are told a new resident needs one. */
     public void notifyManagers(Connection connection, String title, String content) throws SQLException {
         update(connection, """
                 INSERT INTO dbo.Notifications (UserID, Title, Content, NotificationType)

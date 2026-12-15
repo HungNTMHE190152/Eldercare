@@ -1,0 +1,76 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Name search and paging for every list of [data-name] items on the page, done in the browser: the lists are
+     small (one centre's residents), and the search still covers the whole list, not just the page shown. --%>
+<div class="name-search" role="search">
+    <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input type="search" class="care-filter" placeholder="Tìm người cao tuổi…" aria-label="Tìm theo tên người cao tuổi" autocomplete="off">
+    <button type="button" class="name-search-clear" aria-label="Xóa nội dung tìm" hidden>×</button>
+</div>
+<script>
+(function () {
+    var PAGE = 10;
+    var box = document.currentScript.previousElementSibling;
+    var input = box.querySelector('input'), clear = box.querySelector('.name-search-clear');
+    var plain = function (s) {
+        return (s || '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
+    };
+    var lists = [];
+    var show = function (list) {
+        var q = plain(input.value);
+        var hits = list.items.filter(function (item) { return plain(item.dataset.name).indexOf(q) >= 0; });
+        var pages = Math.max(1, Math.ceil(hits.length / PAGE));
+        list.page = Math.min(list.page, pages - 1);
+        var from = list.page * PAGE;
+        list.items.forEach(function (item) { item.hidden = true; });
+        hits.slice(from, from + PAGE).forEach(function (item) { item.hidden = false; });
+        var html = '';
+        if (hits.length === 0) {
+            html = '<p class="pager-empty">Không tìm thấy người cao tuổi nào tên “' + input.value.replace(/[<>&"]/g, '') + '”.</p>';
+        } else if (pages > 1) {
+            html = '<span>Hiển thị ' + (from + 1) + '–' + Math.min(from + PAGE, hits.length) + ' / ' + hits.length + '</span>'
+                + '<button type="button" data-page="' + (list.page - 1) + '"' + (list.page === 0 ? ' disabled' : '') + '>‹ Trước</button>';
+            for (var i = 0; i < pages; i++) {
+                html += '<button type="button" data-page="' + i + '"' + (i === list.page ? ' aria-current="page"' : '') + '>' + (i + 1) + '</button>';
+            }
+            html += '<button type="button" data-page="' + (list.page + 1) + '"' + (list.page === pages - 1 ? ' disabled' : '') + '>Sau ›</button>';
+        }
+        list.pager.innerHTML = html;
+        list.pager.hidden = html === '';
+    };
+    var showAll = function () { lists.forEach(show); };
+    document.addEventListener('DOMContentLoaded', function () {
+        var parents = [];
+        document.querySelectorAll('[data-name]').forEach(function (item) {
+            if (parents.indexOf(item.parentElement) < 0) parents.push(item.parentElement);
+        });
+        parents.forEach(function (parent) {
+            var items = Array.from(parent.children).filter(function (item) { return item.matches('[data-name]'); });
+            var pager = document.createElement('nav');
+            pager.className = 'pager';
+            pager.setAttribute('aria-label', 'Phân trang');
+            (parent.closest('.workflow-table-wrap') || parent).after(pager);
+            // Start on the page of an item opened after a failed save, so its error stays in view.
+            var open = items.findIndex(function (item) { return item.open; });
+            var list = { items: items, pager: pager, page: open > 0 ? Math.floor(open / PAGE) : 0 };
+            pager.addEventListener('click', function (event) {
+                var button = event.target.closest('button[data-page]');
+                if (!button || button.disabled) return;
+                list.page = Number(button.dataset.page);
+                show(list);
+            });
+            lists.push(list);
+        });
+        showAll();
+    });
+    input.addEventListener('input', function () {
+        clear.hidden = input.value === '';
+        lists.forEach(function (list) { list.page = 0; });
+        showAll();
+    });
+    clear.addEventListener('click', function () {
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+    });
+})();
+</script>

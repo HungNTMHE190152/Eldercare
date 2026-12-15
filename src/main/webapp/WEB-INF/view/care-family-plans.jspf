@@ -1,0 +1,48 @@
+<%@ page pageEncoding="UTF-8" %>
+<nav class="family-plan-stats" aria-label="Lọc theo tình trạng kế hoạch">
+    <a href="${root}?view=plans" ${empty paginationStatus and empty paginationSearch ? 'aria-current="page"' : ''}>
+        <span>Tất cả kế hoạch</span><strong>${familyPlanTotal}</strong>
+    </a>
+    <a href="${root}?view=plans&amp;status=WAITING_FEEDBACK" ${paginationStatus == 'WAITING_FEEDBACK' and empty paginationSearch ? 'aria-current="page"' : ''}>
+        <span>Cần phản hồi</span><strong>${familyPlanWaiting}</strong>
+    </a>
+    <a href="${root}?view=plans&amp;status=ACTIVE" ${paginationStatus == 'ACTIVE' and empty paginationSearch ? 'aria-current="page"' : ''}>
+        <span>Đang thực hiện</span><strong>${familyPlanActive}</strong>
+    </a>
+</nav>
+<section class="workflow-card workflow-action" aria-labelledby="family-plan-list">
+    <h2 id="family-plan-list">Kế hoạch của người thân</h2>
+    <form class="family-plan-filter" method="get" action="${root}">
+        <input type="hidden" name="view" value="plans">
+        <label>Tìm kế hoạch<input type="search" name="q" maxlength="100" placeholder="Tên kế hoạch, tên người già hoặc mã"
+             value="<c:out value='${paginationSearch}'/>"></label>
+        <label>Trạng thái<select name="status">
+            <option value="">Tất cả trạng thái</option>
+            <c:forEach items="${['WAITING_FEEDBACK','REVISION_REQUIRED','FAMILY_ACCEPTED','CONFIRMED','ACTIVE','SUPERSEDED','COMPLETED','CANCELLED']}" var="filterState">
+                <option value="${filterState}" ${paginationStatus == filterState ? 'selected' : ''}><c:out value="${labels[filterState]}"/></option>
+            </c:forEach>
+        </select></label>
+        <button class="button button-outline" type="submit">Áp dụng bộ lọc</button>
+    </form>
+    <c:if test="${empty plans}">
+        <div class="care-empty"><p>${familyPlanTotal == 0 ? 'Trung tâm chưa gửi kế hoạch chăm sóc nào.' : 'Không có kế hoạch phù hợp với bộ lọc.'}</p>
+            <c:if test="${familyPlanTotal > 0}"><a class="quiet-link" href="${root}?view=plans">Xóa bộ lọc</a></c:if>
+        </div>
+    </c:if>
+    <c:forEach items="${plans}" var="familyPlan">
+        <article class="family-plan-row ${familyPlan.status == 'WAITING_FEEDBACK' ? 'family-plan-pending' : ''}">
+            <div>
+                <small>Kế hoạch #${familyPlan.id} · <c:out value="${familyPlan.elderly}"/></small>
+                <h3><c:out value="${familyPlan.title}"/></h3>
+                <p><fmt:parseDate parseLocale="en" value="${familyPlan.starts}" pattern="yyyy-MM-dd" var="familyStart"/>
+                    <fmt:formatDate value="${familyStart}" pattern="dd/MM/yyyy"/>
+                    <c:if test="${not empty familyPlan.ends}"> – <fmt:parseDate parseLocale="en" value="${familyPlan.ends}" pattern="yyyy-MM-dd" var="familyEnd"/><fmt:formatDate value="${familyEnd}" pattern="dd/MM/yyyy"/></c:if>
+                </p>
+            </div>
+            <div class="family-plan-row-actions">
+                <span class="workflow-status ${familyPlan.status == 'WAITING_FEEDBACK' ? 'status-warn' : ''}"><c:out value="${labels[familyPlan.status]}" default="${familyPlan.status}"/></span>
+                <a class="button ${familyPlan.status == 'WAITING_FEEDBACK' ? '' : 'button-outline'} button-compact" href="${root}/plan/${familyPlan.id}">${familyPlan.status == 'WAITING_FEEDBACK' ? 'Xem và phản hồi' : 'Xem chi tiết'}</a>
+            </div>
+        </article>
+    </c:forEach>
+</section>

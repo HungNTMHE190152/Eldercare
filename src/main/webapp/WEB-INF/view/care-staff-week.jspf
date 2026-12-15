@@ -1,0 +1,85 @@
+<%@ page pageEncoding="UTF-8" %>
+<fmt:parseDate value="${staffWeekStart}" pattern="yyyy-MM-dd" var="staffStartDate"/>
+<fmt:parseDate value="${staffWeekEnd}" pattern="yyyy-MM-dd" var="staffEndDate"/>
+<section class="staff-week-banner draft-resident">
+    <div>
+        <p>Thứ Hai đến Chủ nhật</p>
+        <h2><fmt:formatDate value="${staffStartDate}" pattern="dd/MM/yyyy"/> – <fmt:formatDate value="${staffEndDate}" pattern="dd/MM/yyyy"/></h2>
+    </div>
+    <span class="workflow-status">${staffWeekTaskCount} công việc hiển thị</span>
+</section>
+<section class="workflow-card staff-week-card">
+    <nav class="staff-week-navigation" aria-label="Điều hướng lịch tuần">
+        <c:forEach items="${[staffWeekPrevious, staffCurrentWeek, staffWeekNext]}" var="weekLink" varStatus="index">
+            <c:url value="/care" var="weekUrl">
+                <c:param name="view" value="tasks"/>
+                <c:param name="week" value="${weekLink}"/>
+                <c:param name="status" value="${taskFilterStatus}"/>
+                <c:param name="q" value="${taskFilterSearch}"/>
+            </c:url>
+            <a class="button ${index.index == 1 ? '' : 'button-outline'}" href="<c:out value='${weekUrl}'/>">${index.index == 0 ? '← Tuần trước' : index.index == 1 ? 'Tuần hiện tại' : 'Tuần sau →'}</a>
+        </c:forEach>
+    </nav>
+    <form class="staff-week-filters" method="get" action="${root}">
+        <input type="hidden" name="view" value="tasks">
+        <label>Ngày trong tuần<input type="date" name="week" value="${staffWeekStart}"></label>
+        <label>Tìm người già hoặc công việc<input type="search" name="q" maxlength="100" value="${fn:escapeXml(taskFilterSearch)}" placeholder="Nhập tên hoặc công việc"></label>
+        <label>Trạng thái<select name="status">
+            <option value="ALL">Tất cả trạng thái</option>
+            <c:forEach items="${taskLabels}" var="state">
+                <c:if test="${state.key != 'CANCELLED'}">
+                    <option value="${state.key}" ${taskFilterStatus == state.key ? 'selected' : ''}><c:out value="${state.value}"/></option>
+                </c:if>
+            </c:forEach>
+        </select></label>
+        <button class="button button-outline" type="submit">Xem lịch</button>
+        <c:if test="${not empty taskFilterSearch or taskFilterStatus != 'ALL'}"><a class="quiet-link" href="${root}?view=tasks&amp;week=${staffWeekStart}">Xóa lọc</a></c:if>
+    </form>
+</section>
+<section class="workflow-card staff-week-card">
+    <h2>Thời khóa biểu làm việc</h2>
+    <p>Chọn một công việc để xem hướng dẫn, bắt đầu thực hiện và gửi báo cáo cho Quản lý.</p>
+    <c:if test="${empty tasks}"><p>Tuần này chưa có công việc phù hợp.</p></c:if>
+    <div class="staff-week-scroll">
+        <table class="staff-week-grid">
+            <thead><tr>
+                <th scope="col">Ca làm</th>
+                <c:forEach items="${staffWeekDays}" var="day">
+                    <fmt:parseDate value="${day}" pattern="yyyy-MM-dd" var="columnDay"/>
+                    <th scope="col" class="${day == today ? 'staff-week-today' : ''}">
+                        <fmt:formatDate value="${columnDay}" pattern="EEEE"/>
+                        <small><fmt:formatDate value="${columnDay}" pattern="dd/MM"/>${day == today ? ' · Hôm nay' : ''}</small>
+                    </th>
+                </c:forEach>
+            </tr></thead>
+            <tbody>
+                <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
+                    <tr>
+                        <th scope="row"><c:out value="${states[shift.key]}"/><small>${shift.value}–${CareService.SHIFT_ENDS[shift.key]}</small></th>
+                        <c:forEach items="${staffWeekDays}" var="day">
+                            <td class="${day == today ? 'staff-week-today' : ''}">
+                                <c:if test="${empty staffWeekGrid[shift.key][day]}"><span class="staff-week-empty" aria-label="Không có công việc">—</span></c:if>
+                                <c:forEach items="${staffWeekGrid[shift.key][day]}" var="slot">
+                                    <c:url value="/care/task/${slot.id}" var="slotUrl">
+                                        <c:param name="week" value="${staffWeekStart}"/>
+                                        <c:param name="q" value="${taskFilterSearch}"/>
+                                        <c:param name="status" value="${taskFilterStatus}"/>
+                                    </c:url>
+                                    <a class="staff-week-task" data-task-status="<c:out value='${slot.status}'/>" href="<c:out value='${slotUrl}'/>">
+                                        <small><fmt:formatDate value="${slot.scheduled}" pattern="HH:mm"/><c:if test="${fn:substring(slot.localTime, 0, 10) != day}"> · <fmt:formatDate value="${slot.scheduled}" pattern="dd/MM"/></c:if></small>
+                                        <strong><c:out value="${slot.title}"/></strong>
+                                        <c:if test="${slot.category == 'MEDICATION'}"><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if>
+                                        <span><c:out value="${slot.elderly}"/></span>
+                                        <small><c:out value="${slot.location}" default="Chưa xác định khu vực"/></small>
+                                        <span class="staff-week-status"><c:choose><c:when test="${slot.status == 'CANCELLED' and not empty slot.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[slot.status]}" default="${slot.status}"/></c:otherwise></c:choose></span>
+                                    </a>
+                                </c:forEach>
+                            </td>
+                        </c:forEach>
+                    </tr>
+                </c:forEach>
+            </tbody>
+        </table>
+    </div>
+    <p class="staff-week-note">Công việc thuộc ca cũ vẫn hiển thị giờ thực hiện đã lưu.</p>
+</section>

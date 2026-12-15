@@ -62,9 +62,9 @@ public final class PortalService {
 
     private void family(Account account, List<Card> cards) throws SQLException {
         var orders = list(medications.page(account).get("orders"));
-        cards.add(new Card("Đơn thuốc chờ xác nhận", count(orders, "status", "WAITING_FAMILY"), "đơn",
-                "Bác sĩ đã kê đơn. Hãy xem, hỏi bác sĩ nếu cần, rồi xác nhận và mua thuốc.",
-                "Không có đơn thuốc nào chờ bạn.", "/medications", false));
+        cards.add(new Card("Đơn thuốc cần mua", count(orders, "status", "CONFIRMED"), "đơn",
+                "Bác sĩ đã kê đơn. Hãy mua thuốc theo đơn và gửi điều dưỡng; có thắc mắc thì hỏi bác sĩ.",
+                "Không có đơn thuốc nào cần mua.", "/medications", false));
         var plans = list(care.list(account).get("plans"));
         cards.add(new Card("Kế hoạch chăm sóc chờ góp ý", count(plans, "status", "WAITING_FEEDBACK"), "kế hoạch",
                 "Trung tâm đã gửi kế hoạch chăm sóc. Hãy đọc và góp ý hoặc đồng ý.",
@@ -76,6 +76,13 @@ public final class PortalService {
     }
 
     private void doctor(Account account, List<Card> cards) throws SQLException {
+        @SuppressWarnings("unchecked")
+        var states = (Map<String, Integer>) exams.board().get("counts");
+        int overdue = states.getOrDefault("OVERDUE_PERIODIC", 0);
+        cards.add(new Card("Cần đặt lịch khám định kỳ", states.getOrDefault("TO_BOOK_PERIODIC", 0), "người",
+                overdue > 0 ? overdue + " người đã quá hạn khám định kỳ. Hãy đặt lịch khám cho họ."
+                        : "Sắp đến hạn khám trong %d ngày tới. Hãy đặt lịch khám.".formatted(ExamService.REMIND_DAYS),
+                "Mọi cư dân đều đã có lịch khám định kỳ.", "/care/exams#dinh-ky", overdue > 0));
         var start = care.list(account);
         var pending = list(start.get("pending"));
         cards.add(new Card("Lịch khám hôm nay", count(pending, "today", true), "lượt",
@@ -88,7 +95,7 @@ public final class PortalService {
                 "Không có chỉ số bất thường.", "/care", alerts > 0));
         var questions = list(medications.page(account).get("orders"));
         cards.add(new Card("Câu hỏi về đơn thuốc", questions.size(), "câu hỏi",
-                "Người thân đang chờ bạn giải thích đơn thuốc trước khi xác nhận.",
+                "Người thân đang chờ bạn giải thích đơn thuốc.",
                 "Không có câu hỏi nào chờ trả lời.", "/medications", false));
     }
 
@@ -96,12 +103,11 @@ public final class PortalService {
         var board = exams.board();
         @SuppressWarnings("unchecked")
         var states = (Map<String, Integer>) board.get("counts");
-        int overdue = states.getOrDefault("OVERDUE", 0);
-        int due = overdue + states.getOrDefault("DUE_SOON", 0);
-        cards.add(new Card("Cần đặt lịch khám", due, "người",
-                overdue > 0 ? overdue + " người đã quá hạn khám. Hãy đặt lịch và phân công bác sĩ."
-                        : "Sắp đến hạn khám trong %d ngày tới. Hãy đặt lịch và phân công bác sĩ.".formatted(ExamService.REMIND_DAYS),
-                "Mọi cư dân đều đã có lịch khám.", "/care/exams", overdue > 0));
+        int overdue = states.getOrDefault("OVERDUE_INITIAL", 0);
+        cards.add(new Card("Cần đặt lịch khám ban đầu", states.getOrDefault("TO_BOOK_INITIAL", 0), "người",
+                overdue > 0 ? overdue + " người mới vào ở đã quá hạn khám ban đầu. Hãy đặt lịch và chọn bác sĩ."
+                        : "Người mới vào ở cần khám ban đầu trong %d ngày sau check-in. Hãy đặt lịch và chọn bác sĩ.".formatted(ExamService.INITIAL_EXAM_DAYS),
+                "Mọi người mới vào ở đều đã có lịch khám ban đầu.", "/care/exams#ban-dau", overdue > 0));
         LocalDate today = LocalDate.now(CenterTime.ZONE);
         int examsToday = (int) list(board.get("exams")).stream()
                 .filter(exam -> at(exam.get("scheduled")).toLocalDate().equals(today)).count();
@@ -165,7 +171,7 @@ public final class PortalService {
             int short_ = (int) stock.stream().filter(item -> "ACTIVE".equals(item.get("status"))
                     && item.get("shortage") != null).count();
             cards.add(new Card("Thuốc chờ nhận từ gia đình", waiting, "thuốc",
-                    "Gia đình đã xác nhận đơn và sẽ mang thuốc đến. Kiểm tra kỹ khi nhận."
+                    "Bác sĩ đã kê đơn, gia đình sẽ mang thuốc đến. Kiểm tra kỹ khi nhận."
                             + (short_ > 0 ? " " + short_ + " thuốc đang dùng còn thiếu cho cả đợt." : ""),
                     "Không có thuốc nào chờ nhận.", "/medications", false));
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE);
