@@ -93,14 +93,15 @@ public final class VideoCallRepository {
                        a.StaffID AS staffId, a.ScheduledAt AS scheduledAt, a.DurationMinutes AS duration,
                        a.ConfirmedAt AS confirmedAt, a.SessionCode AS sessionCode, a.StartedAt AS startedAt,
                        a.EndedAt AS endedAt, a.Status AS status, a.ElderlyConsent AS elderlyConsent,
-                       a.ReviewNote AS reviewNote,
+                       a.ReviewedBy AS reviewedBy, a.ReviewNote AS reviewNote,
                        e.FullName AS elderly, e.UserID AS elderlyUserId, uf.FullName AS family,
-                       us.FullName AS staff,
+                       us.FullName AS staff, ur.FullName AS reviewer,
                        loc.location AS location
                 FROM dbo.FamilyAppointments a WITH (UPDLOCK, HOLDLOCK)
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
                 JOIN dbo.Users uf ON uf.UserID = a.FamilyUserID
                 LEFT JOIN dbo.Users us ON us.UserID = a.StaffID
+                LEFT JOIN dbo.Users ur ON ur.UserID = a.ReviewedBy
                 OUTER APPLY (
                     SELECT TOP (1)
                            CONCAT(l.BuildingName, N' · Tầng ', l.FloorNumber, N' · Phòng ', rm.RoomNumber, N' · Giường ', b.BedNumber) AS location
@@ -287,6 +288,31 @@ public final class VideoCallRepository {
                 VALUES (?, ?, ?, ?, ?, ?, ?, 'SCHEDULED', 'VIDEO_CALL', ?, ?)
                 """, familyUserId, elderlyId, staffId, requestedAt, scheduledAt, durationMinutes,
                 confirmedAt, purpose, reviewNote);
+    }
+
+    public int insertDirectCallback(Connection connection, int familyUserId, int elderlyId, int callerUserId,
+                                    LocalDateTime now, int durationMinutes, Boolean elderlyConsent,
+                                    String purpose, String reviewNote) throws SQLException {
+        return insert(connection, """
+                INSERT INTO dbo.FamilyAppointments
+                    (FamilyUserID, ElderlyID, StaffID, RequestedAt, ScheduledAt, DurationMinutes,
+                     ConfirmedAt, Status, ElderlyConsent, AppointmentType, ReviewedBy, ReviewedAt, Purpose, ReviewNote)
+                OUTPUT inserted.AppointmentID
+                VALUES (?, ?, NULL, ?, ?, ?, ?, 'SCHEDULED', ?, 'VIDEO_CALL', ?, ?, ?, ?)
+                """, familyUserId, elderlyId, now, now, durationMinutes, now, elderlyConsent,
+                callerUserId, now, purpose, reviewNote);
+    }
+
+    public void setSessionCode(Connection connection, int id, String sessionCode) throws SQLException {
+        update(connection, "UPDATE dbo.FamilyAppointments SET SessionCode = ? WHERE AppointmentID = ?", sessionCode, id);
+    }
+
+    public boolean hasActiveDirectOrLiveCall(Connection connection, int familyUserId, int elderlyId) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) AppointmentID FROM dbo.FamilyAppointments
+                WHERE FamilyUserID = ? AND ElderlyID = ? AND AppointmentType = 'VIDEO_CALL'
+                  AND (Status = 'IN_PROGRESS' OR (Status = 'SCHEDULED' AND StaffID IS NULL AND SessionCode IS NOT NULL))
+                """, familyUserId, elderlyId).isEmpty();
     }
 
     public void assignStaff(Connection connection, int id, Integer staffId, int reviewedBy,
