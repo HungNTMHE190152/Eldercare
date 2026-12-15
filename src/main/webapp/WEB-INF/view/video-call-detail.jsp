@@ -127,10 +127,6 @@
                     <button class="button" name="action" value="recall" type="submit">Gọi lại trực tiếp ngay →</button>
                 </form>
             </div>
-            <p>
-                Cuộc gọi trước đã kết thúc (<strong><c:out value="${call.statusLabel}"/></strong>).
-                Bạn có thể bấm <strong>Gọi lại trực tiếp ngay</strong> để kết nối thẳng giữa người thân và cư dân như Zalo mà không cần đặt lịch lại hay chờ nhân viên chăm sóc hỗ trợ.
-            </p>
         </section>
     </c:if>
 
