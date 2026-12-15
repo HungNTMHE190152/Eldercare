@@ -661,9 +661,9 @@ public final class CareService {
     public void reportTask(Account staff, int taskId, String outcome, LocalDateTime actualTime,
                            String result, String notes, boolean incident) throws SQLException {
         requireCareWorker(staff);
-        validateReport(outcome, actualTime, result);
         transaction(connection -> {
             var task = required(care.lockTask(connection, taskId, staff.id()));
+            validateReport(outcome, actualTime, result, dateTimeValue(task.get("scheduled")));
             if (!"IN_PROGRESS".equals(task.get("status")) || task.get("reportedAt") != null) {
                 throw new IllegalStateException(Message.TASK_ALREADY_REPORTED);
             }
@@ -694,9 +694,9 @@ public final class CareService {
     public void reviseTaskReport(Account staff, int taskId, int diaryId, String outcome, LocalDateTime actualTime,
                                  String result, String notes, boolean incident) throws SQLException {
         requireCareWorker(staff);
-        validateReport(outcome, actualTime, result);
         transaction(connection -> {
             var task = required(care.lockTask(connection, taskId, staff.id()));
+            validateReport(outcome, actualTime, result, dateTimeValue(task.get("scheduled")));
             if (task.get("reportedAt") == null || !"REVISION_REQUIRED".equals(task.get("diaryStatus"))) {
                 throw new IllegalStateException(Message.DIARY_WRONG_STEP);
             }
@@ -826,11 +826,15 @@ public final class CareService {
         });
     }
 
-    private static void validateReport(String outcome, LocalDateTime actualTime, String result) {
+    private static void validateReport(String outcome, LocalDateTime actualTime, String result,
+                                       LocalDateTime scheduledTime) {
         if (!List.of("COMPLETED", "NOT_COMPLETED", "CANCELLED", "DEFERRED").contains(outcome)
-                || actualTime == null || actualTime.isAfter(LocalDateTime.now(CenterTime.ZONE))
+                || actualTime == null
                 || result == null || result.isBlank()) {
             throw new IllegalArgumentException(Message.TASK_REPORT_REQUIRED);
+        }
+        if (actualTime.isBefore(scheduledTime) || actualTime.isAfter(LocalDateTime.now(CenterTime.ZONE))) {
+            throw new IllegalArgumentException(Message.TASK_ACTUAL_TIME_INVALID);
         }
     }
 

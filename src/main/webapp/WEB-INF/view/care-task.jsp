@@ -99,7 +99,9 @@
                     </select>
                 </label>
                 <label>Thời gian thực hiện thực tế
-                    <input type="datetime-local" name="actualTime" value="${fn:escapeXml(not empty param.actualTime ? param.actualTime : now)}" required>
+                    <input type="datetime-local" name="actualTime" min="${task.localTime}" max="${now}"
+                           value="${fn:escapeXml(not empty param.actualTime ? param.actualTime : now)}" required>
+                    <small>Thời gian phải từ lúc dự kiến đến hiện tại.</small>
                 </label>
                 <label>Kết quả thực hiện hoặc lý do chưa hoàn thành
                     <textarea name="result" maxlength="4000" rows="4" required placeholder="Nếu chưa hoàn thành, hãy ghi rõ lý do và tình trạng thực tế."><c:out value="${not empty param.taskId ? param.result : task.result}"/></textarea>
@@ -146,7 +148,8 @@
                         </select>
                     </label>
                     <label>Thời gian thực hiện
-                        <input type="datetime-local" name="actualTime" value="${not empty param.actualTime ? fn:escapeXml(param.actualTime) : performedTimeValue}" required>
+                        <input type="datetime-local" name="actualTime" min="${task.localTime}" max="${now}"
+                               value="${not empty param.actualTime ? fn:escapeXml(param.actualTime) : performedTimeValue}" required>
                     </label>
                     <label>Kết quả hoặc lý do / tình trạng
                         <textarea name="result" maxlength="4000" rows="4" required><c:out value="${not empty param.result ? param.result : task.result}"/></textarea>
