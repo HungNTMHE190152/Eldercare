@@ -115,6 +115,7 @@ public final class CareRepository {
                 LEFT JOIN dbo.FacilityLocations l ON l.FloorID=s.FloorID
                 WHERE p.Status='ACTIVE' AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 ORDER BY CASE WHEN t.CareCategory='MEDICATION' AND t.Status IN ('PENDING','IN_PROGRESS') THEN 0 ELSE 1 END,
+                         t.ScheduledTime DESC,
                          CASE WHEN t.Status IN ('PENDING','IN_PROGRESS') THEN 0 ELSE 1 END,t.TaskID DESC
                 """);
     }
