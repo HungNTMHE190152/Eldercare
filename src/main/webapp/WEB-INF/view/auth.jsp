@@ -40,7 +40,7 @@
                     <option value="Elderly" ${accountType == 'Elderly' ? 'selected' : ''}>Người cao tuổi / Cư dân</option>
                 </select>
                 <label for="fullName">Họ và tên</label>
-                <input id="fullName" name="fullName" autocomplete="name" maxlength="150" value="<c:out value='${fullName}' />" required>
+                <input id="fullName" name="fullName" autocomplete="name" minlength="2" maxlength="150" pattern="\p{L}[\p{L}\p{M} .'\-]+" value="<c:out value='${fullName}' />" required>
                 <div id="cccd-group" style="${accountType == 'Elderly' ? '' : 'display:none;'}">
                     <label for="citizenId">Số CCCD <small>(12 chữ số — để liên kết hồ sơ cư dân)</small></label>
                     <input id="citizenId" name="citizenId" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="Ví dụ: 001046012345" value="<c:out value='${citizenId}' />" ${accountType == 'Elderly' ? 'required' : ''}>
@@ -49,16 +49,16 @@
             <label for="email">Email</label>
             <input id="email" name="email" type="email" autocomplete="${registering ? 'email' : 'username'}" maxlength="254" value="<c:out value='${email}' />" required>
             <c:if test="${registering}">
-                <label for="phone">Số điện thoại <span>(không bắt buộc)</span></label>
-                <input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="20" value="<c:out value='${phone}' />">
+                <label for="phone">Số điện thoại <span>(không bắt buộc — bắt đầu bằng 0 hoặc +84)</span></label>
+                <input id="phone" name="phone" type="tel" autocomplete="tel" maxlength="13" pattern="(0|\+84)[1-9][0-9]{8,9}" value="<c:out value='${phone}' />">
             </c:if>
             <label for="password">Mật khẩu</label>
             <c:choose>
                 <c:when test="${registering}">
-                    <input id="password" name="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" aria-describedby="password-help" required>
-                    <small id="password-help">Dùng từ 15 đến 128 ký tự.</small>
+                    <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" aria-describedby="password-help" required>
+                    <small id="password-help">Tối thiểu 8 ký tự, gồm ít nhất 1 chữ hoa và 1 ký tự đặc biệt.</small>
                     <label for="confirmPassword">Nhập lại mật khẩu</label>
-                    <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="15" maxlength="128" required>
+                    <input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
                 </c:when>
                 <c:otherwise>
                     <input id="password" name="password" type="password" autocomplete="current-password" maxlength="128" required>

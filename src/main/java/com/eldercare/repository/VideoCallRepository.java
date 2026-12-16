@@ -1,5 +1,7 @@
 package com.eldercare.repository;
 
+import com.eldercare.utils.DataProtection;
+
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.LocalDate;
@@ -49,7 +51,7 @@ public final class VideoCallRepository {
             """;
 
     public List<Map<String, Object>> familyCalls(Connection connection, int familyUserId) throws SQLException {
-        return rows(connection, CALL_SELECT + """
+        return decryptPhones(rows(connection, CALL_SELECT + """
                 AND a.FamilyUserID = ?
                 ORDER BY CASE a.Status
                     WHEN 'IN_PROGRESS' THEN 0
@@ -57,11 +59,11 @@ public final class VideoCallRepository {
                     WHEN 'PENDING' THEN 2
                     ELSE 3 END,
                     ISNULL(a.ScheduledAt, a.RequestedAt) DESC, a.AppointmentID DESC
-                """, familyUserId);
+                """, familyUserId));
     }
 
     public List<Map<String, Object>> elderlyCalls(Connection connection, int elderlyUserId) throws SQLException {
-        return rows(connection, CALL_SELECT + """
+        return decryptPhones(rows(connection, CALL_SELECT + """
                 AND e.UserID = ?
                 ORDER BY CASE a.Status
                     WHEN 'IN_PROGRESS' THEN 0
@@ -69,22 +71,29 @@ public final class VideoCallRepository {
                     WHEN 'PENDING' THEN 2
                     ELSE 3 END,
                     ISNULL(a.ScheduledAt, a.RequestedAt) DESC, a.AppointmentID DESC
-                """, elderlyUserId);
+                """, elderlyUserId));
     }
 
     public List<Map<String, Object>> staffCalls(Connection connection) throws SQLException {
-        return rows(connection, CALL_SELECT + """
+        return decryptPhones(rows(connection, CALL_SELECT + """
                 ORDER BY CASE a.Status
                     WHEN 'IN_PROGRESS' THEN 0
                     WHEN 'SCHEDULED' THEN CASE WHEN a.StaffID IS NULL THEN 1 ELSE 2 END
                     WHEN 'PENDING' THEN 3
                     ELSE 4 END,
                     ISNULL(a.ScheduledAt, a.RequestedAt) ASC, a.AppointmentID DESC
-                """);
+                """));
     }
 
     public Map<String, Object> findCall(Connection connection, int id) throws SQLException {
-        return one(connection, CALL_SELECT + " AND a.AppointmentID = ?", id);
+        var row = one(connection, CALL_SELECT + " AND a.AppointmentID = ?", id);
+        DataProtection.decryptField(row, "familyPhone");
+        return row;
+    }
+
+    private static List<Map<String, Object>> decryptPhones(List<Map<String, Object>> calls) {
+        calls.forEach(row -> DataProtection.decryptField(row, "familyPhone"));
+        return calls;
     }
 
     public Map<String, Object> lockCall(Connection connection, int id) throws SQLException {

@@ -13,8 +13,8 @@ public final class Message {
 
     // Sign in and registration
     public static final String LOGIN_CHECK_EMAIL_PASSWORD = "Hãy kiểm tra địa chỉ email và mật khẩu.";
-    public static final String REGISTER_INVALID = "Kiểm tra thông tin và nhập hai mật khẩu giống nhau, ít nhất %d ký tự.";
-    public static final String REGISTER_ELDERLY_INVALID = "Kiểm tra họ tên, email, số CCCD 12 chữ số và nhập hai mật khẩu giống nhau, từ %d đến %d ký tự.";
+    public static final String REGISTER_INVALID = "Kiểm tra thông tin và nhập hai mật khẩu giống nhau, tối thiểu %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
+    public static final String REGISTER_ELDERLY_INVALID = "Kiểm tra họ tên, email, số CCCD 12 chữ số và nhập hai mật khẩu giống nhau, từ %d đến %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String REGISTER_EMAIL_TAKEN = "Email này đã được sử dụng. Bạn có thể đăng nhập bằng email đó.";
     public static final String CCCD_ELDERLY_USER_TAKEN = "Số CCCD này đã được đăng ký cho một tài khoản cư dân khác.";
     public static final String LOGIN_FAILED = "Email hoặc mật khẩu chưa đúng, hoặc tài khoản đang bị khóa.";
@@ -26,7 +26,7 @@ public final class Message {
 
     // Account administration
     public static final String ADMIN_UNAVAILABLE = "Tạm thời không thể truy cập dữ liệu tài khoản.";
-    public static final String ACCOUNT_FORM_INVALID = "Kiểm tra thông tin tài khoản và nhập hai mật khẩu giống nhau từ %d đến %d ký tự.";
+    public static final String ACCOUNT_FORM_INVALID = "Kiểm tra thông tin tài khoản và nhập hai mật khẩu giống nhau từ %d đến %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String EMAIL_TAKEN = "Email này đã được sử dụng.";
     public static final String RESIDENT_ACCOUNT_CREATED = "Đã tạo và liên kết tài khoản Cư dân.";
     public static final String ACCOUNT_CREATED_PREFIX = "Đã tạo tài khoản ";
@@ -48,7 +48,7 @@ public final class Message {
     public static final String PROFILE_CHANGED = "Tài khoản vừa thay đổi. Vui lòng tải lại hồ sơ.";
     public static final String PROFILE_UPDATED = "Đã cập nhật hồ sơ.";
     public static final String EMAIL_CHANGE_NEEDS_PASSWORD = "Nhập đúng mật khẩu hiện tại để thay đổi email đăng nhập.";
-    public static final String NEW_PASSWORD_INVALID = "Nhập mật khẩu hiện tại và dùng từ %d đến %d ký tự cho mật khẩu mới.";
+    public static final String NEW_PASSWORD_INVALID = "Nhập mật khẩu hiện tại và dùng từ %d đến %d ký tự cho mật khẩu mới, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String NEW_PASSWORD_MISMATCH = "Xác nhận mật khẩu mới chưa khớp.";
     public static final String NEW_PASSWORD_SAME = "Mật khẩu mới phải khác mật khẩu hiện tại.";
     public static final String CURRENT_PASSWORD_WRONG = "Mật khẩu hiện tại không đúng hoặc tài khoản vừa thay đổi.";
@@ -58,7 +58,7 @@ public final class Message {
     public static final String RESET_EMAIL_INVALID = "Vui lòng nhập email hợp lệ.";
     public static final String RESET_NOT_CONFIGURED = "Dịch vụ gửi OTP chưa được cấu hình.";
     public static final String RESET_BUSY = "Hệ thống đang bận. Vui lòng thử lại sau.";
-    public static final String RESET_FORM_INVALID = "Nhập OTP gồm %d số và hai mật khẩu mới giống nhau, từ %d đến %d ký tự.";
+    public static final String RESET_FORM_INVALID = "Nhập OTP gồm %d số và hai mật khẩu mới giống nhau, từ %d đến %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String RESET_CODE_REJECTED = "Mã OTP không đúng, đã hết hạn hoặc đã hết lượt thử.";
     public static final String RESET_UNAVAILABLE = "Đặt lại mật khẩu tạm thời không khả dụng.";
 

@@ -1,6 +1,7 @@
 package com.eldercare.repository;
 
 import com.eldercare.dto.AdmissionEnrollment;
+import com.eldercare.utils.DataProtection;
 import com.eldercare.utils.MedicalFormParser;
 
 import java.math.BigDecimal;
@@ -383,7 +384,7 @@ public final class AdmissionRepository {
 
     /** Elderly person, family member, room type, reserved bed and optional co-rooming companion of a request. */
     public Map<String, Object> details(Connection connection, int id) throws SQLException {
-        return one(connection, """
+        var row = one(connection, """
                 SELECT e.FullName AS elderly, e.CitizenId AS elderlyCccd, e.DateOfBirth AS birth, e.Gender AS gender, e.Address AS address,
                        e.MedicalHistory AS history, e.Allergies AS allergies, a.CareRequirements AS care,
                        a.ReviewNote AS reviewNote, a.RequestDate AS requestedAt, a.ReviewedAt AS reviewedAt,
@@ -426,6 +427,8 @@ public final class AdmissionRepository {
                 ) comp
                 WHERE a.RequestID = ?
                 """, id);
+        DataProtection.decryptField(row, "phone");
+        return row;
     }
 
     public List<Map<String, Object>> requestServices(Connection connection, int id) throws SQLException {

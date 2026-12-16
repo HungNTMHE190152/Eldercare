@@ -84,7 +84,7 @@ public final class PasswordResetServlet extends HttpServlet {
         String code = Validation.trimmed(request.getParameter("code"));
         String password = Validation.raw(request.getParameter("password"));
         try {
-            if (!Constants.OTP.matcher(code).matches() || !Validation.isPasswordLength(password)
+            if (!Constants.OTP.matcher(code).matches() || !Validation.isValidPassword(password)
                     || !password.equals(Validation.raw(request.getParameter("confirmPassword")))) {
                 response.setStatus(400);
                 render(request, response, true, Message.RESET_FORM_INVALID.formatted(Constants.OTP_LENGTH, Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));

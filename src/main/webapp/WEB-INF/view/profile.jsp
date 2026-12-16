@@ -40,8 +40,8 @@
             <form class="workflow-action" method="post">
                 <input type="hidden" name="csrf" value="${csrf}">
                 <label>Mật khẩu hiện tại<input type="password" name="currentPassword" autocomplete="current-password" maxlength="128" required></label>
-                <label>Mật khẩu mới <small>15 đến 128 ký tự.</small><input type="password" name="newPassword" autocomplete="new-password" minlength="15" maxlength="128" required></label>
-                <label>Xác nhận mật khẩu mới<input type="password" name="confirmPassword" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+                <label>Mật khẩu mới <small>Tối thiểu 8 ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.</small><input type="password" name="newPassword" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+                <label>Xác nhận mật khẩu mới<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="128" required></label>
                 <button class="button" name="action" value="password">Đổi mật khẩu</button>
             </form>
         </section>
