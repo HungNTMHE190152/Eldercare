@@ -705,7 +705,7 @@ public final class CareService {
         });
     }
 
-    /** Sends one manual completion reminder for an unreported task to its assigned Staff member. */
+    /** Sends a manual completion reminder for an open task to its assigned Staff member. */
     public void remindTask(Account manager, int taskId) throws SQLException {
         if (manager.role() != Role.MANAGER) {
             throw new SecurityException();
@@ -716,8 +716,7 @@ public final class CareService {
                 throw new IllegalStateException(Message.TASK_REMINDER_UNAVAILABLE);
             }
             care.notifyEmployee(connection, (Integer) task.get("employee"), Message.NOTICE_TASK_REMINDER,
-                    "Quản lý nhắc bạn hoàn thành công việc '" + task.get("title")
-                            + "'. Vui lòng thực hiện theo lịch và gửi báo cáo sau khi xử lý.");
+                    managerReminderMessage(task));
             return null;
         });
     }
@@ -807,19 +806,41 @@ public final class CareService {
         });
     }
 
-    /** One reminder per overdue, unreported task. */
+    /** One reminder for overdue tasks; overdue medication tasks repeat every five minutes until reported. */
     public void sendOverdueTaskReminders() throws SQLException {
         transaction(connection -> {
             for (var task : care.dueTasksForReminder(connection)) {
                 int id = (Integer) task.get("id");
                 if (care.markReminderSent(connection, id) == 1) {
                     care.notifyEmployee(connection, (Integer) task.get("employee"), Message.NOTICE_TASK_REMINDER,
-                            "Công việc '" + task.get("title") + "' của " + task.get("elderly")
-                                    + " đã đến hạn nhưng chưa có báo cáo.");
+                            automaticReminderMessage(task));
                 }
             }
             return null;
         });
+    }
+
+    private static String managerReminderMessage(Map<String, Object> task) {
+        String title = Objects.toString(task.get("title"), "");
+        if ("MEDICATION".equals(task.get("category"))) {
+            return "ƯU TIÊN THUỐC: Quản lý nhắc bạn xử lý công việc '" + title
+                    + "' theo y lệnh và gửi báo cáo ngay. Nếu cư dân từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
+                    + " Hệ thống tiếp tục nhắc mỗi 5 phút đến khi có báo cáo.";
+        }
+        return "Quản lý nhắc bạn hoàn thành công việc '" + title
+                + "'. Vui lòng thực hiện theo lịch và gửi báo cáo sau khi xử lý.";
+    }
+
+    private static String automaticReminderMessage(Map<String, Object> task) {
+        String title = Objects.toString(task.get("title"), "");
+        String resident = Objects.toString(task.get("elderly"), "cư dân");
+        if ("MEDICATION".equals(task.get("category"))) {
+            return "ƯU TIÊN THUỐC: Công việc '" + title + "' của " + resident
+                    + " đã đến hạn nhưng chưa có báo cáo. Vui lòng đối chiếu y lệnh, xử lý ngay và gửi báo cáo."
+                    + " Nếu cư dân từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
+                    + " Hệ thống sẽ nhắc lại sau mỗi 5 phút đến khi có báo cáo.";
+        }
+        return "Công việc '" + title + "' của " + resident + " đã đến hạn nhưng chưa có báo cáo.";
     }
 
     private static void validateReport(String outcome, LocalDateTime actualTime, String result,

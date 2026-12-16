@@ -120,14 +120,15 @@ public final class CareRepository {
                 """);
     }
 
-    /** Atomically claims the one manager reminder for a task that has not been reported yet. */
+    /** Sends a Manager-requested reminder for any open, assigned task, even if it was reminded before. */
     public Map<String, Object> markManagerTaskReminderSent(Connection connection, int task) throws SQLException {
         return one(connection, """
                 UPDATE t SET ReminderSentAt=SYSDATETIME()
-                OUTPUT inserted.AssignedEmployeeID AS employee,inserted.TaskName AS title
+                OUTPUT inserted.AssignedEmployeeID AS employee,inserted.TaskName AS title,
+                       inserted.CareCategory AS category
                 FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
                 WHERE t.TaskID=? AND p.Status='ACTIVE' AND t.Status IN ('PENDING','IN_PROGRESS')
-                  AND t.ReportedAt IS NULL AND t.AssignedEmployeeID IS NOT NULL AND t.ReminderSentAt IS NULL
+                  AND t.ReportedAt IS NULL AND t.AssignedEmployeeID IS NOT NULL
                 """, task);
     }
 
@@ -795,20 +796,27 @@ public final class CareRepository {
 
     public List<Map<String, Object>> dueTasksForReminder(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT t.TaskID AS id,t.AssignedEmployeeID AS employee,t.TaskName AS title,e.FullName AS elderly
+                SELECT t.TaskID AS id,t.AssignedEmployeeID AS employee,t.TaskName AS title,
+                       t.CareCategory AS category,e.FullName AS elderly
                 FROM dbo.CareTasks t WITH (UPDLOCK,READPAST,ROWLOCK)
                 JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID AND p.Status='ACTIVE'
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID=p.ElderlyID
                 WHERE t.Status IN ('PENDING','IN_PROGRESS') AND t.ReportedAt IS NULL
-                  AND t.ReminderSentAt IS NULL AND t.AssignedEmployeeID IS NOT NULL
+                  AND t.AssignedEmployeeID IS NOT NULL
                   AND t.ScheduledTime<=GETDATE()
+                  AND (t.ReminderSentAt IS NULL OR
+                       (t.CareCategory='MEDICATION' AND t.ReminderSentAt<=DATEADD(MINUTE,-5,GETDATE())))
+                ORDER BY CASE WHEN t.CareCategory='MEDICATION' THEN 0 ELSE 1 END,t.ScheduledTime,t.TaskID
                 """);
     }
 
     public int markReminderSent(Connection connection, int task) throws SQLException {
         return update(connection, """
                 UPDATE dbo.CareTasks SET ReminderSentAt=SYSDATETIME()
-                WHERE TaskID=? AND ReminderSentAt IS NULL AND ReportedAt IS NULL
+                WHERE TaskID=? AND Status IN ('PENDING','IN_PROGRESS') AND ReportedAt IS NULL
+                  AND AssignedEmployeeID IS NOT NULL
+                  AND (ReminderSentAt IS NULL OR
+                       (CareCategory='MEDICATION' AND ReminderSentAt<=DATEADD(MINUTE,-5,GETDATE())))
                 """, task);
     }
 

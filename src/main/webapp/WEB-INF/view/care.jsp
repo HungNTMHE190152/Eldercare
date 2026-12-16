@@ -615,7 +615,7 @@
                         <c:when test="${empty taskFollowUp}"><p>Không có việc quá hạn hoặc cần xem xét.</p></c:when>
                         <c:otherwise><ul class="care-task-list">
                             <c:forEach items="${taskFollowUp}" var="task" begin="0" end="9">
-                                <li><article class="workflow-card care-task-item">
+                                <li><article class="workflow-card">
                                     <strong><c:out value="${task.elderly}"/> · <c:out value="${task.title}"/></strong>
                                     <p>Staff: <c:out value="${task.staff}" default="Chưa phân công"/> · <fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></p>
                                     <p><span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span>
@@ -625,10 +625,23 @@
                                     <c:if test="${not empty task.notes}"><p><strong>Ghi chú:</strong> <c:out value="${task.notes}"/></p></c:if>
                                     <c:if test="${task.incident}"><p class="error">Staff đánh dấu có sự cố cần lưu ý.</p></c:if>
                                     <c:if test="${task.status == 'PENDING' or task.status == 'IN_PROGRESS'}">
-                                        <c:choose>
-                                            <c:when test="${not empty task.reminderSentAt}"><span class="workflow-status">Đã gửi nhắc Staff</span></c:when>
-                                            <c:when test="${not empty task.staff}"><form method="post" action="${root}/task/${task.id}"><input type="hidden" name="csrf" value="${csrf}"><button class="button button-outline button-compact" name="action" value="remind">Nhắc Staff hoàn thành</button></form></c:when>
-                                        </c:choose>
+                                        <div class="care-task-reminder-bar">
+                                            <span>
+                                                <c:if test="${task.medicationPriority}"><span class="workflow-status status-alert">Ưu tiên thuốc · tự nhắc mỗi 5 phút</span></c:if>
+                                                <c:if test="${not empty task.reminderSentAt}"><small>Nhắc gần nhất <fmt:formatDate value="${task.reminderSentAt}" pattern="dd/MM/yyyy HH:mm"/></small></c:if>
+                                            </span>
+                                            <c:choose>
+                                                <c:when test="${not empty task.staff}">
+                                                    <form method="post" action="${root}/task/${task.id}">
+                                                        <input type="hidden" name="csrf" value="${csrf}">
+                                                        <button class="button button-outline button-compact" name="action" value="remind">
+                                                            <c:choose><c:when test="${task.medicationPriority}">Nhắc ngay · ưu tiên thuốc</c:when><c:otherwise>Nhắc hoàn thành công việc</c:otherwise></c:choose>
+                                                        </button>
+                                                    </form>
+                                                </c:when>
+                                                <c:otherwise><span class="notice">Chưa có Staff được phân công để nhắc.</span></c:otherwise>
+                                            </c:choose>
+                                        </div>
                                     </c:if>
                                     <a class="button button-outline button-compact" href="${root}?view=tasks&status=${task.status}">Xem trong danh sách</a>
                                 </article></li>
@@ -667,7 +680,8 @@
                     <ul class="care-task-list">
                     <c:forEach items="${managerTasks}" var="task">
                         <li>
-                            <details class="workflow-card care-task-item">
+                            <article class="workflow-card care-task-item">
+                            <details class="care-task-details">
                                 <summary class="care-task-summary">
                                     <span class="care-task-summary-main">
                                         <strong><c:out value="${task.elderly}"/> · <c:out value="${task.title}"/></strong>
@@ -690,16 +704,8 @@
                                     <c:if test="${task.incident}"><p class="error">Staff đánh dấu có sự cố cần lưu ý.</p></c:if>
                                     <c:choose>
                                         <c:when test="${task.status == 'PENDING' or task.status == 'IN_PROGRESS'}">
-                                            <c:choose>
-                                                <c:when test="${not empty task.reminderSentAt}"><span class="workflow-status">Đã gửi nhắc nhở Staff</span></c:when>
-                                                <c:when test="${not empty task.staff}">
-                                                    <form method="post" action="${root}/task/${task.id}">
-                                                        <input type="hidden" name="csrf" value="${csrf}">
-                                                        <button class="button button-outline button-compact" name="action" value="remind">Nhắc Staff hoàn thành</button>
-                                                    </form>
-                                                </c:when>
-                                                <c:otherwise><p class="notice">Chưa có Staff được phân công để nhắc.</p></c:otherwise>
-                                            </c:choose>
+                                            <c:if test="${not empty task.reminderSentAt}"><p>Nhắc gần nhất <fmt:formatDate value="${task.reminderSentAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:if>
+                                            <c:if test="${task.category == 'MEDICATION'}"><p class="notice">Thuốc là việc ưu tiên: cần xử lý đúng giờ hoặc báo cáo ngay nếu không thể thực hiện.</p></c:if>
                                         </c:when>
                                         <c:when test="${task.status == 'COMPLETED'}"><span class="workflow-status">Đã hoàn thành và ghi nhận</span></c:when>
                                         <c:when test="${task.status == 'NOT_COMPLETED'}"><p class="notice">Staff đã báo cáo chưa hoàn thành. Xem kết quả ở trên.</p></c:when>
@@ -708,6 +714,26 @@
                                     </c:choose>
                                 </div>
                             </details>
+                            <c:if test="${task.status == 'PENDING' or task.status == 'IN_PROGRESS'}">
+                                <div class="care-task-reminder-bar">
+                                    <span>
+                                        <c:if test="${task.category == 'MEDICATION'}"><span class="workflow-status status-alert">Ưu tiên thuốc · tự nhắc mỗi 5 phút</span></c:if>
+                                        <c:if test="${not empty task.reminderSentAt}"><small>Nhắc gần nhất <fmt:formatDate value="${task.reminderSentAt}" pattern="dd/MM/yyyy HH:mm"/></small></c:if>
+                                    </span>
+                                    <c:choose>
+                                        <c:when test="${not empty task.staff}">
+                                            <form method="post" action="${root}/task/${task.id}">
+                                                <input type="hidden" name="csrf" value="${csrf}">
+                                                <button class="button button-outline button-compact" name="action" value="remind">
+                                                    <c:choose><c:when test="${task.category == 'MEDICATION'}">Nhắc ngay · ưu tiên thuốc</c:when><c:otherwise>Nhắc hoàn thành công việc</c:otherwise></c:choose>
+                                                </button>
+                                            </form>
+                                        </c:when>
+                                        <c:otherwise><span class="notice">Chưa có Staff được phân công để nhắc.</span></c:otherwise>
+                                    </c:choose>
+                                </div>
+                            </c:if>
+                            </article>
                         </li>
                     </c:forEach>
                     </ul>

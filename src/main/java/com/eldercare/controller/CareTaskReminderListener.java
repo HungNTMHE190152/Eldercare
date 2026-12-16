@@ -11,7 +11,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
-/** Sends one in-app reminder for each due task that still has no staff report. */
+/** Reminds on overdue tasks and repeats medication reminders every five minutes until reported. */
 @WebListener
 public final class CareTaskReminderListener implements ServletContextListener {
     private final CareService care = new CareService();

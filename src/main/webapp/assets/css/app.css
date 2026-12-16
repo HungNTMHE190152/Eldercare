@@ -316,17 +316,22 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .care-task-list { display: grid; gap: .65rem; list-style: none; margin: .85rem 0 0; padding: 0; }
 .care-task-list > li { min-width: 0; }
 .care-task-item { padding: 0; overflow: hidden; }
+.care-task-details { margin: 0; }
 .care-task-summary { display: grid; grid-template-columns: minmax(0, 1fr) 10rem 9rem; align-items: center; gap: .6rem 1rem; padding: .9rem 1.1rem; cursor: pointer; list-style: none; }
 .care-task-summary::-webkit-details-marker { display: none; }
 .care-task-summary::marker { content: ""; }
 .care-task-summary::after { justify-self: end; color: var(--green); font-size: .84rem; font-weight: 700; content: "Xem chi tiết ↓"; }
-.care-task-item[open] > .care-task-summary::after { content: "Thu gọn ↑"; }
+.care-task-details[open] > .care-task-summary::after { content: "Thu gọn ↑"; }
 .care-task-summary-main { display: grid; gap: .2rem; min-width: 0; }
 .care-task-summary-main strong { overflow-wrap: anywhere; }
 .care-task-summary-main small { color: var(--muted); }
 .care-task-summary .workflow-status { justify-self: center; text-align: center; }
 .care-task-content { display: grid; gap: .7rem; padding: .9rem 1.1rem 1.1rem; border-top: 1px solid var(--line); }
 .care-task-content > :first-child { margin-top: 0; }
+.care-task-reminder-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; padding: .7rem 1.1rem; border-top: 1px solid var(--line); background: var(--sage); }
+.care-task-reminder-bar > span { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem; }
+.care-task-reminder-bar small { color: var(--muted); }
+.care-task-reminder-bar form { margin: 0; }
 .workflow-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .workflow-section-heading h2, .workflow-section-heading p { margin: 0; }
 .diary-task-report { display: grid; gap: .8rem; margin-block: 1rem; }
