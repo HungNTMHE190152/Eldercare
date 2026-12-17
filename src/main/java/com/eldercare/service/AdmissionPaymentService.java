@@ -21,6 +21,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.text.NumberFormat;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import com.eldercare.constants.CenterTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,7 +40,7 @@ import java.util.regex.Pattern;
  * Cashier work before check-in and SePay online payment reconciliation.
  */
 public final class AdmissionPaymentService {
-    private static final Pattern COMPACT_INVOICE_TOKEN = Pattern.compile("IN[0-9A-F]{12,32}");
+    private static final Pattern COMPACT_INVOICE_TOKEN = Pattern.compile("(?:IN|TRF[0-9]+)[0-9A-F]{8,32}");
     private static final BigDecimal VAT_DIVISOR = BigDecimal.valueOf(100);
     private static final BigDecimal VAT_MULTIPLIER = BigDecimal.valueOf(Constants.VAT_PERCENT);
     private final AdmissionPaymentRepository payments = new AdmissionPaymentRepository();
@@ -65,6 +67,9 @@ public final class AdmissionPaymentService {
         try (var connection = Database.connect()) {
             var rows = payments.confirmedContracts(connection);
             for (var row : rows) {
+                if (row.get("id") != null) {
+                    row.put("admissionCode", AdmissionService.formatAdmissionCode(row.get("id")));
+                }
                 if (row.get("contractCode") instanceof String cc) {
                     row.put("contractShortCode", AdmissionService.shortCode(cc));
                 }
@@ -93,7 +98,7 @@ public final class AdmissionPaymentService {
     }
 
     public Map<String, Object> familySepayDetail(Account account, int id, SepayConfig config) throws SQLException {
-        if (account.role() != Role.FAMILY) {
+        if (account.role() != Role.FAMILY && account.role() != Role.ELDERLY) {
             throw new SecurityException();
         }
         try (var connection = Database.connect()) {
@@ -113,10 +118,28 @@ public final class AdmissionPaymentService {
             Map<String, Object> contract,
             SepayConfig config
     ) throws SQLException {
-        var invoice = initialInvoice(connection, requestId, false);
+        if ("ADMITTED".equals(contract.get("requestStatus")) && !Jdbc.one(connection, """
+                SELECT TOP 1 RequestID FROM dbo.AdmissionRequests WHERE OriginalRequestID=?
+                AND RequestType='TRANSFER' AND Status='AWAITING_FAMILY'
+                """,requestId).isEmpty()) throw new NoSuchElementException();
+        Map<String, Object> activeTransfer = "ADMITTED".equals(contract.get("requestStatus"))
+                ? payments.latestTransferWithInvoice(connection, requestId)
+                : Map.of();
+        Map<String, Object> invoice;
+        if (!activeTransfer.isEmpty() && activeTransfer.get("id") instanceof Integer transferId) {
+            contract.put("invoiceKind", "TRANSFER");
+            contract.put("transfer", activeTransfer);
+            invoice = transferInvoice(connection, transferId, false);
+        } else {
+            contract.put("invoiceKind", "INITIAL");
+            invoice = initialInvoice(connection, requestId, false);
+        }
         enrichSepay(invoice, config);
         if (invoice.get("code") instanceof String invCode) {
             invoice.put("shortCode", AdmissionService.shortCode(invCode));
+        }
+        if (contract.get("id") != null || requestId > 0) {
+            contract.put("admissionCode", AdmissionService.formatAdmissionCode(contract.get("id") != null ? contract.get("id") : requestId));
         }
         if (contract.get("contractCode") instanceof String cc) {
             contract.put("contractShortCode", AdmissionService.shortCode(cc));
@@ -206,8 +229,10 @@ public final class AdmissionPaymentService {
             }
             LocalDate starts = LocalDate.parse(contract.get("starts").toString());
             BigDecimal vat = vatAmount(room.add(care));
+            StayLifecycle.requireHold(connection,id);
             payments.insertInvoice(connection, contract.get("contractId"), "IN-" + UUID.randomUUID(),
                     starts.withDayOfMonth(1), room, care, vat, starts, cashier.id());
+            StayLifecycle.audit(connection,id,cashier.id(),"ISSUE_INITIAL",room.add(care).add(vat).toPlainString());
             return null;
         });
     }
@@ -222,12 +247,12 @@ public final class AdmissionPaymentService {
         }
         var contract = payments.confirmedContractForInvoice(connection, requestId);
         if (contract.isEmpty()) {
-            return;
+            throw new IllegalStateException(Message.INVOICE_MISSING);
         }
         BigDecimal roomFee = (BigDecimal) contract.get("roomFee");
         BigDecimal careFee = (BigDecimal) contract.get("careFee");
         if (roomFee == null || careFee == null || roomFee.add(careFee).signum() <= 0) {
-            return;
+            throw new IllegalStateException(Message.INVOICE_TOTAL_ZERO);
         }
         LocalDate starts = LocalDate.parse(contract.get("starts").toString());
         BigDecimal vat = vatAmount(roomFee.add(careFee));
@@ -235,35 +260,60 @@ public final class AdmissionPaymentService {
                 starts.withDayOfMonth(1), roomFee, careFee, vat, starts, (Integer) contract.get("createdBy"));
     }
 
+    /** Creates the supplemental VAT invoice for a room upgrade awaiting payment. */
+    String issueTransferInvoice(Connection connection, int transferId) throws SQLException {
+        String code = "TRF-" + transferId + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+        int inserted = Jdbc.update(connection, """
+                INSERT INTO dbo.Invoices(ContractID, InvoiceCode, BillingMonth, InvoiceKind, TransferRequestID,
+                    PeriodStart, PeriodEnd, RoomFee, AdditionalFee, DueDate, HoldUntil, CreatedBy)
+                SELECT o.ContractID,?,DATEFROMPARTS(YEAR(o.AcceptedAt),MONTH(o.AcceptedAt),1),'TRANSFER',o.TransferID,
+                    o.PeriodStart,o.PeriodEnd,o.RoomDifference,o.Vat,CONVERT(date,o.HoldUntil),o.HoldUntil,tr.TransferApprover
+                FROM dbo.TransferOffers o JOIN dbo.AdmissionRequests tr ON tr.RequestID=o.TransferID
+                WHERE o.TransferID=? AND tr.Status='AWAITING_PAYMENT' AND o.AcceptedBy=tr.FamilyUserID
+                    AND o.AcceptedAt IS NOT NULL AND o.RoomDifference+o.Vat>0
+                """,code,transferId);
+        if (inserted!=1) throw new IllegalStateException(Message.ADMISSION_WRONG_STEP);
+        return code;
+    }
+
+    public void cancelTransferInvoices(Connection connection, int transferId) throws SQLException {
+        payments.cancelTransferInvoices(connection, transferId);
+    }
+
     /** Records money the cashier has verified. The amount cannot exceed what is still owed. */
     public void record(Account cashier, int id, BigDecimal amount, String method, String reference) throws SQLException {
         try {
             Jdbc.transaction(connection -> {
-                lockForCashier(connection, cashier, id);
+                String requestStatus = lockForCashier(connection, cashier, id);
                 var contract = confirmedContract(connection, id);
-                var invoice = initialInvoice(connection, id, true);
+                Map<String, Object> openTransfer = "ADMITTED".equals(requestStatus)
+                        ? payments.openAwaitingTransfer(connection, id)
+                        : Map.of();
+                var invoice = (!openTransfer.isEmpty() && openTransfer.get("id") instanceof Integer transferId)
+                        ? transferInvoice(connection, transferId, true)
+                        : initialInvoice(connection, id, true);
                 if (invoice.get("invoiceId") == null || !Boolean.TRUE.equals(invoice.get("collectible"))) {
                     throw new IllegalStateException(Message.INVOICE_MISSING);
                 }
+                if (openTransfer.isEmpty()) {
+                    StayLifecycle.requireHold(connection,id);
+                } else if (StayLifecycle.expiredUpgrade(connection,id,openTransfer.get("id"),LocalDateTime.now(CenterTime.ZONE))) {
+                    throw new IllegalStateException(Message.STAY_EXPIRED);
+                }
+                if (amount.signum() <= 0) throw new IllegalArgumentException(Message.PAYMENT_AMOUNT_OUT_OF_RANGE);
                 var balance = (BigDecimal) invoice.get("balance");
                 if (balance.signum() <= 0 || amount.compareTo(balance) > 0) {
                     throw new IllegalArgumentException(Message.PAYMENT_AMOUNT_OUT_OF_RANGE);
                 }
                 payments.insertVerifiedPayment(connection, invoice.get("invoiceId"), contract.get("familyId"),
                         reference, amount, method);
+                StayLifecycle.audit(connection,id,cashier.id(),"PAYMENT",invoice.get("code") + " · " + amount);
                 boolean settled = amount.compareTo(balance) == 0;
                 String nextStatus = settled ? "PAID" : "OVERDUE".equals(invoice.get("invoiceStatus")) ? "OVERDUE" : "UNPAID";
                 payments.updateInvoiceStatus(connection, invoice.get("invoiceId"), nextStatus);
-                if (contract.get("familyId") instanceof Integer famId) {
-                    String title = settled ? "Đã xác nhận thanh toán đủ" : "Đã ghi nhận thanh toán một phần";
-                    String detail = "Hồ sơ #" + id + ": Đã xác minh " + formatVnd(amount) + " ₫ tại quầy Thu ngân (" + reference + ").";
-                    payments.insertAdmissionNotification(connection, famId, title, detail);
-                }
-                if (settled) {
-                    payments.notifyReceptionists(connection,
-                            "Hồ sơ đã thanh toán đủ · sẵn sàng check-in",
-                            "Hồ sơ #" + id + ": Thu ngân đã xác minh thanh toán đủ hóa đơn đầu kỳ.");
-                }
+                String invoiceCode = String.valueOf(invoice.get("code"));
+                handlePostPaymentEffects(connection, id, contract.get("familyId"), invoiceCode,
+                        amount, "tại quầy Thu ngân (" + reference + ")", settled, cashier.id());
                 return null;
             });
         } catch (SQLException exception) {
@@ -440,7 +490,15 @@ public final class AdmissionPaymentService {
      * Also used by check-in, inside the same transaction.
      */
     public Map<String, Object> initialInvoice(Connection connection, int requestId, boolean lock) throws SQLException {
-        var invoices = payments.initialInvoices(connection, requestId, lock);
+        return decorateInvoice(payments.initialInvoices(connection, requestId, lock));
+    }
+
+    /** Supplemental upgrade invoice for one transfer request, same shape as {@link #initialInvoice}. */
+    public Map<String, Object> transferInvoice(Connection connection, int transferId, boolean lock) throws SQLException {
+        return decorateInvoice(payments.transferInvoices(connection, transferId, lock));
+    }
+
+    private static Map<String, Object> decorateInvoice(List<Map<String, Object>> invoices) {
         if (invoices.isEmpty()) {
             return Map.of();
         }
@@ -479,33 +537,41 @@ public final class AdmissionPaymentService {
         BigDecimal total = (BigDecimal) invoice.get("total");
         String paymentCode = config.paymentCode(invoiceId);
 
-        if (!"CONFIRMED".equals(contractStatus)
-                || !Set.of("CONFIRMED", "ADMITTED").contains(requestStatus)
-                || !Set.of("UNPAID", "OVERDUE", "PAID").contains(invoiceStatus)
-                || total == null || total.signum() <= 0) {
-            String msg = "Hồ sơ hoặc hóa đơn không ở trạng thái cho phép thu tiền.";
-            return new Settlement(
-                    new SepaySyncResult(Outcome.UNMATCHED, invoiceId, requestId, paymentCode, amount, null, false, msg),
-                    null
-            );
+        boolean monthly = "MONTHLY".equals(invoice.get("kind"));
+        boolean upgrade = "TRANSFER".equals(invoice.get("kind"));
+        if (total == null || total.signum() <= 0 || "DRAFT".equals(invoiceStatus)) {
+            return new Settlement(new SepaySyncResult(Outcome.UNMATCHED,invoiceId,requestId,paymentCode,
+                    amount,null,false,"Hóa đơn chưa phát hành."),null);
         }
-
         BigDecimal verified = payments.sumVerifiedAmount(connection, invoiceId);
         BigDecimal balance = total.subtract(verified);
-        if ("PAID".equals(invoiceStatus) || balance.signum() <= 0) {
-            String msg = "Hóa đơn " + invoiceCode + " đã được thanh toán đủ trước đó.";
-            return new Settlement(
-                    new SepaySyncResult(Outcome.ALREADY_PAID, invoiceId, requestId, paymentCode, amount, BigDecimal.ZERO, true, msg),
-                    null
-            );
+        boolean alreadyPaid = "PAID".equals(invoiceStatus) || balance.signum() <= 0;
+        boolean closed = !"CONFIRMED".equals(contractStatus) || "CANCELLED".equals(invoiceStatus)
+                || !Set.of("CONFIRMED","ADMITTED").contains(requestStatus);
+        if (!closed && !alreadyPaid && !monthly) {
+            var now = LocalDateTime.now(CenterTime.ZONE);
+            if (upgrade) {
+                closed = StayLifecycle.expiredUpgrade(connection,requestId,invoice.get("transferId"),now);
+            } else {
+                var stay = new com.eldercare.repository.AdmissionRepository().latestStay(connection,requestId);
+                closed = StayLifecycle.elapsed(stay.get("reservedUntil"),now);
+            }
+            if (closed) StayLifecycle.tick(connection,requestId,now);
         }
-
         String gatewayRef = truncate(gatewayReference, 100);
         int paymentId = payments.insertVerifiedPaymentWithGateway(
                 connection, invoiceId, familyId, txCode, amount, paymentMethod,
                 gatewayRef == null || gatewayRef.isEmpty() ? null : gatewayRef,
                 truncate(gatewayName, 100), truncate(gatewayNote, 500));
 
+        StayLifecycle.audit(connection,requestId,null,"SEPAY",invoiceCode + " · " + txCode + " · " + amount);
+        if (closed || alreadyPaid) {
+            String notice = "Đã nhận thêm " + formatVnd(amount) + " ₫ cho hóa đơn " + invoiceCode
+                    + ". Vui lòng đối soát hoàn tiền.";
+            payments.insertAdmissionNotification(connection,familyId,"Khoản tiền cần đối soát",notice);
+            return new Settlement(new SepaySyncResult(Outcome.OVERPAID,invoiceId,requestId,paymentCode,
+                    amount,BigDecimal.ZERO,alreadyPaid,notice),paymentId);
+        }
         BigDecimal newBalance = balance.subtract(amount);
         boolean settled = newBalance.signum() <= 0;
         String nextStatus = settled ? "PAID" : "OVERDUE".equals(invoiceStatus) ? "OVERDUE" : "UNPAID";
@@ -524,10 +590,14 @@ public final class AdmissionPaymentService {
         };
         String title = settled ? "Đã xác nhận thanh toán qua SePay" : "Đã nhận thanh toán một phần qua SePay";
         payments.insertAdmissionNotification(connection, familyId, title, "Hồ sơ #" + requestId + ": " + note);
-        if (settled) {
-            payments.notifyReceptionists(connection,
-                    "Hồ sơ đã thanh toán đủ · sẵn sàng check-in",
-                    "Hồ sơ #" + requestId + ": Đã xác minh thanh toán đủ qua " + channelLabel + ".");
+        if (settled && !monthly) {
+            if (invoiceCode != null && invoiceCode.startsWith("TRF-")) {
+                AdmissionService.completeAwaitingTransferOnPayment(connection, invoiceCode, 0);
+            } else {
+                payments.notifyReceptionists(connection,
+                        "Hồ sơ đã thanh toán đủ · sẵn sàng check-in",
+                        "Hồ sơ #" + requestId + ": Đã xác minh thanh toán đủ qua " + channelLabel + ".");
+            }
         }
 
         return new Settlement(
@@ -535,6 +605,33 @@ public final class AdmissionPaymentService {
                         newBalance.signum() > 0 ? newBalance : BigDecimal.ZERO, settled, note),
                 paymentId
         );
+    }
+
+    private void handlePostPaymentEffects(
+            Connection connection,
+            int requestId,
+            Object familyIdObj,
+            String invoiceCode,
+            BigDecimal amount,
+            String channelDescription,
+            boolean settled,
+            int actorId
+    ) throws SQLException {
+        boolean isTransfer = invoiceCode != null && invoiceCode.startsWith("TRF-");
+        if (settled && isTransfer) {
+            AdmissionService.completeAwaitingTransferOnPayment(connection, invoiceCode, actorId);
+        } else if (settled) {
+            payments.notifyReceptionists(connection,
+                    "Hồ sơ đã thanh toán đủ · sẵn sàng check-in",
+                    "Hồ sơ #" + requestId + ": Thu ngân đã xác minh thanh toán đủ hóa đơn đầu kỳ.");
+        }
+        if (familyIdObj instanceof Integer famId) {
+            String title = isTransfer
+                    ? (settled ? "Đã thanh toán đủ · đổi phòng hoàn tất" : "Đã ghi nhận thanh toán một phần phí đổi phòng")
+                    : (settled ? "Đã xác nhận thanh toán đủ" : "Đã ghi nhận thanh toán một phần");
+            String detail = "Hồ sơ #" + requestId + ": Đã xác minh " + formatVnd(amount) + " ₫ " + channelDescription + ".";
+            payments.insertAdmissionNotification(connection, famId, title, detail);
+        }
     }
 
     private Map<String, Object> resolveInvoice(
@@ -578,13 +675,18 @@ public final class AdmissionPaymentService {
         return rows.getFirst();
     }
 
-    private void lockForCashier(Connection connection, Account cashier, int id) throws SQLException {
+    private String lockForCashier(Connection connection, Account cashier, int id) throws SQLException {
         if (!cashier.isCashier()) {
             throw new SecurityException();
         }
-        if (!"CONFIRMED".equals(payments.lockRequestStatus(connection, id).get("status"))) {
-            throw new IllegalStateException(Message.PAYMENT_WRONG_STEP);
+        Object status = payments.lockRequestStatus(connection, id).get("status");
+        if ("CONFIRMED".equals(status)) {
+            return "CONFIRMED";
         }
+        if ("ADMITTED".equals(status) && !payments.openAwaitingTransfer(connection, id).isEmpty()) {
+            return "ADMITTED";
+        }
+        throw new IllegalStateException(Message.PAYMENT_WRONG_STEP);
     }
 
     private static String formatVnd(BigDecimal value) {

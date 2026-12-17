@@ -231,3 +231,45 @@ IF NOT EXISTS (SELECT 1 FROM dbo.Services WHERE ServiceName = N'Social Clubs & R
     INSERT INTO dbo.Services (ServiceName, MonthlyPrice, Description, IsActive)
     VALUES (N'Social Clubs & Recreation', 500000, N'Dưỡng sinh, cờ tướng, âm nhạc, đọc sách và giao lưu văn nghệ', 1);
 GO
+
+-- 7. Thêm mã định danh riêng (BedCode) cho từng giường và chỉ mục duy nhất
+IF COL_LENGTH(N'dbo.Beds', N'BedCode') IS NULL
+    ALTER TABLE dbo.Beds ADD BedCode NVARCHAR(40) NULL;
+GO
+
+;WITH RawCodes AS (
+    SELECT b.BedID,
+           UPPER(CONCAT(
+               CASE WHEN l.BuildingName LIKE N'%A%' THEN N'A'
+                    WHEN l.BuildingName LIKE N'%B%' THEN N'B'
+                    ELSE CONCAT(N'T', l.FloorNumber) END,
+               N'-',
+               REPLACE(r.RoomNumber, N' ', N''),
+               N'-',
+               REPLACE(b.BedNumber, N' ', N'')
+           )) AS BaseCode
+    FROM dbo.Beds b
+    JOIN dbo.Rooms r ON r.RoomID = b.RoomID
+    JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
+    WHERE b.Status <> N'INACTIVE'
+      AND (b.BedCode IS NULL OR LTRIM(RTRIM(b.BedCode)) = N'')
+),
+RankedCodes AS (
+    SELECT BedID, BaseCode,
+           ROW_NUMBER() OVER (PARTITION BY BaseCode ORDER BY BedID) AS rn
+    FROM RawCodes
+)
+UPDATE b
+SET b.BedCode = LEFT(
+    CASE WHEN rc.rn = 1 AND NOT EXISTS (SELECT 1 FROM dbo.Beds ex WHERE ex.BedCode = rc.BaseCode AND ex.Status <> N'INACTIVE')
+         THEN rc.BaseCode
+         ELSE CONCAT(rc.BaseCode, N'-', b.BedID) END,
+    40)
+FROM dbo.Beds b
+JOIN RankedCodes rc ON rc.BedID = b.BedID;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'UQ_Beds_BedCode' AND object_id = OBJECT_ID(N'dbo.Beds'))
+    CREATE UNIQUE INDEX UQ_Beds_BedCode ON dbo.Beds(BedCode)
+    WHERE BedCode IS NOT NULL AND Status <> N'INACTIVE';
+GO

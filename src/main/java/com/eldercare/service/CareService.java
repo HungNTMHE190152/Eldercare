@@ -10,6 +10,7 @@ import com.eldercare.model.Account;
 import com.eldercare.model.Role;
 import com.eldercare.repository.AdmissionRepository;
 import com.eldercare.repository.CareRepository;
+import com.eldercare.utils.AdmissionDocuments;
 import com.eldercare.utils.Database;
 
 import java.sql.Connection;
@@ -186,6 +187,7 @@ public final class CareService {
             LocalDateTime at = ((Timestamp) exam.get("scheduled")).toLocalDateTime();
             exam.put("age", Period.between(LocalDate.parse(exam.get("birth").toString()),
                     at.toLocalDate()).getYears());
+            exam.put("medicalIsImage", AdmissionDocuments.isImage((String) exam.get("medicalDoc")));
             var readings = care.healthBetween(connection, resident, at.minusHours(READINGS_BEFORE_EXAM_HOURS), at);
             int abnormal = 0;
             for (var reading : readings) {
@@ -440,6 +442,7 @@ public final class CareService {
 
     private Map<String, Object> resident(Connection connection, int id) throws SQLException {
         var resident = required(care.residentSummary(connection, id));
+        resident.put("medicalIsImage", AdmissionDocuments.isImage((String) resident.get("medicalDoc")));
         var health = care.health(connection, id);
         for (var reading : health) {
             reading.put("flags", HealthThresholds.flags(reading));

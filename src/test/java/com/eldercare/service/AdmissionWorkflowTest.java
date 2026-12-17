@@ -107,7 +107,9 @@ class AdmissionWorkflowTest {
                 I. KHÁM THỂ LỰC
                 - Chiều cao: 165 cm; - Cân nặng: 62 kg; - Chỉ số BMI: 22.7
                 - Mạch: 78 lần/phút; - Huyết áp: 140/85 mmHg
-                - Sinh hóa máu: Đường máu: 6.0 mmol/L
+                - Sinh hóa máu: Đường máu lúc đói: 6.0 mmol/L
+                Dị ứng: Penicillin và tôm cua.
+                Thuốc đang điều trị: Amlodipine 5mg sáng 1 viên.
                 1. Tình trạng sức khỏe; mắc các bệnh, tật (nếu có): Tăng huyết áp độ I ổn định
                 2. Phân loại sức khỏe (theo quy định của Bộ Y tế): Loại II
                 """;
@@ -118,6 +120,8 @@ class AdmissionWorkflowTest {
         assertEquals("001046012345", extracted.citizenId());
         assertTrue(extracted.address().contains("Hà Nội"));
         assertTrue(extracted.history().contains("Tăng huyết áp"));
+        assertTrue(extracted.allergies().contains("Penicillin"));
+        assertTrue(extracted.care().contains("Amlodipine"));
         assertEquals(78, extracted.vitals().heartRate().intValue());
         assertEquals(140, extracted.vitals().systolicBp().intValue());
         assertEquals(85, extracted.vitals().diastolicBp().intValue());
@@ -129,6 +133,18 @@ class AdmissionWorkflowTest {
         assertNotNull(parsedBack);
         assertTrue(parsedBack.hasHealthRecordMetrics());
         assertEquals(140, parsedBack.systolicBp().intValue());
+    }
+
+    @Test
+    void glucoseHasExplicitUnitsAndIsConvertedExactlyOnce() {
+        var low = MedicalFormParser.extractFromText("Glucose: 25 mg/dL");
+        assertEquals(new BigDecimal("25.0"),low.vitals().bloodGlucose());
+        assertFalse(low.history().contains("25 mg/dL"));
+        var converted = MedicalFormParser.extractFromText("Đường huyết: 1,5 mmol/L");
+        assertEquals(new BigDecimal("27.0"),converted.vitals().bloodGlucose());
+        assertEquals(converted.vitals().bloodGlucose(),
+                MedicalFormParser.parseVitalsJson("{\"bloodGlucose\":27.0}").bloodGlucose());
+        assertNull(MedicalFormParser.extractFromText("Glucose: 5.7").vitals().bloodGlucose());
     }
 
     @Test
@@ -182,6 +198,8 @@ class AdmissionWorkflowTest {
                 Map.entry("code", "IN-99887766-CCDD"),
                 Map.entry("shortCode", "IN998877-CCDD"),
                 Map.entry("paymentCode", "EC000042"),
+                Map.entry("starts", java.time.LocalDate.of(2026,12,31)),
+                Map.entry("ends", java.time.LocalDate.of(2027,1,31)),
                 Map.entry("roomFee", new BigDecimal("8000000")),
                 Map.entry("careFee", new BigDecimal("2000000")),
                 Map.entry("vatFee", new BigDecimal("1000000")),
@@ -201,9 +219,208 @@ class AdmissionWorkflowTest {
         assertEquals(".pdf", AdmissionDocuments.detectExtension(invoiceBytes));
         try (PDDocument doc = Loader.loadPDF(invoiceBytes)) {
             String text = new PDFTextStripper().getText(doc);
+            assertTrue(text.contains("HÓA ĐƠN GIÁ TRỊ GIA TĂNG"));
             assertTrue(text.contains("EC000042"));
+            assertTrue(text.contains("31/12/2026"));
+            assertTrue(text.contains("31/01/2027"));
             assertTrue(text.contains("SEPAYPG-TXN01"));
             assertTrue(text.contains("11.000.000"));
+            assertTrue(text.contains("Mười một triệu đồng chẵn"));
+            assertTrue(text.contains("ĐÃ THU ĐỦ TIỀN"));
         }
+    }
+
+    @Test
+    void groupsFacilityScaleHierarchyAcrossBuildingsFloorsRooms() {
+        var beds = List.<Map<String, Object>>of(
+                Map.of("building", "Tòa A", "floor", 1, "room", "A101", "bed", "G1", "status", "AVAILABLE", "roomTypeId", 1, "roomTierLine", "Phòng tiêu chuẩn", "roomBedLine", "Đơn (1 giường)"),
+                Map.of("building", "Tòa A", "floor", 2, "room", "A201", "bed", "G1", "status", "OCCUPIED", "roomTypeId", 2, "roomTierLine", "Phòng tiêu chuẩn", "roomBedLine", "Đôi (2 giường)"),
+                Map.of("building", "Tòa A", "floor", 2, "room", "A201", "bed", "G2", "status", "AVAILABLE", "roomTypeId", 2, "roomTierLine", "Phòng tiêu chuẩn", "roomBedLine", "Đôi (2 giường)"),
+                Map.of("building", "Tòa B", "floor", 1, "room", "B101", "bed", "G1", "status", "RESERVED", "roomTypeId", 3, "roomTierLine", "Phòng hạng sang", "roomBedLine", "Đơn (1 giường)")
+        );
+        var scale = AdmissionService.scaleSummary(beds);
+        assertEquals(2, scale.get("buildingCount"));
+        assertEquals(6, scale.get("floorCount"));
+        assertEquals(3, scale.get("roomCount"));
+        assertEquals(4, scale.get("bedCount"));
+
+        var service = new AdmissionService();
+        assertThrows(IllegalArgumentException.class, () -> service.addBed("Tòa C", 1, "C101", "G1", 1));
+        assertThrows(IllegalArgumentException.class, () -> service.addBed("Tòa A", 4, "A401", "G1", 1));
+        assertThrows(IllegalArgumentException.class, () -> service.addBed("Tòa B", 0, "B001", "G1", 1));
+    }
+
+    @Test
+    void computesProratedUpgradeQuoteAndVatCorrectly() {
+        var anchor = java.time.LocalDate.of(2026, 12, 1);
+        var stayEnd = java.time.LocalDate.of(2027, 6, 1);
+        var cur = BigDecimal.valueOf(8_000_000);
+        var tgt = BigDecimal.valueOf(14_000_000);
+
+        // December has 31 days.
+        var qDay0 = AdmissionService.computeUpgradeQuote(cur, tgt, anchor, stayEnd, anchor);
+        assertEquals(0, qDay0.usedDays());
+        assertEquals(31, qDay0.remainingDays());
+        assertEquals(0, BigDecimal.valueOf(6_000_000).compareTo(qDay0.proratedRoomFee()));
+        assertEquals(0, BigDecimal.valueOf(600_000).compareTo(qDay0.vatFee()));
+        assertEquals(0, BigDecimal.valueOf(6_600_000).compareTo(qDay0.totalDue()));
+
+        // 21 days remain, out of 31.
+        var qDay10 = AdmissionService.computeUpgradeQuote(cur, tgt, anchor, stayEnd, anchor.plusDays(10));
+        assertEquals(10, qDay10.usedDays());
+        assertEquals(21, qDay10.remainingDays());
+        assertEquals(0, BigDecimal.valueOf(4_064_516).compareTo(qDay10.proratedRoomFee()));
+        assertEquals(0, BigDecimal.valueOf(406_452).compareTo(qDay10.vatFee()));
+        assertEquals(0, BigDecimal.valueOf(4_470_968).compareTo(qDay10.totalDue()));
+
+        // Four days into January, only five days left before expiry.
+        var nearEnd = anchor.plusDays(40);
+        var qClamped = AdmissionService.computeUpgradeQuote(cur, tgt, anchor, nearEnd, anchor.plusDays(35));
+        assertEquals(4, qClamped.usedDays());
+        assertEquals(5, qClamped.remainingDays());
+        assertEquals(0, BigDecimal.valueOf(967_742).compareTo(qClamped.proratedRoomFee()));
+        assertEquals(0, BigDecimal.valueOf(96_774).compareTo(qClamped.vatFee()));
+        assertEquals(0, BigDecimal.valueOf(1_064_516).compareTo(qClamped.totalDue()));
+
+        // Same or lower room price => 0 due (immediate swap)
+        var qSame = AdmissionService.computeUpgradeQuote(tgt, cur, anchor, stayEnd, anchor.plusDays(10));
+        assertEquals(0, BigDecimal.ZERO.compareTo(qSame.totalDue()));
+    }
+
+    @Test
+    void generatesTransferUpgradeVatInvoicePdf() throws Exception {
+        Map<String, Object> entry = Map.ofEntries(
+                Map.entry("id", 77),
+                Map.entry("elderly", "Trần Thị Hoa"),
+                Map.entry("elderlyCccd", "001143333444"),
+                Map.entry("familyClean", "Nguyễn Thị Lan"),
+                Map.entry("familyCccd", "001088777666"),
+                Map.entry("phone", "0912345678"),
+                Map.entry("roomTypeVi", "Phòng tiêu chuẩn · Đơn (1 giường)"),
+                Map.entry("building", "Tòa A"),
+                Map.entry("floor", 1),
+                Map.entry("room", "A101"),
+                Map.entry("bed", "G1"),
+                Map.entry("contract", Map.of("shortCode", "EC-77AABB")),
+                Map.entry("openTransfer", Map.of("targetRoomTypeName", "Phòng hạng sang · Đơn (1 giường)"))
+        );
+        Map<String, Object> invoice = Map.of(
+                "code", "TRF-99-AABBCCDD",
+                "shortCode", "TRF-99-AABBCCDD",
+                "paymentCode", "EC000099",
+                "roomFee", new BigDecimal("4000000"),
+                "careFee", BigDecimal.ZERO,
+                "vatFee", new BigDecimal("400000"),
+                "total", new BigDecimal("4400000"),
+                "verified", BigDecimal.ZERO,
+                "balance", new BigDecimal("4400000"),
+                "paid", false
+        );
+        byte[] pdfBytes = AdmissionPdfDocuments.invoicePdf(entry, invoice, List.of());
+        assertEquals(".pdf", AdmissionDocuments.detectExtension(pdfBytes));
+        try (PDDocument doc = Loader.loadPDF(pdfBytes)) {
+            String text = new PDFTextStripper().getText(doc);
+            assertTrue(text.contains("TRF-99-AABBCCDD"));
+            assertTrue(text.contains("Chênh lệch nâng cấp phòng"));
+            assertTrue(text.contains("4.400.000"));
+        }
+    }
+
+    @Test
+    void extractsMedicalProfileFromPngImageUsingTesseractOcr() throws Exception {
+        var img = new java.awt.image.BufferedImage(1400, 620, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var g = img.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, 1400, 620);
+        g.setColor(java.awt.Color.BLACK);
+        g.setFont(new java.awt.Font("Arial", java.awt.Font.PLAIN, 28));
+        String[] lines = {
+                "1. Họ và tên: NGUYỄN VĂN HÙNG",
+                "2. Giới tính: [x] Nam",
+                "3. Ngày tháng năm sinh: 12/04/1948",
+                "4. Số CCCD: 001048099888",
+                "9. Nhóm máu: A+",
+                "10. Nơi ở hiện tại: 25 Trần Hưng Đạo, Hà Nội",
+                "Mạch: 74 lần/phút",
+                "Huyết áp: 135/85 mmHg",
+                "Đường huyết: 108 mg/dL",
+                "Dị ứng: Penicillin"
+        };
+        for (int i = 0; i < lines.length; i++) {
+            g.drawString(lines[i], 48, 65 + i * 52);
+        }
+        g.dispose();
+
+        var baos = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", baos);
+
+        var result = new MedicalFormParser().parse(baos.toByteArray());
+        assertEquals("TESSERACT_OCR", result.extractorUsed());
+        assertEquals("001048099888", result.citizenId());
+        assertEquals("1948-04-12", result.dateOfBirth());
+        assertEquals("Nam", result.gender());
+        assertEquals(74, result.vitals().heartRate().intValue());
+        assertEquals(135, result.vitals().systolicBp().intValue());
+        assertEquals(85, result.vitals().diastolicBp().intValue());
+
+        // A selectable first page must not hide measurements on a scanned second page.
+        try (var doc = new PDDocument(); var pdf = new java.io.ByteArrayOutputStream()) {
+            var first = new org.apache.pdfbox.pdmodel.PDPage();
+            doc.addPage(first);
+            try (var content = new org.apache.pdfbox.pdmodel.PDPageContentStream(doc,first)) {
+                content.beginText();
+                content.setFont(new org.apache.pdfbox.pdmodel.font.PDType1Font(
+                        org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName.HELVETICA), 12);
+                content.newLineAtOffset(40,700);
+                content.showText("CCCD: 001048099888");
+                content.endText();
+            }
+            var second = new org.apache.pdfbox.pdmodel.PDPage(new org.apache.pdfbox.pdmodel.common.PDRectangle(403,179));
+            doc.addPage(second);
+            try (var content = new org.apache.pdfbox.pdmodel.PDPageContentStream(doc,second)) {
+                content.drawImage(org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory.createFromImage(doc,img),0,0,403,179);
+            }
+            doc.save(pdf);
+            var mixed = new MedicalFormParser().parse(pdf.toByteArray());
+            assertEquals("001048099888", mixed.citizenId());
+            assertEquals(74,mixed.vitals().heartRate().intValue());
+        }
+    }
+
+    @Test
+    void validatesNewAdmissionEnrollmentFieldsAndAgeBounds() {
+        var today = java.time.LocalDate.of(2026, 12, 17);
+        var valid = new com.eldercare.dto.AdmissionEnrollment(
+                "Nguyễn Văn Hùng", "001046012345", java.time.LocalDate.of(1946, 5, 14),
+                "Nam", "15 Hàng Bài, Hoàn Kiếm, Hà Nội", "", "", "Con trai", "001182067890", "",
+                today, today.plusMonths(3), "", 1, null, java.util.Set.of(), "proof.pdf", "medical.pdf");
+        assertDoesNotThrow(() -> AdmissionService.validateEnrollment(valid, today));
+
+        assertThrows(IllegalArgumentException.class, () -> AdmissionService.validateEnrollment(
+                new com.eldercare.dto.AdmissionEnrollment(
+                        "Nguyễn Văn 123", valid.elderlyCccd(), valid.birth(), valid.gender(), valid.address(),
+                        "", "", valid.relationship(), valid.familyCccd(), "",
+                        valid.starts(), valid.ends(), "", 1, null, java.util.Set.of(), "p.pdf", "m.pdf"), today));
+        assertThrows(IllegalArgumentException.class, () -> AdmissionService.validateEnrollment(
+                new com.eldercare.dto.AdmissionEnrollment(
+                        "Nguyễn Văn @", valid.elderlyCccd(), valid.birth(), valid.gender(), valid.address(),
+                        "", "", valid.relationship(), valid.familyCccd(), "",
+                        valid.starts(), valid.ends(), "", 1, null, java.util.Set.of(), "p.pdf", "m.pdf"), today));
+        assertDoesNotThrow(() -> AdmissionService.validateEnrollment(
+                new com.eldercare.dto.AdmissionEnrollment(
+                        valid.name(), valid.elderlyCccd(), today.minusYears(50), valid.gender(), valid.address(),
+                        "", "", valid.relationship(), valid.familyCccd(), "",
+                        valid.starts(), valid.ends(), "", 1, null, java.util.Set.of(), "p.pdf", "m.pdf"), today));
+        assertThrows(IllegalArgumentException.class, () -> AdmissionService.validateEnrollment(
+                new com.eldercare.dto.AdmissionEnrollment(
+                        valid.name(), valid.elderlyCccd(), today.minusYears(49), valid.gender(), valid.address(),
+                        "", "", valid.relationship(), valid.familyCccd(), "",
+                        valid.starts(), valid.ends(), "", 1, null, java.util.Set.of(), "p.pdf", "m.pdf"), today));
+        assertThrows(IllegalArgumentException.class, () -> AdmissionService.validateEnrollment(
+                new com.eldercare.dto.AdmissionEnrollment(
+                        valid.name(), valid.elderlyCccd(), valid.birth(), valid.gender(), valid.address(),
+                        "", "", valid.relationship(), valid.familyCccd(), "",
+                        today.plusMonths(18), today.plusMonths(21), "", 1, null, java.util.Set.of(), "p.pdf", "m.pdf"), today));
     }
 }

@@ -84,9 +84,20 @@ public final class AdmissionPaymentServlet extends HttpServlet {
                 int admission = Integer.parseInt(segments[1]);
                 boolean asAttachment = "1".equals(request.getParameter("download"));
                 var docData = admissions.cashierDocumentData(account.get(), admission);
+                boolean transfer = "1".equals(request.getParameter("transfer"))
+                        || (!"0".equals(request.getParameter("transfer")) && docData.containsKey("transferPayment"));
+                if ("contract-pdf".equals(segments[2])) {
+                    var signed = new com.eldercare.service.StayLedger().signed(account.get(),admission);
+                    if (signed != null) {
+                        AdmissionPdfDocuments.writeHttpResponse(response,signed,"hop-dong-"+admission+".pdf",request.getMethod(),asAttachment);
+                        return;
+                    }
+                }
                 boolean served = "contract-pdf".equals(segments[2])
                         ? AdmissionPdfDocuments.writeContractPdfResponse(response, docData, "hop-dong-" + admission + ".pdf", request.getMethod(), asAttachment)
-                        : AdmissionPdfDocuments.writeInvoicePdfResponse(response, docData, "hoa-don-" + admission + ".pdf", request.getMethod(), asAttachment);
+                        : AdmissionPdfDocuments.writeInvoicePdfResponse(response, docData,
+                                (transfer ? "hoa-don-doi-phong-" : "hoa-don-") + admission + ".pdf",
+                                request.getMethod(), asAttachment, transfer);
                 if (!served) {
                     View.displayError(response, 404);
                 }

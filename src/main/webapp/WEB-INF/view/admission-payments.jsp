@@ -38,7 +38,7 @@
             <div class="adm-print-header">
                 <div>
                     <strong>ELDERCARE CENTER</strong>
-                    <span>HÓA ĐƠN &amp; BIÊN NHẬN THANH TOÁN ĐẦU KỲ · HỒ SƠ #${entry.id}</span>
+                    <span>HÓA ĐƠN &amp; BIÊN NHẬN THANH TOÁN ĐẦU KỲ · HỒ SƠ <c:out value="${entry.admissionCode}" default="HS-${entry.id}"/></span>
                 </div>
                 <div class="adm-print-meta">
                     <c:if test="${not empty entry.invoice.shortCode}"><span>Mã HĐơn: ${entry.invoice.shortCode}</span></c:if>
@@ -74,8 +74,9 @@
                                         <tr>
                                             <td>
                                                 <div class="adm-cell-head">
-                                                    <span class="adm-id-chip">#${item.id}</span>
+                                                    <span class="adm-id-chip"><c:out value="${item.admissionCode}" default="HS-${item.id}"/></span>
                                                     <a class="adm-cell-name" href="${pageContext.request.contextPath}/admissions/payments/${item.id}"><c:out value="${item.elderly}"/></a>
+                                                    <c:if test="${item.invoiceKind == 'TRANSFER'}"><span class="status-badge status-badge--teal">Đổi phòng</span></c:if>
                                                 </div>
                                             </td>
                                             <td><c:out value="${item.familyClean}" default="${item.family}"/></td>
@@ -120,19 +121,16 @@
                                 </div>
                                 <div class="adm-pdf-btn-group">
                                     <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf" target="_blank" rel="noopener"
-                                       data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf" data-doc-image="false" data-pdf-title="Hợp đồng lưu trú (PDF)">Xem toàn màn hình</a>
+                                       data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf" data-doc-image="false" data-pdf-title="Hợp đồng lưu trú (PDF)">Xem hợp đồng (PDF)</a>
                                     <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf?download=1">Tải PDF</a>
                                 </div>
-                            </div>
-                            <div class="adm-inline-pdf-wrap">
-                                <iframe class="adm-inline-pdf" src="${pageContext.request.contextPath}/admissions/payments/${entry.id}/contract-pdf#view=FitH" title="Hợp đồng lưu trú PDF"></iframe>
                             </div>
                         </section>
 
                         <c:if test="${not empty entry.invoice and not entry.invoice.conflict}">
                             <section class="adm-card">
                                 <div class="adm-card-head">
-                                    <h2>Hóa đơn &amp; Biên nhận <span title="${fn:escapeXml(entry.invoice.code)}"><c:out value="${entry.invoice.shortCode}" default="${entry.invoice.code}"/></span> (PDF)</h2>
+                                    <h2>Hóa đơn <c:if test="${entry.invoiceKind == 'TRANSFER'}">(Đổi phòng) </c:if>&amp; Biên nhận <span title="${fn:escapeXml(entry.invoice.code)}"><c:out value="${entry.invoice.shortCode}" default="${entry.invoice.code}"/></span> (PDF)</h2>
                                     <span class="status-badge status-badge--${entry.invoice.paid ? 'success' : 'amber'}">${entry.invoice.paid ? 'Đã thanh toán đủ' : 'Chờ thu đủ'}</span>
                                 </div>
                                 <div class="adm-kpi-grid">
@@ -146,14 +144,17 @@
                                     </div>
                                     <div class="adm-pdf-btn-group">
                                         <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf" target="_blank" rel="noopener"
-                                           data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf" data-doc-image="false" data-pdf-title="Hóa đơn &amp; Biên nhận thanh toán (PDF)">Xem toàn màn hình</a>
+                                           data-pdf-preview="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf" data-doc-image="false" data-pdf-title="Hóa đơn &amp; Biên nhận thanh toán (PDF)">Xem hóa đơn (PDF)</a>
                                         <a class="adm-doc-btn" href="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf?download=1">Tải PDF</a>
                                     </div>
                                 </div>
-                                <div class="adm-inline-pdf-wrap">
-                                    <iframe class="adm-inline-pdf" src="${pageContext.request.contextPath}/admissions/payments/${entry.id}/invoice-pdf#view=FitH" title="Hóa đơn và biên nhận PDF"></iframe>
-                                </div>
-                                <c:if test="${entry.invoice.paid}"><p class="adm-callout adm-callout--ok" style="margin-top:.75rem;">Đã thanh toán đủ. Bộ phận Tiếp nhận có thể tiếp tục check-in khi người cao tuổi đến.</p></c:if>
+                                <c:if test="${entry.invoice.paid}">
+                                    <p class="adm-callout adm-callout--ok" style="margin-top:.75rem;">
+                                        ${entry.invoiceKind == 'TRANSFER'
+                                            ? 'Đã thanh toán đủ phí nâng cấp phòng. Hệ thống đã hoàn tất chuyển sang giường mới.'
+                                            : 'Đã thanh toán đủ. Bộ phận Tiếp nhận có thể tiếp tục check-in khi người cao tuổi đến.'}
+                                    </p>
+                                </c:if>
                                 <c:if test="${not entry.invoice.collectible}"><p class="adm-callout adm-callout--error" style="margin-top:.75rem;">Hóa đơn này không đủ điều kiện để ghi nhận thanh toán.</p></c:if>
                             </section>
 
@@ -250,7 +251,11 @@
                                         <h2>Hoàn tất đối soát</h2>
                                         <span class="status-badge status-badge--success">Đã thu đủ</span>
                                     </div>
-                                    <p class="adm-action-lead" style="margin:0;">Hóa đơn ban đầu đã được xác minh đủ. Nhân viên tiếp nhận có thể thực hiện check-in cho cư dân.</p>
+                                    <p class="adm-action-lead" style="margin:0;">
+                                        ${entry.invoiceKind == 'TRANSFER'
+                                            ? 'Hóa đơn nâng cấp phòng đã thanh toán đủ và cư dân đã được chuyển sang giường mới.'
+                                            : 'Hóa đơn ban đầu đã được xác minh đủ. Nhân viên tiếp nhận có thể thực hiện check-in cho cư dân.'}
+                                    </p>
                                 </section>
                             </c:otherwise>
                         </c:choose>

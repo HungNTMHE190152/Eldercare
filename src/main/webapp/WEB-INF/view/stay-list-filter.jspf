@@ -1,0 +1,23 @@
+<%@ page pageEncoding="UTF-8" %>
+<script>
+(function () {
+    document.querySelectorAll('[data-workspace-list]').forEach(function (panel) {
+        var search = panel.querySelector('[data-workspace-search]');
+        var select = panel.querySelector('[data-workspace-filter]');
+        var rows = Array.from(panel.querySelectorAll('[data-workspace-row]'));
+        function filter() {
+            var q = search.value.trim().toLocaleLowerCase('vi');
+            var flag = select.value;
+            var shown = 0;
+            rows.forEach(function (row) {
+                row.hidden = !(row.textContent.toLocaleLowerCase('vi').includes(q) && (!flag || row.dataset.flags.split(' ').includes(flag)));
+                if (!row.hidden) shown++;
+            });
+            panel.querySelector('[data-workspace-count]').textContent = shown + ' / ' + rows.length + ' hồ sơ';
+            panel.querySelector('[data-workspace-empty]').hidden = shown > 0;
+        }
+        search.addEventListener('input', filter);
+        select.addEventListener('change', filter);
+    });
+})();
+</script>

@@ -3,28 +3,32 @@ package com.eldercare.utils;
 import com.eldercare.constants.Message;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import net.sourceforge.tess4j.Tesseract;
+import net.sourceforge.tess4j.TesseractException;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import org.apache.pdfbox.pdmodel.interactive.form.PDCheckBox;
 import org.apache.pdfbox.pdmodel.interactive.form.PDField;
+import org.apache.pdfbox.rendering.ImageType;
+import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 
+import javax.imageio.ImageIO;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,35 +38,23 @@ import java.util.regex.Pattern;
 
 /**
  * Extracts structured resident profile, medical history, and baseline vitals from Vietnamese health certificates
- * (Mau 03 - Giay kham suc khoe, discharge summaries, or lab images) using Gemini Vision with an offline
- * Apache PDFBox fallback for machine-generated PDFs.
+ * (Mau 03 - Giay kham suc khoe, discharge summaries, or lab images) using Apache PDFBox for machine-generated PDFs
+ * and offline Tesseract OCR (Vietnamese + English) for images and scanned PDFs.
  */
 public final class MedicalFormParser {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(12))
-            .build();
-    private static final String DEFAULT_MODEL = "gemini-2.5-flash";
+    private static final int MAX_OCR_PDF_PAGES = 4;
+    private static final float OCR_RENDER_DPI = 250f;
+    private static final List<String> TESSDATA_FILES = List.of("vie.traineddata", "eng.traineddata");
+    private static final Object TESSDATA_LOCK = new Object();
+    private static volatile Path cachedTessdataDir;
     private static final Pattern TWELVE_DIGITS = Pattern.compile("\\b([0-9]{12})\\b");
     private static final Pattern DMY_DATE = Pattern.compile("([0-3]?[0-9])\\s*[/\\-.]\\s*(0?[1-9]|1[0-2])\\s*[/\\-.]\\s*((?:19|20)[0-9]{2})");
     private static final Pattern ISO_DATE = Pattern.compile("((?:19|20)[0-9]{2})\\s*[-/]\\s*(0?[1-9]|1[0-2])\\s*[-/]\\s*([0-3]?[0-9])");
-    private static final Pattern PULSE = Pattern.compile("(?iu)M[aạ]ch\\s*[:\\s]*([0-9]{2,3})");
-    private static final Pattern GLUCOSE = Pattern.compile("(?iu)(?:Đường\\s*máu|Đường\\s*huyết|Glucose)\\s*[:\\s]*([0-9]+(?:[.,][0-9]+)?)\\s*(mmol\\s*/\\s*l|mg\\s*/\\s*dl)?");
-    private static final Pattern HEIGHT_CM = Pattern.compile("(?iu)Chiều\\s*cao\\s*[:\\s]*([0-9]{2,3}(?:[.,][0-9]+)?)");
-    private static final Pattern WEIGHT_KG = Pattern.compile("(?iu)Cân\\s*nặng\\s*[:\\s]*([0-9]{2,3}(?:[.,][0-9]+)?)");
-
-    private static final String GEMINI_PROMPT = """
-            Bạn là trợ lý trích xuất dữ liệu y tế tiếng Việt cho viện dưỡng lão ElderCare.
-            Hãy đọc kỹ tài liệu (Giấy khám sức khỏe Mẫu số 03, giấy ra viện, đơn thuốc hoặc phiếu xét nghiệm — kể cả bản scan, chữ viết tay hoặc dấu tích ô vuông Có/Không).
-            Quy tắc:
-            1. Chỉ trích xuất thông tin thực sự xuất hiện và đọc được; trường nào bỏ trống hoặc toàn dấu chấm `...` thì để chuỗi rỗng `""` hoặc `null`. KHÔNG tự bịa dữ liệu.
-            2. Với bảng Tiền sử bản thân (22 bệnh/tình trạng) và Tiền sử gia đình: chỉ liệt kê những bệnh có ô "Có" được đánh dấu (tích ✓, X, khoanh tròn, gạch chéo). Bỏ qua các mục đánh dấu "Không" hoặc không đánh dấu.
-            3. `dateOfBirth`: chuẩn hóa về dạng `yyyy-MM-dd` (ví dụ `1948-05-12`), nếu không rõ trả `""`.
-            4. `gender`: chỉ chọn đúng một trong `"Nam"`, `"Nữ"`, `"Khác"`, hoặc `""`.
-            5. `citizenId`: đúng 12 chữ số liền nhau (bỏ khoảng trắng/dấu gạch), nếu không đủ 12 số trả `""`.
-            6. `bloodGlucoseMgDl`: nếu giấy ghi đơn vị mmol/L (hoặc số nhỏ hơn 30), hãy quy đổi sang mg/dL bằng cách nhân 18.0. Chỉ trả số thực hoặc `null`.
-            7. Trả về đúng JSON theo schema đã cấu hình.
-            """;
+    private static final Pattern PULSE = Pattern.compile("(?i)Mach\\s*[:=\\s]*([0-9]{2,3})");
+    private static final Pattern GLUCOSE = Pattern.compile("(?i)(?:Duong\\s*mau|Duong\\s*huyet|Glucose)[^:\\r\\n]{0,28}?[:=\\s]+([0-9]+(?:[.,][0-9]+)?)\\s*(mmol\\s*/\\s*l|mg\\s*/\\s*dl)?");
+    private static final Pattern HEIGHT_CM = Pattern.compile("(?i)Chieu\\s*cao\\s*[:=\\s]*([0-9]{2,3}(?:[.,][0-9]+)?)");
+    private static final Pattern WEIGHT_KG = Pattern.compile("(?i)Can\\s*nang\\s*[:=\\s]*([0-9]{2,3}(?:[.,][0-9]+)?)");
 
     public record Vitals(
             BigDecimal heartRate,
@@ -155,111 +147,116 @@ public final class MedicalFormParser {
         if (ext == null) {
             throw new IllegalArgumentException(Message.PDF_ONLY.formatted(AdmissionDocuments.MAX_MEGABYTES));
         }
-        String mimeType = AdmissionDocuments.contentType("doc" + ext);
-        String apiKey = geminiApiKey();
-        String model = env("GEMINI_MODEL", "ELDERCARE_GEMINI_MODEL");
-        if (model.isEmpty()) {
-            model = DEFAULT_MODEL;
+        if (".pdf".equals(ext)) {
+            return readPdf(bytes, true);
         }
-
-        if (!apiKey.isEmpty()) {
-            try {
-                return parseWithGemini(bytes, mimeType, apiKey, model);
-            } catch (IOException | InterruptedException | RuntimeException ex) {
-                if (ex instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
-                if (".pdf".equals(ext)) {
-                    var fallback = parseWithPdfBox(bytes);
-                    String note = "Gemini AI tạm thời không phản hồi (" + ex.getMessage() + "). Đã chuyển sang đọc text từ PDF bằng PDFBox.";
-                    return new ExtractedMedicalProfile(
-                            fallback.fullName(), fallback.citizenId(), fallback.dateOfBirth(),
-                            fallback.gender(), fallback.address(), fallback.history(),
-                            fallback.allergies(), fallback.care(), fallback.vitals(),
-                            fallback.vitalsSummary(), fallback.extractorUsed(), note);
-                }
-                throw new IllegalStateException("Không thể đọc dữ liệu từ ảnh bằng Gemini AI: " + ex.getMessage());
-            }
-        }
-
-        if (!".pdf".equals(ext)) {
-            throw new IllegalStateException(
-                    "Đọc tự động từ ảnh (JPG/PNG/WEBP) cần cấu hình GEMINI_API_KEY trong file .env. Bạn vẫn có thể đính kèm ảnh và nhập thông tin bên dưới.");
-        }
-        return parseWithPdfBox(bytes);
+        return ocrImageBytes(bytes, ext);
     }
 
-    private ExtractedMedicalProfile parseWithGemini(byte[] bytes, String mimeType, String apiKey, String model)
-            throws IOException, InterruptedException {
-        String bodyJson = buildGeminiRequestBody(Base64.getEncoder().encodeToString(bytes), mimeType);
-        String url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
-        HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(url))
-                .timeout(Duration.ofSeconds(45))
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .header("x-goog-api-key", apiKey)
-                .POST(HttpRequest.BodyPublishers.ofString(bodyJson))
-                .build();
-        HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString());
-        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
-            throw new IOException("HTTP " + resp.statusCode());
+    private ExtractedMedicalProfile ocrImageBytes(byte[] imageBytes, String ext) throws IOException {
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(imageBytes));
+        if (img == null) {
+            throw new IllegalStateException("Không đọc được định dạng ảnh " + ext.toUpperCase(Locale.ROOT)
+                    + " cho OCR. Vui lòng chuyển sang JPG, PNG hoặc PDF.");
         }
-        JsonNode root = MAPPER.readTree(resp.body());
-        JsonNode textNode = root.path("candidates").path(0).path("content").path("parts").path(0).path("text");
-        if (textNode.isMissingNode() || textNode.asText("").isBlank()) {
-            throw new IOException("Gemini không trả về nội dung JSON.");
+        BufferedImage prepared = normalizeForOcr(img);
+        try {
+            String text = newTesseract().doOCR(prepared);
+            return extractFromText(text, "TESSERACT_OCR");
+        } catch (TesseractException ex) {
+            throw new IOException("Lỗi OCR khi đọc ảnh: " + ex.getMessage(), ex);
         }
-        String rawJson = stripCodeFences(textNode.asText());
-        JsonNode parsed = MAPPER.readTree(rawJson);
-        return mapGeminiJson(parsed);
     }
 
-    public static ExtractedMedicalProfile mapGeminiJson(JsonNode node) {
-        String fullName = cleanValue(node.path("fullName").asText(""));
-        String gender = normalizeGender(node.path("gender").asText(""));
-        String dob = normalizeDate(node.path("dateOfBirth").asText(""));
-        String citizenId = extractCccd(node.path("citizenId").asText(""));
-        String address = cleanValue(node.path("address").asText(""));
-        String bloodType = cleanValue(node.path("bloodType").asText(""));
-        String familyHistory = cleanValue(node.path("familyHistory").asText(""));
-        var diseases = new ArrayList<String>();
-        if (node.path("personalDiseases").isArray()) {
-            for (JsonNode d : node.path("personalDiseases")) {
-                String item = cleanValue(d.asText(""));
-                if (!item.isEmpty()) {
-                    diseases.add(item);
+    private static BufferedImage normalizeForOcr(BufferedImage src) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        // Upscale low-resolution photos slightly so Vietnamese diacritics read cleanly in Tesseract.
+        double scale = w < 1200 ? Math.min(2.0, 1400.0 / Math.max(1, w)) : 1.0;
+        int targetW = Math.max(1, (int) Math.round(w * scale));
+        int targetH = Math.max(1, (int) Math.round(h * scale));
+        if (scale == 1.0 && src.getType() == BufferedImage.TYPE_INT_RGB) {
+            return src;
+        }
+        BufferedImage out = new BufferedImage(targetW, targetH, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        g.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setColor(java.awt.Color.WHITE);
+        g.fillRect(0, 0, targetW, targetH);
+        g.drawImage(src, 0, 0, targetW, targetH, null);
+        g.dispose();
+        return out;
+    }
+
+    private static Tesseract newTesseract() throws IOException {
+        Path tessdataDir = resolveTessdataDir();
+        Tesseract t = new Tesseract();
+        t.setDatapath(tessdataDir.toString());
+        t.setLanguage("vie+eng");
+        t.setPageSegMode(3);
+        return t;
+    }
+
+    private static Path resolveTessdataDir() throws IOException {
+        Path cached = cachedTessdataDir;
+        if (cached != null && hasRequiredTessdata(cached)) {
+            return cached;
+        }
+        synchronized (TESSDATA_LOCK) {
+            if (cachedTessdataDir != null && hasRequiredTessdata(cachedTessdataDir)) {
+                return cachedTessdataDir;
+            }
+            for (String envVar : List.of("ELDERCARE_TESSDATA_DIR", "TESSDATA_PREFIX")) {
+                String raw = System.getenv(envVar);
+                if (raw != null && !raw.isBlank()) {
+                    Path candidate = Path.of(raw.trim());
+                    if (hasRequiredTessdata(candidate)) {
+                        cachedTessdataDir = candidate;
+                        return candidate;
+                    }
                 }
             }
+            Path targetDir = Path.of(System.getProperty("java.io.tmpdir"), "eldercare-tessdata");
+            Files.createDirectories(targetDir);
+            for (String file : TESSDATA_FILES) {
+                Path dest = targetDir.resolve(file);
+                if (!Files.isRegularFile(dest) || Files.size(dest) == 0L) {
+                    try (InputStream in = MedicalFormParser.class.getClassLoader()
+                            .getResourceAsStream("tessdata/" + file)) {
+                        if (in == null) {
+                            throw new IOException("Thiếu model OCR tessdata/" + file + " trong tài nguyên ứng dụng.");
+                        }
+                        Files.copy(in, dest, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+            cachedTessdataDir = targetDir;
+            return targetDir;
         }
-        String meds = cleanValue(node.path("currentMedications").asText(""));
-        String allergies = cleanValue(node.path("allergies").asText(""));
-        String clinicalSummary = cleanValue(node.path("clinicalSummary").asText(""));
-        String conclusion = cleanValue(node.path("conclusion").asText(""));
-        String notes = cleanValue(node.path("notes").asText(""));
+    }
 
-        JsonNode v = node.path("vitals");
-        Vitals vitals = new Vitals(
-                boundedDecimal(v.path("heartRate"), 20, 250, 0),
-                boundedDecimal(v.path("systolicBp"), 50, 280, 0),
-                boundedDecimal(v.path("diastolicBp"), 25, 180, 0),
-                normalizeGlucose(v.path("bloodGlucoseMgDl")),
-                boundedDecimal(v.path("heightCm"), 60, 240, 1),
-                boundedDecimal(v.path("weightKg"), 15, 250, 1)
-        );
-        String history = composeMedicalHistory(bloodType, familyHistory, diseases, meds, clinicalSummary, conclusion, vitals);
-        String care = joinNonBlank(notes, meds.isEmpty() ? "" : "Thuốc đang dùng: " + meds);
-        String vitalsSummary = vitals.summary();
-        String notice = vitalsSummary.isEmpty() && history.isEmpty() && fullName.isEmpty()
-                ? "Đã quét tệp bằng Gemini AI nhưng không phát hiện dữ liệu điền sẵn."
-                : "Đã trích xuất tự động bằng Gemini Vision. Vui lòng kiểm tra lại các trường trước khi gửi hồ sơ.";
-        return new ExtractedMedicalProfile(
-                fullName, citizenId, dob, gender, address, history, allergies, care,
-                vitals, vitalsSummary, "GEMINI_VISION", notice);
+    private static boolean hasRequiredTessdata(Path dir) {
+        if (!Files.isDirectory(dir)) {
+            return false;
+        }
+        for (String file : TESSDATA_FILES) {
+            if (!Files.isRegularFile(dir.resolve(file))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static ExtractedMedicalProfile parseWithPdfBox(byte[] pdfBytes) throws IOException {
+        return readPdf(pdfBytes, false);
+    }
+
+    private static ExtractedMedicalProfile readPdf(byte[] pdfBytes, boolean allowOcr) throws IOException {
         var acroValues = new LinkedHashMap<String, String>();
-        String rawText;
+        StringBuilder combined = new StringBuilder();
+        int scanned = 0;
+        boolean skipped = false;
         try (PDDocument doc = Loader.loadPDF(pdfBytes)) {
             PDAcroForm form = doc.getDocumentCatalog().getAcroForm();
             if (form != null) {
@@ -279,64 +276,125 @@ public final class MedicalFormParser {
             }
             PDFTextStripper stripper = new PDFTextStripper();
             stripper.setSortByPosition(true);
-            rawText = stripper.getText(doc);
+            String textLayer = stripper.getText(doc);
+            boolean imageOnly = textLayer.isBlank();
+            combined.append(textLayer).append('\n');
+            PDFRenderer renderer = new PDFRenderer(doc);
+            Tesseract ocr = null;
+            for (int index = 0; allowOcr && index < doc.getNumberOfPages(); index++) {
+                // Read the text layer once, then look for pages containing a scan,
+                // including pages with a selectable number or a short header.
+                var page = doc.getPage(index);
+                var resources = page.getResources();
+                if (resources == null) continue;
+                boolean scan = false;
+                for (var name : resources.getXObjectNames()) {
+                    if (resources.getXObject(name) instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject img
+                            && (Math.max(img.getWidth(), img.getHeight()) >= 800 || imageOnly)) {
+                        scan = true;
+                        break;
+                    }
+                }
+                if (!scan) continue;
+                if (scanned >= MAX_OCR_PDF_PAGES) {
+                    skipped = true;
+                    continue;
+                }
+                if (ocr == null) ocr = newTesseract();
+                var box = page.getCropBox();
+                float dpi = Math.min(OCR_RENDER_DPI, 72f * 3600 / Math.max(box.getWidth(), box.getHeight()));
+                BufferedImage image = renderer.renderImageWithDPI(index, dpi, ImageType.RGB);
+                try {
+                    combined.append(ocr.doOCR(image)).append('\n');
+                    scanned++;
+                } catch (TesseractException ex) {
+                    throw new IOException("Không đọc được trang " + (index + 1), ex);
+                } finally {
+                    image.flush();
+                }
+            }
         }
-        String combinedText = rawText == null ? "" : rawText;
-        if (!acroValues.isEmpty()) {
-            var sb = new StringBuilder(combinedText).append('\n');
-            acroValues.forEach((k, v) -> sb.append(k).append(": ").append(v).append('\n'));
-            combinedText = sb.toString();
-        }
-        return extractFromText(combinedText);
+        acroValues.forEach((k, v) -> combined.append(k).append(": ").append(v).append('\n'));
+        var result = extractFromText(combined.toString(), scanned == 0 ? "PDFBOX_TEXT" : "TESSERACT_OCR");
+        if (!skipped) return result;
+        return new ExtractedMedicalProfile(result.fullName(), result.citizenId(), result.dateOfBirth(), result.gender(),
+                result.address(), result.history(), result.allergies(), result.care(), result.vitals(), result.vitalsSummary(),
+                result.extractorUsed(), "Chỉ quét " + MAX_OCR_PDF_PAGES + " trang ảnh đầu tiên. Hãy kiểm tra các trang còn lại. " + result.notice());
     }
 
     public static ExtractedMedicalProfile extractFromText(String rawText) {
+        return extractFromText(rawText, "PDFBOX_TEXT");
+    }
+
+    public static ExtractedMedicalProfile extractFromText(String rawText, String extractorUsed) {
         String text = rawText == null ? "" : rawText.replace('\u00A0', ' ');
-        String fullName = matchAfterLabel(text, "(?im)^\\s*1\\.\\s*H[ọo]\\s+v[àa]\\s+t[êe]n[^:]*:\\s*(.+)$");
-        String dobLine = matchAfterLabel(text, "(?im)^\\s*3\\.\\s*Ng[àa]y\\s+th[áa]ng\\s+n[ăa]m\\s+sinh\\s*:\\s*(.+)$");
-        String dob = normalizeDate(dobLine.replaceAll("(?i)\\(Tuổi.*", ""));
-        String cccdLine = matchAfterLabel(text, "(?im)^\\s*4\\.\\s*S[ốo]\\s+CCCD[^:]*:\\s*(.+)$");
+        String[] origLines = text.split("\\R");
+        String[] asciiLines = new String[origLines.length];
+        for (int i = 0; i < origLines.length; i++) {
+            asciiLines[i] = stripAccents(origLines[i]);
+        }
+        String asciiText = String.join("\n", asciiLines);
+
+        String fullName = matchAfterAsciiLabel(origLines, asciiLines, "^\\s*(?:1\\.?\\s*)?Ho\\s+va\\s+ten[^:]*:");
+        String dobLine = matchAfterAsciiLabel(origLines, asciiLines, "^\\s*(?:3\\.?\\s*)?Ngay(?:\\s+thang\\s+nam)?\\s+sinh\\s*:");
+        String dob = normalizeDate(dobLine.replaceAll("(?i)\\(Tu[ổo]i.*", ""));
+        String cccdLine = matchAfterAsciiLabel(origLines, asciiLines, "^\\s*(?:4\\.?\\s*)?So\\s+CCCD[^:]*:");
         String citizenId = extractCccd(cccdLine);
         if (citizenId.isEmpty()) {
             citizenId = extractCccd(text);
         }
-        String genderLine = matchAfterLabel(text, "(?im)^\\s*2\\.\\s*Gi[ớo]i\\s+t[íi]nh\\s*:\\s*(.+)$");
+        String genderLine = matchAfterAsciiLabel(origLines, asciiLines, "^\\s*(?:2\\.?\\s*)?Gi[od]i\\s+tinh\\s*:");
         String gender = detectCheckedGender(genderLine);
-        String address = cleanAddressLine(matchAfterLabel(text, "(?im)^\\s*10\\.\\s*N[ơo]i\\s+[ởo]\\s+hi[ệe]n\\s+t[ạa]i\\s*:\\s*(.+)$"));
-        String bloodType = cleanValue(matchAfterLabel(text, "(?im)9\\.\\s*Nh[óo]m\\s+m[áa]u\\s*:\\s*([^(\\r\\n]+)"));
-        String familyHistory = cleanValue(matchAfterLabel(text, "(?im)N[ếe]u\\s+[“\"]?c[óo][”\"]?,\\s*đ[ềe]\\s+ngh[ịi]\\s+ghi\\s+c[ụu]\\s+th[ểe]\\s+t[êe]n\\s+b[ệe]nh\\s*:\\s*(.+)$"));
+        String address = cleanAddressLine(matchAfterAsciiLabel(origLines, asciiLines, "^\\s*(?:10\\.?\\s*)?Noi\\s+o\\s+hien\\s+tai\\s*:"));
+        String bloodType = cleanValue(matchAfterLabel(asciiText, "(?im)(?:9\\.?\\s*)?Nhom\\s+mau\\s*:\\s*([^(\\r\\n]+)"));
+        String familyHistory = matchAfterAsciiLabel(origLines, asciiLines, "Neu\\s+[“\"']?co[”\"']?,\\s*de\\s+nghi\\s+ghi\\s+cu\\s+the\\s+ten\\s+benh\\s*:");
+        if (familyHistory.isEmpty()) {
+            familyHistory = matchAfterAsciiLabel(origLines, asciiLines, "^\\s*Tien\\s+su\\s+gia\\s+dinh\\s*:");
+        }
 
         var diseases = extractCheckedDiseases(text);
         String meds = extractMedicationSection(text);
-        String conclusion = cleanValue(matchAfterLabel(text, "(?im)1\\.\\s*T[ìi]nh\\s+tr[ạa]ng\\s+s[ứu]c\\s+kh[ỏo]e[^:]*:\\s*(.+)$"));
-        String healthClass = cleanValue(matchAfterLabel(text, "(?im)2\\.\\s*Ph[âa]n\\s+lo[ạa]i\\s+s[ứu]c\\s+kh[ỏo]e[^:]*:\\s*(.+)$"));
-        String fullConclusion = joinNonBlank(conclusion, healthClass.isEmpty() ? "" : "Phân loại: " + healthClass);
+        String allergies = matchAfterAsciiLabel(origLines, asciiLines, "^\\s*(?:[-*]\\s*)?Di\\s+ung[^:]*:")
+                .replaceAll("(?iu)^d[ịi]\\s*[ứu]ng\\s*", "");
+        String careNotes = matchAfterAsciiLabel(origLines, asciiLines, "^\\s*(?:Ghi\\s*chu|Luu\\s*y)\\s*cham\\s*soc\\s*:");
+        String conclusion = cleanValue(matchAfterAsciiLabel(origLines, asciiLines, "(?:1\\.?\\s*)?Tinh\\s+trang\\s+suc\\s+khoe[^:]*:"));
+        String healthClass = cleanValue(matchAfterAsciiLabel(origLines, asciiLines, "(?:2\\.?\\s*)?Phan\\s+loai\\s+suc\\s+khoe[^:]*:"));
+        String fullConclusion = !conclusion.isEmpty() && !healthClass.isEmpty()
+                ? conclusion + " · Phân loại: " + healthClass
+                : !conclusion.isEmpty() ? conclusion
+                : !healthClass.isEmpty() ? "Phân loại: " + healthClass : "";
 
-        BigDecimal hr = extractSingleNumber(text, PULSE, 20, 250, 0);
-        BigDecimal[] bp = extractBloodPressure(text);
-        BigDecimal glu = extractGlucose(text);
-        BigDecimal h = extractSingleNumber(text, HEIGHT_CM, 60, 240, 1);
-        BigDecimal w = extractSingleNumber(text, WEIGHT_KG, 15, 250, 1);
+        BigDecimal hr = extractSingleNumber(asciiText, PULSE, 20, 250, 0);
+        BigDecimal[] bp = extractBloodPressure(asciiText);
+        BigDecimal glu = extractGlucose(asciiText);
+        BigDecimal h = extractSingleNumber(asciiText, HEIGHT_CM, 60, 240, 1);
+        BigDecimal w = extractSingleNumber(asciiText, WEIGHT_KG, 15, 250, 1);
         Vitals vitals = new Vitals(hr, bp[0], bp[1], glu, h, w);
 
-        String history = composeMedicalHistory(bloodType, familyHistory, diseases, meds, "", fullConclusion, vitals);
+        String history = composeMedicalHistory(bloodType, familyHistory, diseases, meds, "", fullConclusion);
         String vitalsSummary = vitals.summary();
-        String care = meds.isEmpty() ? "" : "Thuốc đang dùng: " + meds;
+        String care = joinNonBlank(careNotes, meds.isEmpty() ? "" : "Thuốc đang dùng: " + meds);
 
         boolean hasAnyData = !fullName.isEmpty() || !dob.isEmpty() || !citizenId.isEmpty()
-                || !history.isEmpty() || !vitalsSummary.isEmpty();
-        String strippedMeaningful = cleanValue(text).replaceAll("\\s+", "");
+                || !history.isEmpty() || !vitalsSummary.isEmpty() || !allergies.isEmpty() || !care.isEmpty()
+                || !address.isEmpty() || !gender.isEmpty();
+        boolean isOcr = "TESSERACT_OCR".equals(extractorUsed);
         String notice;
-        if (strippedMeaningful.length() < 40) {
-            notice = "File PDF này là bản scan/ảnh không có lớp chữ. Hãy cấu hình GEMINI_API_KEY trong file .env để đọc bản scan & dấu tích tự động, hoặc điền trực tiếp bên dưới.";
-        } else if (!hasAnyData) {
-            notice = "Đã đọc được mẫu PDF (PDFBox) nhưng chưa thấy dữ liệu điền sẵn (nếu điền bằng viết tay/scan, hãy cấu hình GEMINI_API_KEY trong .env để AI đọc).";
+        if (!hasAnyData) {
+            notice = isOcr
+                    ? "Đã quét bằng Tesseract OCR nhưng không nhận diện được trường điền sẵn (do ảnh mờ hoặc chữ viết tay). Vui lòng nhập trực tiếp bên dưới."
+                    : "Không phát hiện dữ liệu text điền sẵn trong file PDF. Vui lòng nhập trực tiếp bên dưới.";
         } else {
-            notice = "Đã trích xuất nội dung có text từ PDF (PDFBox). Vui lòng kiểm tra lại và bổ sung phần viết tay (nếu có).";
+            notice = isOcr
+                    ? "Đã quét tự động bằng OCR Tiếng Việt (Tesseract). Vui lòng kiểm tra lại chính tả và chỉ số trước khi gửi."
+                    : "Đã trích xuất tự động nội dung PDF. Vui lòng kiểm tra lại và bổ sung nếu có.";
+        }
+        if (glu == null && GLUCOSE.matcher(asciiText).find()) {
+            notice += " Không xác định được giá trị hoặc đơn vị đường huyết. Hãy đối chiếu bản gốc.";
         }
         return new ExtractedMedicalProfile(
-                fullName, citizenId, dob, gender, address, history, "", care,
-                vitals, vitalsSummary, "PDFBOX_TEXT", notice);
+                fullName, citizenId, dob, gender, address, history, allergies, care,
+                vitals, vitalsSummary, extractorUsed, notice);
     }
 
     private static String composeMedicalHistory(
@@ -345,8 +403,7 @@ public final class MedicalFormParser {
             List<String> diseases,
             String currentMeds,
             String clinicalSummary,
-            String conclusion,
-            Vitals vitals
+            String conclusion
     ) {
         var lines = new ArrayList<String>();
         if (!bloodType.isEmpty()) {
@@ -361,10 +418,6 @@ public final class MedicalFormParser {
         if (!currentMeds.isEmpty()) {
             lines.add("Đang điều trị / thuốc: " + currentMeds);
         }
-        String vs = vitals != null ? vitals.summary() : "";
-        if (!vs.isEmpty()) {
-            lines.add("Thể lực & chỉ số lúc nhập: " + vs);
-        }
         if (!clinicalSummary.isEmpty()) {
             lines.add("Lâm sàng / cận lâm sàng: " + clinicalSummary);
         }
@@ -374,62 +427,36 @@ public final class MedicalFormParser {
         return String.join("\n", lines);
     }
 
-    private static String buildGeminiRequestBody(String base64Data, String mimeType) throws IOException {
-        ObjectNode root = MAPPER.createObjectNode();
-        ArrayNode contents = root.putArray("contents");
-        ObjectNode userTurn = contents.addObject();
-        ArrayNode parts = userTurn.putArray("parts");
-        parts.addObject().put("text", GEMINI_PROMPT);
-        ObjectNode inlineData = parts.addObject().putObject("inlineData");
-        inlineData.put("mimeType", mimeType);
-        inlineData.put("data", base64Data);
-
-        ObjectNode genConfig = root.putObject("generationConfig");
-        genConfig.put("temperature", 0);
-        genConfig.put("responseMimeType", "application/json");
-        ObjectNode schema = genConfig.putObject("responseSchema");
-        schema.put("type", "OBJECT");
-        ObjectNode props = schema.putObject("properties");
-        props.putObject("fullName").put("type", "STRING");
-        props.putObject("gender").put("type", "STRING");
-        props.putObject("dateOfBirth").put("type", "STRING");
-        props.putObject("citizenId").put("type", "STRING");
-        props.putObject("address").put("type", "STRING");
-        props.putObject("bloodType").put("type", "STRING");
-        props.putObject("familyHistory").put("type", "STRING");
-        ObjectNode diseasesProp = props.putObject("personalDiseases");
-        diseasesProp.put("type", "ARRAY");
-        diseasesProp.putObject("items").put("type", "STRING");
-        props.putObject("currentMedications").put("type", "STRING");
-        props.putObject("allergies").put("type", "STRING");
-        ObjectNode vitalsProp = props.putObject("vitals");
-        vitalsProp.put("type", "OBJECT");
-        ObjectNode vp = vitalsProp.putObject("properties");
-        vp.putObject("heartRate").put("type", "NUMBER").put("nullable", true);
-        vp.putObject("systolicBp").put("type", "NUMBER").put("nullable", true);
-        vp.putObject("diastolicBp").put("type", "NUMBER").put("nullable", true);
-        vp.putObject("bloodGlucoseMgDl").put("type", "NUMBER").put("nullable", true);
-        vp.putObject("heightCm").put("type", "NUMBER").put("nullable", true);
-        vp.putObject("weightKg").put("type", "NUMBER").put("nullable", true);
-        props.putObject("clinicalSummary").put("type", "STRING");
-        props.putObject("conclusion").put("type", "STRING");
-        props.putObject("notes").put("type", "STRING");
-
-        return MAPPER.writeValueAsString(root);
-    }
-
-    private static String stripCodeFences(String text) {
-        String s = text.trim();
-        if (s.startsWith("```")) {
-            s = s.replaceFirst("^```[a-zA-Z]*\\s*", "");
-            s = s.replaceFirst("\\s*```$", "");
-        }
-        return s.trim();
-    }
-
     private static String matchAfterLabel(String text, String pattern) {
         Matcher m = Pattern.compile(pattern).matcher(text);
         return m.find() ? cleanValue(m.group(1)) : "";
+    }
+
+    private static String matchAfterAsciiLabel(String[] origLines, String[] asciiLines, String asciiLabelPattern) {
+        Pattern p = Pattern.compile("(?i)" + asciiLabelPattern);
+        for (int i = 0; i < asciiLines.length; i++) {
+            Matcher m = p.matcher(asciiLines[i]);
+            if (m.find()) {
+                int end = m.end();
+                String orig = origLines[i];
+                String rawValue = end <= orig.length() ? orig.substring(end) : "";
+                String cleaned = cleanValue(rawValue);
+                if (!cleaned.isEmpty()) {
+                    return cleaned;
+                }
+            }
+        }
+        return "";
+    }
+
+    private static String stripAccents(String input) {
+        if (input == null || input.isEmpty()) {
+            return "";
+        }
+        String decomposed = Normalizer.normalize(input, Normalizer.Form.NFD);
+        return decomposed.replaceAll("\\p{M}", "")
+                .replace('đ', 'd')
+                .replace('Đ', 'D');
     }
 
     private static String cleanValue(String raw) {
@@ -464,22 +491,26 @@ public final class MedicalFormParser {
         if (line == null || line.isBlank()) {
             return "";
         }
-        if (line.matches(".*[✓✔☑☒Xx]\\s*Nam.*") || line.matches(".*Nam\\s*[✓✔☑☒].*")) {
+        if (line.matches(".*(?:[✓✔☑☒]|\\[[xX✓✔]\\])\\s*Nam.*") || line.matches(".*Nam\\s*(?:[✓✔☑☒]|\\[[xX✓✔]\\]).*")) {
             return "Nam";
         }
-        if (line.matches(".*[✓✔☑☒Xx]\\s*N[ữữ].*") || line.matches(".*N[ữữ]\\s*[✓✔☑☒].*")) {
+        if (line.matches(".*(?:[✓✔☑☒]|\\[[xX✓✔]\\])\\s*N[ữữ].*") || line.matches(".*N[ữữ]\\s*(?:[✓✔☑☒]|\\[[xX✓✔]\\]).*")) {
             return "Nữ";
         }
-        String lower = line.toLowerCase(Locale.ROOT).replace("□", "").replace("nam", "").replace("nữ", "").trim();
-        if (lower.isEmpty()) {
-            return "";
+        boolean hasNam = line.matches("(?iu).*\\bNam\\b.*");
+        boolean hasNu = line.matches("(?iu).*\\bN[ữữ]\\b.*");
+        if (hasNam && !hasNu) {
+            return "Nam";
+        }
+        if (hasNu && !hasNam) {
+            return "Nữ";
         }
         return "";
     }
 
     private static List<String> extractCheckedDiseases(String text) {
         var found = new ArrayList<String>();
-        Pattern p = Pattern.compile("(?m)^\\s*(?:[1-9]|1[0-9]|2[0-2])\\s+(.+?)\\s+[✓✔☑☒xX]\\s+(?:□||\\[\\s*\\])");
+        Pattern p = Pattern.compile("(?m)^\\s*(?:[1-9]|1[0-9]|2[0-2])\\.?\\s+(.+?)\\s+(?:[✓✔☑☒xX]|\\[[xX✓✔]\\])(?:\\s*C[óo])?\\s+(?:□|☐||\\[\\s*\\])");
         Matcher m = p.matcher(text);
         while (m.find()) {
             String item = cleanValue(m.group(1));
@@ -492,15 +523,15 @@ public final class MedicalFormParser {
 
     private static String extractMedicationSection(String text) {
         Matcher m = Pattern.compile("(?is)liệt kê tên bệnh, các thuốc đang dùng và liều lượng\\)\\s*:\\s*([^\\n\\r]*(?:\\r?\\n[^\\n\\r]+){0,2})").matcher(text);
-        if (!m.find()) {
-            return "";
+        if (m.find()) {
+            String block = m.group(1);
+            int cut = block.toLowerCase(Locale.ROOT).indexOf("b) tiền sử thai sản");
+            if (cut >= 0) {
+                block = block.substring(0, cut);
+            }
+            return cleanValue(block);
         }
-        String block = m.group(1);
-        int cut = block.toLowerCase(Locale.ROOT).indexOf("b) tiền sử thai sản");
-        if (cut >= 0) {
-            block = block.substring(0, cut);
-        }
-        return cleanValue(block);
+        return matchAfterLabel(text, "(?im)^\\s*(?:Thu[ốo]c\\s+đang\\s+(?:d[ùu]ng|đi[ềe]u\\s+tr[ịi])|Đang\\s+đi[ềe]u\\s+tr[ịi](?:\\s*/\\s*thu[ốo]c)?)\\s*:\\s*(.+)$");
     }
 
     private static BigDecimal extractSingleNumber(String text, Pattern pattern, double min, double max, int scale) {
@@ -512,7 +543,7 @@ public final class MedicalFormParser {
     }
 
     private static BigDecimal[] extractBloodPressure(String text) {
-        Matcher m = Pattern.compile("(?iu)Huyết\\s*áp\\s*[:\\s]*([0-9]{2,3})\\s*/\\s*([0-9]{2,3})").matcher(text);
+        Matcher m = Pattern.compile("(?i)Huyet\\s*ap\\s*[:=\\s]*([0-9]{2,3})\\s*/\\s*([0-9]{2,3})").matcher(text);
         if (!m.find()) {
             return new BigDecimal[]{null, null};
         }
@@ -529,15 +560,15 @@ public final class MedicalFormParser {
         if (!m.find()) {
             return null;
         }
-        BigDecimal raw = parseBounded(m.group(1), 1, 900, 1);
-        if (raw == null) {
-            return null;
+        if (m.group(2) == null) return null; // Never infer the unit from the magnitude.
+        if (m.group(1).length() > 16) return null;
+        BigDecimal raw = new BigDecimal(m.group(1).replace(',', '.'));
+        if (raw.signum() <= 0 || raw.compareTo(BigDecimal.valueOf(900)) > 0) return null;
+        if (m.group(2).toLowerCase(Locale.ROOT).contains("mmol")) {
+            raw = raw.multiply(new BigDecimal("18.0182"));
         }
-        String unit = m.group(2) != null ? m.group(2).toLowerCase(Locale.ROOT) : "";
-        if (unit.contains("mmol") || raw.doubleValue() < 30.0) {
-            return BigDecimal.valueOf(raw.doubleValue() * 18.0182).setScale(1, RoundingMode.HALF_UP);
-        }
-        return raw;
+        var normalized = raw.setScale(1, RoundingMode.HALF_UP);
+        return normalized.signum() > 0 && normalized.compareTo(BigDecimal.valueOf(900)) <= 0 ? normalized : null;
     }
 
     private static BigDecimal boundedDecimal(JsonNode node, double min, double max, int scale) {
@@ -549,23 +580,6 @@ public final class MedicalFormParser {
             return null;
         }
         return BigDecimal.valueOf(val).setScale(scale, RoundingMode.HALF_UP);
-    }
-
-    private static BigDecimal normalizeGlucose(JsonNode node) {
-        if (node == null || node.isMissingNode() || node.isNull() || !node.isNumber()) {
-            return null;
-        }
-        double val = node.asDouble();
-        if (Double.isNaN(val) || val <= 0) {
-            return null;
-        }
-        if (val < 30.0) {
-            val = val * 18.0182;
-        }
-        if (val < 20 || val > 800) {
-            return null;
-        }
-        return BigDecimal.valueOf(val).setScale(1, RoundingMode.HALF_UP);
     }
 
     private static BigDecimal parseBounded(String num, double min, double max, int scale) {
@@ -623,8 +637,17 @@ public final class MedicalFormParser {
         if (raw == null || raw.isBlank()) {
             return "";
         }
-        Matcher m = TWELVE_DIGITS.matcher(raw.replaceAll("\\s+", ""));
-        return m.find() ? m.group(1) : "";
+        for (String line : raw.split("\\R")) {
+            Matcher exact = TWELVE_DIGITS.matcher(line);
+            if (exact.find()) {
+                return exact.group(1);
+            }
+            Matcher grouped = TWELVE_DIGITS.matcher(line.replaceAll("[ \\t]+", ""));
+            if (grouped.find()) {
+                return grouped.group(1);
+            }
+        }
+        return "";
     }
 
     private static String joinNonBlank(String a, String b) {
@@ -646,7 +669,7 @@ public final class MedicalFormParser {
                     boundedDecimal(node.path("heartRate"), 20, 250, 0),
                     boundedDecimal(node.path("systolicBp"), 50, 280, 0),
                     boundedDecimal(node.path("diastolicBp"), 25, 180, 0),
-                    normalizeGlucose(node.path("bloodGlucose")),
+                    boundedDecimal(node.path("bloodGlucose"), 0.1, 900, 1), // already in mg/dL
                     boundedDecimal(node.path("heightCm"), 60, 240, 1),
                     boundedDecimal(node.path("weightKg"), 15, 250, 1)
             );
@@ -657,18 +680,5 @@ public final class MedicalFormParser {
 
     private static String stripTrailingZeros(BigDecimal val) {
         return val.stripTrailingZeros().toPlainString();
-    }
-
-    private static String geminiApiKey() {
-        return env("GEMINI_API_KEY", "ELDERCARE_GEMINI_API_KEY");
-    }
-
-    private static String env(String primary, String fallback) {
-        String val = System.getenv(primary);
-        if (val != null && !val.isBlank()) {
-            return val.trim();
-        }
-        String fb = System.getenv(fallback);
-        return fb != null ? fb.trim() : "";
     }
 }

@@ -49,7 +49,8 @@
                         <dt>Giấy khám / bệnh án</dt><dd>Chưa có tệp đính kèm</dd>
                     </c:if>
                     <c:if test="${not empty exam.medicalDoc and not empty exam.admissionId}">
-                        <dt>Hồ sơ bệnh án gốc</dt><dd><a class="button button-outline button-small" href="${pageContext.request.contextPath}/admissions/${exam.admissionId}/medical" target="_blank" rel="noopener">Xem giấy khám hoặc bệnh án ↗</a></dd>
+                        <dt>Hồ sơ bệnh án gốc</dt><dd><a class="button button-outline button-small" href="${pageContext.request.contextPath}/admissions/${exam.admissionId}/medical" target="_blank" rel="noopener"
+                           data-pdf-preview="${pageContext.request.contextPath}/admissions/${exam.admissionId}/medical" data-doc-image="${exam.medicalIsImage}" data-pdf-title="Giấy khám sức khỏe / Bệnh án">Xem giấy khám hoặc bệnh án ↗</a></dd>
                     </c:if>
                 </dl>
                 <c:if test="${review}"></details></c:if>

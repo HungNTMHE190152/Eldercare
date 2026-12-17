@@ -775,5 +775,6 @@
 <c:if test="${role == 'MANAGER'}">
     <script defer src="${pageContext.request.contextPath}/assets/js/care-draft-timetable.js?v=2"></script>
 </c:if>
+<%@ include file="adm-pdf-modal.jspf" %>
 </body>
 </html>

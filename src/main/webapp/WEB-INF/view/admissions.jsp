@@ -21,6 +21,10 @@
                 <p class="adm-page-sub">${role == 'FAMILY' ? 'Theo dõi tiến độ xác minh, hợp đồng và thanh toán của các hồ sơ gia đình.' : 'Quản lý hàng chờ tiếp nhận, lọc nhanh theo trạng thái và loại phòng.'}</p>
             </div>
             <div class="adm-head-actions">
+                <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/transfers">
+                    <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16l-4-4 4-4M3 12h14M17 8l4 4-4 4M21 12H7"/></svg>
+                    Yêu cầu chuyển giường<c:if test="${openTransferCount > 0}"> (${openTransferCount})</c:if>
+                </a>
                 <c:if test="${role == 'FAMILY'}">
                     <a class="button" href="${pageContext.request.contextPath}/admissions/new">
                         <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -185,7 +189,7 @@
                                 <tr>
                                     <td>
                                         <div class="adm-cell-head">
-                                            <span class="adm-id-chip">#${entry.id}</span>
+                                            <span class="adm-id-chip"><c:out value="${entry.admissionCode}" default="HS-${entry.id}"/></span>
                                             <a class="adm-cell-name" href="${pageContext.request.contextPath}/admissions/${entry.id}"><c:out value="${entry.elderly}"/></a>
                                         </div>
                                         <div class="adm-cell-meta">
