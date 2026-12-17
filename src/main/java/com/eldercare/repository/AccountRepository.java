@@ -6,6 +6,7 @@ import com.eldercare.model.Account;
 import com.eldercare.model.Role;
 import com.eldercare.utils.DataProtection;
 import com.eldercare.utils.Jdbc;
+import com.eldercare.utils.Validation;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -217,6 +218,32 @@ public final class AccountRepository {
 
     public void setPasswordHash(Connection connection, int id, String hash) throws SQLException {
         Jdbc.update(connection, "UPDATE dbo.Users SET PasswordHash=? WHERE UserID=?", hash, id);
+    }
+
+    public boolean phoneExists(Connection connection, String phone, int excludeUserId) throws SQLException {
+        String target = Validation.normalizePhone(phone);
+        if (target.isEmpty()) {
+            return false;
+        }
+        for (var row : Jdbc.rows(connection, """
+                SELECT Phone AS phone FROM dbo.Users
+                WHERE Phone IS NOT NULL AND LTRIM(RTRIM(Phone)) <> N'' AND UserID <> ?
+                """, excludeUserId)) {
+            if (row.get("phone") instanceof String stored
+                    && target.equals(Validation.normalizePhone(DataProtection.decrypt(stored)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean citizenIdExists(Connection connection, String citizenId, int excludeUserId) throws SQLException {
+        if (citizenId == null || citizenId.isEmpty()) {
+            return false;
+        }
+        return !Jdbc.one(connection, """
+                SELECT TOP (1) 1 AS ok FROM dbo.Users WHERE CitizenId = ? AND UserID <> ?
+                """, citizenId, excludeUserId).isEmpty();
     }
 
     private static Optional<Account> read(ResultSet rows) throws SQLException {

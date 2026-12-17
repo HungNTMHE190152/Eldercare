@@ -62,11 +62,18 @@ class SecurityValidationTest {
         assertTrue(Validation.isPersonName("BS. Trần Minh Đức"));
 
         // Phone edge cases
+        assertFalse(Validation.isPhone(null));
+        assertFalse(Validation.isPhone(""));
         assertFalse(Validation.isOptionalPhone("083 888 0123"));
         assertFalse(Validation.isOptionalPhone("[Xe](https://v.vn)"));
         assertTrue(Validation.isOptionalPhone(""));
+        assertTrue(Validation.isPhone("0838880123"));
+        assertTrue(Validation.isPhone("+84902939644"));
         assertTrue(Validation.isOptionalPhone("0838880123"));
         assertTrue(Validation.isOptionalPhone("+84902939644"));
+        assertEquals("0912345678", Validation.normalizePhone(" +84912345678 "));
+        assertEquals("0912345678", Validation.normalizePhone("0912345678"));
+        assertEquals("", Validation.normalizePhone(null));
     }
 
     @Test

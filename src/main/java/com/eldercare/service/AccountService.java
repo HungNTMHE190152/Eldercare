@@ -65,8 +65,12 @@ public final class AccountService {
         String hash = Passwords.hash(password);
         try {
             return Jdbc.transaction(connection -> {
-                if (accounts.elderlyUserExistsByCitizenId(connection, citizenId)) {
-                    throw new IllegalArgumentException(Message.CCCD_ELDERLY_USER_TAKEN);
+                if (accounts.elderlyUserExistsByCitizenId(connection, citizenId)
+                        || accounts.citizenIdExists(connection, citizenId, 0)) {
+                    throw new IllegalArgumentException(Message.CCCD_TAKEN);
+                }
+                if (accounts.phoneExists(connection, phone, 0)) {
+                    throw new IllegalArgumentException(Message.PHONE_TAKEN);
                 }
                 int userId = accounts.insertWithCitizenId(
                         connection, name, email, phone, citizenId, hash, "Elderly", null);
@@ -86,6 +90,9 @@ public final class AccountService {
             throws SQLException {
         String hash = Passwords.hash(password);
         try (var connection = Database.connect()) {
+            if (accounts.phoneExists(connection, phone, 0)) {
+                throw new IllegalArgumentException(Message.PHONE_TAKEN);
+            }
             accounts.insert(connection, name, email, phone, hash, role, position);
             return true;
         } catch (SQLException exception) {
@@ -110,6 +117,9 @@ public final class AccountService {
                 var profile = accounts.lockUnlinkedResident(connection, resident);
                 if (profile.isEmpty()) {
                     throw new IllegalArgumentException(Message.RESIDENT_NOT_LINKABLE);
+                }
+                if (accounts.phoneExists(connection, phone, 0)) {
+                    throw new IllegalArgumentException(Message.PHONE_TAKEN);
                 }
                 int user = accounts.insertResidentUser(connection, profile.get("name"), email, phone, hash);
                 accounts.linkResident(connection, resident, user);
@@ -148,20 +158,21 @@ public final class AccountService {
     }
 
     /**
-     * Saves name, email, phone and citizen ID. Changing the email requires the current password.
+     * Saves name, email, phone and citizen ID.
      * Returns false when the account changed in the meantime.
      */
-    public boolean updateProfile(int id, String name, String email, String phone, String specialty,
-                                 String citizenId, String currentPassword)
+    public boolean updateProfile(int id, String name, String email, String phone, String specialty, String citizenId)
             throws SQLException {
         try (var connection = Database.connect()) {
             var current = accounts.credential(connection, id);
             if (current.isEmpty()) {
                 return false;
             }
-            if (!email.equalsIgnoreCase((String) current.get("email"))
-                    && !Passwords.matches(currentPassword, (String) current.get("hash"))) {
-                throw new IllegalArgumentException(Message.EMAIL_CHANGE_NEEDS_PASSWORD);
+            if (accounts.phoneExists(connection, phone, id)) {
+                throw new IllegalArgumentException(Message.PHONE_TAKEN);
+            }
+            if (accounts.citizenIdExists(connection, citizenId, id)) {
+                throw new IllegalArgumentException(Message.CCCD_TAKEN);
             }
             return accounts.updateProfile(connection, id, name, email, phone, specialty, citizenId,
                     current.get("email"), current.get("hash")) == 1;

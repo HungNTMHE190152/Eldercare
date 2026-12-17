@@ -1,10 +1,12 @@
 package com.eldercare.constants;
 
 /**
- * Every message shown to users. Change the wording here instead of inside controllers or services.
+ * Every message shown to users. Change the wording here instead of inside
+ * controllers or services.
  */
 public final class Message {
-    private Message() {}
+    private Message() {
+    }
 
     // Common
     public static final String INVALID_ACTION = "Không thực hiện được thao tác này. Vui lòng tải lại trang rồi thử lại.";
@@ -28,6 +30,8 @@ public final class Message {
     public static final String ADMIN_UNAVAILABLE = "Tạm thời không thể truy cập dữ liệu tài khoản.";
     public static final String ACCOUNT_FORM_INVALID = "Kiểm tra thông tin tài khoản và nhập hai mật khẩu giống nhau từ %d đến %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String EMAIL_TAKEN = "Email này đã được sử dụng.";
+    public static final String PHONE_TAKEN = "Số điện thoại này đã được sử dụng cho tài khoản khác.";
+    public static final String CCCD_TAKEN = "Số CCCD này đã được sử dụng cho tài khoản khác.";
     public static final String RESIDENT_ACCOUNT_CREATED = "Đã tạo và liên kết tài khoản Cư dân.";
     public static final String ACCOUNT_CREATED_PREFIX = "Đã tạo tài khoản ";
     public static final String STAFF_UNAVAILABLE = "Tài khoản nhân viên không còn khả dụng.";
@@ -44,10 +48,9 @@ public final class Message {
     public static final String PROFILE_INVALID = "Kiểm tra họ tên, email và số điện thoại.";
     public static final String NAME_INVALID = "Họ tên từ 2 đến 150 ký tự, chỉ gồm chữ cái, khoảng trắng và dấu . ' -";
     public static final String EMAIL_INVALID = "Email không đúng định dạng, ví dụ ten@gmail.com.";
-    public static final String PHONE_INVALID = "Số điện thoại bắt đầu bằng 0 hoặc +84, gồm 10 chữ số (di động) hoặc 11 chữ số (bàn).";
+    public static final String PHONE_INVALID = "Số điện thoại bắt đầu bằng 0, gồm 10 chữ số (di động) hoặc 11 chữ số (bàn).";
     public static final String PROFILE_CHANGED = "Tài khoản vừa thay đổi. Vui lòng tải lại hồ sơ.";
     public static final String PROFILE_UPDATED = "Đã cập nhật hồ sơ.";
-    public static final String EMAIL_CHANGE_NEEDS_PASSWORD = "Nhập đúng mật khẩu hiện tại để thay đổi email đăng nhập.";
     public static final String NEW_PASSWORD_INVALID = "Nhập mật khẩu hiện tại và dùng từ %d đến %d ký tự cho mật khẩu mới, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String NEW_PASSWORD_MISMATCH = "Xác nhận mật khẩu mới chưa khớp.";
     public static final String NEW_PASSWORD_SAME = "Mật khẩu mới phải khác mật khẩu hiện tại.";

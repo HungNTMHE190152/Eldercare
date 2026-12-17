@@ -106,7 +106,6 @@ public final class ProfileServlet extends HttpServlet {
             specialty = specialty.strip();
         }
         String citizenId = Validation.trimmed(request.getParameter("citizenId"));
-        String current = Validation.raw(request.getParameter("emailPassword"));
         // One message per field, so the user knows which one to fix.
         if (!Validation.isPersonName(name)) {
             throw new IllegalArgumentException(Message.NAME_INVALID);
@@ -117,14 +116,13 @@ public final class ProfileServlet extends HttpServlet {
         if (!Validation.isOptionalPhone(phone)) {
             throw new IllegalArgumentException(Message.PHONE_INVALID);
         }
-        if ((specialty != null && (specialty.length() > Constants.MAX_NAME || specialty.chars().anyMatch(Character::isISOControl)))
-                || current.length() > Constants.MAX_PASSWORD) {
+        if (specialty != null && (specialty.length() > Constants.MAX_NAME || specialty.chars().anyMatch(Character::isISOControl))) {
             throw new IllegalArgumentException(Message.PROFILE_INVALID);
         }
         if (!citizenId.isEmpty() && !Constants.CCCD.matcher(citizenId).matches()) {
             throw new IllegalArgumentException(Message.CCCD_INVALID);
         }
-        if (!accounts.updateProfile(id, name, email, phone, specialty, citizenId, current)) {
+        if (!accounts.updateProfile(id, name, email, phone, specialty, citizenId)) {
             throw new IllegalArgumentException(Message.PROFILE_CHANGED);
         }
         return Message.PROFILE_UPDATED;

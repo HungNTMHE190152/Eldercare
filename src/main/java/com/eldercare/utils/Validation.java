@@ -64,8 +64,21 @@ public final class Validation {
         return name != null && Constants.PERSON_NAME.matcher(name).matches();
     }
 
+    public static boolean isPhone(String phone) {
+        return phone != null && Constants.PHONE.matcher(phone).matches();
+    }
+
     public static boolean isOptionalPhone(String phone) {
-        return phone == null || phone.isEmpty() || Constants.PHONE.matcher(phone).matches();
+        return phone == null || phone.isEmpty() || isPhone(phone);
+    }
+
+    /** Normalizes Vietnamese phone numbers (+84xxxxxxxxx -> 0xxxxxxxxx) for duplicate comparisons. */
+    public static String normalizePhone(String phone) {
+        String trimmed = trimmed(phone);
+        if (trimmed.startsWith("+84") && trimmed.length() > 3) {
+            return "0" + trimmed.substring(3);
+        }
+        return trimmed;
     }
 
     /** Parses a positive integer identifier, or throws IllegalArgumentException with the given message. */

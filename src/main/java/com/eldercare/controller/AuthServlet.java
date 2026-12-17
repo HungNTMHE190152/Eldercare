@@ -98,7 +98,7 @@ public final class AuthServlet extends HttpServlet {
                 if (!Validation.isPersonName(name)) {
                     response.setStatus(400);
                     render(request, response, true, Message.NAME_INVALID);
-                } else if (!Validation.isOptionalPhone(phone)) {
+                } else if (!Validation.isPhone(phone)) {
                     response.setStatus(400);
                     render(request, response, true, Message.PHONE_INVALID);
                 } else if (!Validation.isValidPassword(password)
@@ -117,9 +117,11 @@ public final class AuthServlet extends HttpServlet {
                             session.setAttribute("registered", true);
                             View.redirect(request, response, "/login");
                         } else {
+                            response.setStatus(400);
                             render(request, response, true, Message.REGISTER_EMAIL_TAKEN);
                         }
                     } catch (IllegalArgumentException exception) {
+                        response.setStatus(400);
                         render(request, response, true, exception.getMessage());
                     }
                 }
