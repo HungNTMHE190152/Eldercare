@@ -246,7 +246,7 @@ public final class CareServlet extends HttpServlet {
                         if (!"copyDraft".equals(request.getParameter("action"))) {
                             throw new IllegalArgumentException(Message.INVALID_ACTION);
                         }
-                        int copied = care.copyAsDraft(account, id, draft(request, true));
+                        int copied = care.copyAsDraft(account, id, draft(request, false));
                         View.redirect(request, response, "/care/plan/" + copied + "?updated=copyDraft");
                         return;
                     } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -373,11 +373,10 @@ public final class CareServlet extends HttpServlet {
                     return;
                 }
                 LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
-                String shift = field(request, "shift", 12, true);
+                String shift = CareService.shiftAt(at.toLocalTime());
                 care.reassign(manager, plan, task,
                         number(request.getParameter("employee")), shift, at);
-                LocalDate workDay = "Night".equals(shift) && at.getHour() < 6
-                        ? at.toLocalDate().minusDays(1) : at.toLocalDate();
+                LocalDate workDay = at.toLocalDate();
                 View.redirect(request, response, "/care/assignments?day=" + workDay + "&saved=" + task + "#task-" + task);
                 return;
             }
@@ -393,7 +392,7 @@ public final class CareServlet extends HttpServlet {
     /** Runs the posted action and returns the page to open next, relative to /care/. */
     private String process(HttpServletRequest request, Account account, String page, int id) throws SQLException {
         if ("resident".equals(page)) {
-            return "plan/" + care.create(account, id, draft(request, true));
+            return "plan/" + care.create(account, id, draft(request, false));
         }
         if ("exam".equals(page)) {
             if ("start".equals(request.getParameter("action"))) {
@@ -453,7 +452,7 @@ public final class CareServlet extends HttpServlet {
         String action = field(request, "action", 20, true);
         if ("editDraft".equals(action)) {
             permit(account.role() == Role.MANAGER);
-            care.editDraft(id, draft(request, true, true));
+            care.editDraft(id, draft(request, true));
             return "plan/" + id + "?updated=editDraft";
         }
         if ("deleteDraft".equals(action)) {
@@ -484,12 +483,12 @@ public final class CareServlet extends HttpServlet {
             LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
             care.assign(account, id, new CareTaskAssignment(number(request.getParameter("employee")),
                     field(request, "title", 150, true), type, field(request, "category", 30, true),
-                    field(request, "description", 4000, false), field(request, "shift", 12, true), at));
+                    field(request, "description", 4000, false), CareService.shiftAt(at.toLocalTime()), at));
             return "plan/" + id + "/tasks?updated=assign#care-tasks";
         }
         return "plan/" + care.transition(account, id, action,
                 "feedback".equals(action) ? familyFeedback(request) : null,
-                "revise".equals(action) ? draft(request, false) : null);
+                "revise".equals(action) ? draft(request, true) : null);
     }
 
     private static String familyFeedback(HttpServletRequest request) {
@@ -618,20 +617,11 @@ public final class CareServlet extends HttpServlet {
         return Validation.dateTime(date + "T" + time, Message.EXAM_TIME_INVALID);
     }
 
-    /** Plan title and description, plus dates when a new plan is created. Dates cannot be in the past. */
-    private static CarePlanDraft draft(HttpServletRequest request, boolean withDates) {
-        return draft(request, withDates, false);
-    }
-
-    private static CarePlanDraft draft(HttpServletRequest request, boolean withDates, boolean allowExistingDates) {
-        LocalDate starts = null;
-        LocalDate ends = null;
-        if (withDates) {
-            starts = Validation.date(field(request, "starts", 10, true), Message.PLAN_DATES_INVALID);
-            ends = Validation.date(field(request, "ends", 10, true), Message.PLAN_DATES_INVALID);
-            if ((!allowExistingDates && starts.isBefore(LocalDate.now(CenterTime.ZONE))) || ends.isBefore(starts)) {
-                throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
-            }
+    private static CarePlanDraft draft(HttpServletRequest request, boolean allowExistingDates) {
+        LocalDate starts = Validation.date(field(request, "starts", 10, true), Message.PLAN_DATES_INVALID);
+        LocalDate ends = Validation.date(field(request, "ends", 10, true), Message.PLAN_DATES_INVALID);
+        if ((!allowExistingDates && starts.isBefore(LocalDate.now(CenterTime.ZONE))) || ends.isBefore(starts)) {
+            throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
         }
         return new CarePlanDraft(field(request, "title", 150, true),
                 field(request, "description", 6000, true), starts, ends);
@@ -657,7 +647,10 @@ public final class CareServlet extends HttpServlet {
                 request.getParameter("q")));
         String status = taskStatusValue(Objects.toString(request.getParameter("listStatus"),
                 request.getParameter("status")));
+        String category = Objects.toString(request.getParameter("category"), "");
         return "/care/task/" + taskId + "?week=" + weekStart(request)
+                + ("list".equals(request.getParameter("layout")) ? "&layout=list" : "")
+                + (Constants.CARE_CATEGORIES.contains(category) ? "&category=" + category : "")
                 + (search.isEmpty() ? "" : "&q=" + URLEncoder.encode(search, StandardCharsets.UTF_8))
                 + ("ALL".equals(status) ? "" : "&status=" + URLEncoder.encode(status, StandardCharsets.UTF_8))
                 + "&updated=" + updated + "#task-report";

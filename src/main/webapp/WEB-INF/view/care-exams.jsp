@@ -64,7 +64,7 @@
             <div>
                 <h2>${kind == 'INITIAL' ? 'Khám ban đầu cho người mới vào ở' : 'Khám định kỳ'}</h2>
                 <p><c:choose>
-                    <c:when test="${kind == 'INITIAL'}">Quản lý đặt lịch và chọn bác sĩ, trong vòng ${ExamService.INITIAL_EXAM_DAYS} ngày sau check-in.</c:when>
+                    <c:when test="${kind == 'INITIAL'}">Đặt khám trong vòng ${ExamService.INITIAL_EXAM_DAYS} ngày sau tiếp nhận. Nếu đã quá hạn, hãy chọn lịch khám bù sớm nhất còn trống trong kỳ lưu trú.</c:when>
                     <c:otherwise>Bác sĩ tự đặt lịch cho mình. Chu kỳ khám: ${cycle == 'WEEKLY' ? 'hằng tuần' : 'hằng tháng'}.</c:otherwise>
                 </c:choose></p>
             </div>

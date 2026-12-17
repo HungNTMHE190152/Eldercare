@@ -1,9 +1,20 @@
+document.querySelectorAll("[data-shift-preview]").forEach(panel => {
+    const at = panel.closest("form").elements.at;
+    const shifts = Array.from(panel.querySelectorAll("[data-start]"));
+    function previewShift() {
+        const time = at.value.slice(11, 16);
+        const shift = shifts.find(item => time >= item.dataset.start && time < item.dataset.end);
+        const error = time && !shift ? "Giờ này nằm ngoài ca làm việc. Hãy chọn giờ khác." : "";
+        at.setCustomValidity(error);
+        panel.querySelector("output").textContent = error || shift?.textContent || "Tự xác định theo giờ thực hiện";
+    }
+    at.addEventListener("input", previewShift);
+    previewShift();
+});
 const assignmentForm = document.querySelector("[data-assignment-form]");
 if (assignmentForm) {
-    const { type, employee, category, at, shift } = assignmentForm.elements;
+    const { type, employee, category } = assignmentForm.elements;
     const staffNote = document.getElementById("assignment-staff-note");
-    const shiftNote = document.getElementById("assignment-shift-note");
-    const initialShiftNote = shiftNote.textContent;
 
     function filterStaff() {
         const nursing = type.value === "NURSING";
@@ -29,21 +40,6 @@ if (assignmentForm) {
             : "Chưa có " + role + " đang hoạt động.";
     }
 
-    function updateShift(chooseShift) {
-        const hourMinute = at.value.slice(11, 16);
-        const shifts = Array.from(shift.options);
-        const matching = hourMinute
-            ? shifts.find(option => hourMinute >= option.dataset.start && hourMinute < option.dataset.end)
-            : null;
-        if (matching && chooseShift) shift.value = matching.value;
-        const mismatch = matching && shift.value !== matching.value;
-        const message = mismatch ? "Giờ thực hiện thuộc " + matching.textContent.trim() + "." : "";
-        const outside = hourMinute && !matching ? "Giờ này nằm ngoài các khung ca. Chọn giờ thực hiện khác." : "";
-        at.setCustomValidity(outside);
-        shift.setCustomValidity(message);
-        shiftNote.textContent = outside || message || initialShiftNote;
-    }
-
     const catalog = assignmentForm.querySelector("[data-task-catalog]");
     if (catalog) {
         const templates = catalog.querySelector("select");
@@ -67,10 +63,7 @@ if (assignmentForm) {
     }
 
     type.addEventListener("change", filterStaff);
-    at.addEventListener("input", () => updateShift(true));
-    shift.addEventListener("change", () => updateShift(false));
     filterStaff();
-    updateShift(false);
 }
 
 const activitySource = assignmentForm?.querySelector("[data-plan-source]");

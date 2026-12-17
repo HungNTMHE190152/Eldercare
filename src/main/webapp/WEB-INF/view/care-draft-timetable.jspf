@@ -1,7 +1,7 @@
 <%@ page pageEncoding="UTF-8" %>
 <section class="draft-suggestions draft-timetable" data-draft-timetable hidden>
     <h3>Thời khóa biểu dự kiến</h3>
-    <p>Chỉnh lịch áp dụng hằng ngày hoặc chọn một ngày để lập lịch riêng. Chọn hoạt động phù hợp trước khi lưu kế hoạch.</p>
+    <p>Lịch riêng thay thế lịch hằng ngày của ngày đã chọn. Chỉnh giờ tại đây, không cần nhập lại trong phần nội dung bên dưới.</p>
     <div class="timetable-editor-controls">
         <button class="button button-outline" type="button" data-default-day>Lịch hằng ngày</button>
         <label>Ngày cần điều chỉnh<input type="date" data-specific-day></label>
