@@ -1,10 +1,12 @@
 package com.eldercare.constants;
 
 /**
- * Every message shown to users. Change the wording here instead of inside controllers or services.
+ * Every message shown to users. Change the wording here instead of inside
+ * controllers or services.
  */
 public final class Message {
-    private Message() {}
+    private Message() {
+    }
 
     // Common
     public static final String INVALID_ACTION = "Không thực hiện được thao tác này. Vui lòng tải lại trang rồi thử lại.";
@@ -13,8 +15,8 @@ public final class Message {
 
     // Sign in and registration
     public static final String LOGIN_CHECK_EMAIL_PASSWORD = "Hãy kiểm tra địa chỉ email và mật khẩu.";
-    public static final String REGISTER_INVALID = "Kiểm tra thông tin và nhập hai mật khẩu giống nhau, ít nhất %d ký tự.";
-    public static final String REGISTER_ELDERLY_INVALID = "Kiểm tra họ tên, email, số CCCD 12 chữ số và nhập hai mật khẩu giống nhau, từ %d đến %d ký tự.";
+    public static final String REGISTER_INVALID = "Kiểm tra thông tin và nhập hai mật khẩu giống nhau, tối thiểu %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
+    public static final String REGISTER_ELDERLY_INVALID = "Kiểm tra họ tên, email, số CCCD 12 chữ số và nhập hai mật khẩu giống nhau, từ %d đến %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String REGISTER_EMAIL_TAKEN = "Email này đã được sử dụng. Bạn có thể đăng nhập bằng email đó.";
     public static final String CCCD_ELDERLY_USER_TAKEN = "Số CCCD này đã được đăng ký cho một tài khoản cư dân khác.";
     public static final String LOGIN_FAILED = "Email hoặc mật khẩu chưa đúng, hoặc tài khoản đang bị khóa.";
@@ -26,8 +28,10 @@ public final class Message {
 
     // Account administration
     public static final String ADMIN_UNAVAILABLE = "Tạm thời không thể truy cập dữ liệu tài khoản.";
-    public static final String ACCOUNT_FORM_INVALID = "Kiểm tra thông tin tài khoản và nhập hai mật khẩu giống nhau từ %d đến %d ký tự.";
+    public static final String ACCOUNT_FORM_INVALID = "Kiểm tra thông tin tài khoản và nhập hai mật khẩu giống nhau từ %d đến %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String EMAIL_TAKEN = "Email này đã được sử dụng.";
+    public static final String PHONE_TAKEN = "Số điện thoại này đã được sử dụng cho tài khoản khác.";
+    public static final String CCCD_TAKEN = "Số CCCD này đã được sử dụng cho tài khoản khác.";
     public static final String RESIDENT_ACCOUNT_CREATED = "Đã tạo và liên kết tài khoản Cư dân.";
     public static final String ACCOUNT_CREATED_PREFIX = "Đã tạo tài khoản ";
     public static final String STAFF_UNAVAILABLE = "Tài khoản nhân viên không còn khả dụng.";
@@ -44,11 +48,10 @@ public final class Message {
     public static final String PROFILE_INVALID = "Kiểm tra họ tên, email và số điện thoại.";
     public static final String NAME_INVALID = "Họ tên từ 2 đến 150 ký tự, chỉ gồm chữ cái, khoảng trắng và dấu . ' -";
     public static final String EMAIL_INVALID = "Email không đúng định dạng, ví dụ ten@gmail.com.";
-    public static final String PHONE_INVALID = "Số điện thoại bắt đầu bằng 0 hoặc +84, gồm 10 chữ số (di động) hoặc 11 chữ số (bàn).";
+    public static final String PHONE_INVALID = "Số điện thoại bắt đầu bằng 0, gồm 10 chữ số (di động) hoặc 11 chữ số (bàn).";
     public static final String PROFILE_CHANGED = "Tài khoản vừa thay đổi. Vui lòng tải lại hồ sơ.";
     public static final String PROFILE_UPDATED = "Đã cập nhật hồ sơ.";
-    public static final String EMAIL_CHANGE_NEEDS_PASSWORD = "Nhập đúng mật khẩu hiện tại để thay đổi email đăng nhập.";
-    public static final String NEW_PASSWORD_INVALID = "Nhập mật khẩu hiện tại và dùng từ %d đến %d ký tự cho mật khẩu mới.";
+    public static final String NEW_PASSWORD_INVALID = "Nhập mật khẩu hiện tại và dùng từ %d đến %d ký tự cho mật khẩu mới, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String NEW_PASSWORD_MISMATCH = "Xác nhận mật khẩu mới chưa khớp.";
     public static final String NEW_PASSWORD_SAME = "Mật khẩu mới phải khác mật khẩu hiện tại.";
     public static final String CURRENT_PASSWORD_WRONG = "Mật khẩu hiện tại không đúng hoặc tài khoản vừa thay đổi.";
@@ -58,7 +61,7 @@ public final class Message {
     public static final String RESET_EMAIL_INVALID = "Vui lòng nhập email hợp lệ.";
     public static final String RESET_NOT_CONFIGURED = "Dịch vụ gửi OTP chưa được cấu hình.";
     public static final String RESET_BUSY = "Hệ thống đang bận. Vui lòng thử lại sau.";
-    public static final String RESET_FORM_INVALID = "Nhập OTP gồm %d số và hai mật khẩu mới giống nhau, từ %d đến %d ký tự.";
+    public static final String RESET_FORM_INVALID = "Nhập OTP gồm %d số và hai mật khẩu mới giống nhau, từ %d đến %d ký tự, có ít nhất 1 chữ hoa và 1 ký tự đặc biệt.";
     public static final String RESET_CODE_REJECTED = "Mã OTP không đúng, đã hết hạn hoặc đã hết lượt thử.";
     public static final String RESET_UNAVAILABLE = "Đặt lại mật khẩu tạm thời không khả dụng.";
 
@@ -136,7 +139,7 @@ public final class Message {
     public static final String FLASH_CONTRACT_APPROVED = "Đã duyệt hợp đồng và gửi cho người thân xác nhận.";
     public static final String FLASH_CONTRACT_REVISED = "Đã chuyển hợp đồng lại cho nhân viên chỉnh sửa.";
     public static final String FLASH_CONTRACT_CONFIRMED = "Đã xác nhận hợp đồng lưu trú và phát hành hóa đơn ban đầu.";
-    public static final String FLASH_CHECKED_IN = "Đã hoàn tất check-in cư dân và tạo lịch khám ban đầu.";
+    public static final String FLASH_CHECKED_IN = "Đã hoàn tất check-in cư dân. Vào Lịch khám → Khám ban đầu để đặt lịch và chọn bác sĩ.";
     public static final String FLASH_ADMISSION_CANCELLED = "Đã hủy hồ sơ lưu trú và giải phóng giường đang giữ (nếu có).";
     public static final String FLASH_BED_RELEASED = "Đã nhả giường về trạng thái còn trống và chuyển hồ sơ về bước chờ chọn phòng.";
     public static final String FLASH_CHECKED_OUT = "Đã hoàn tất xuất viện và trả giường về trạng thái còn trống.";
@@ -216,17 +219,15 @@ public final class Message {
     public static final String NOTICE_DAILY_DIARY_FEEDBACK = "Người thân đã góp ý nhật ký chăm sóc";
     // Health examinations
     public static final String EXAM_RESIDENT_INVALID = "Người cao tuổi không còn lưu trú tại trung tâm.";
-    public static final String EXAM_TYPE_INVALID = "Vui lòng chọn loại khám trong danh sách.";
     public static final String EXAM_TIME_INVALID = "Vui lòng nhập đủ ngày và giờ khám.";
     public static final String EXAM_TIME_PAST = "Ngày giờ khám không được ở quá khứ.";
+    public static final String EXAM_RESIDENT_REQUIRED = "Vui lòng chọn người cao tuổi.";
     public static final String EXAM_DOCTOR_REQUIRED = "Vui lòng chọn bác sĩ khám.";
     public static final String EXAM_SLOT_INVALID = "Giờ khám phải chọn theo ca %d phút trong danh sách, ví dụ 07:00 hoặc 07:30.";
     public static final String EXAM_OUTSIDE_HOURS = "Giờ khám phải trong giờ làm việc từ %s đến %s.";
     public static final String EXAM_LUNCH_BREAK = "Ca khám không được rơi vào giờ nghỉ trưa từ %s đến %s.";
     public static final String EXAM_AFTER_STAY = "Ngày khám không được sau ngày kết thúc lưu trú dự kiến.";
     public static final String EXAM_INITIAL_LATE = "Lịch khám ban đầu phải trong vòng %d ngày sau ngày tiếp nhận vào ở.";
-    public static final String EXAM_INITIAL_DONE = "Người cao tuổi đã khám ban đầu, hãy tạo lịch khám định kỳ.";
-    public static final String EXAM_INITIAL_FIRST = "Người cao tuổi cần khám ban đầu trước khi khám định kỳ.";
     public static final String EXAM_ALREADY_SCHEDULED = "Người cao tuổi đã có lịch khám đang chờ.";
     public static final String EXAM_DOCTOR_INVALID = "Bác sĩ không tồn tại hoặc không còn hoạt động.";
     public static final String EXAM_DOCTOR_BUSY = "Bác sĩ đã có lịch khám khác trong vòng %d phút quanh giờ hẹn.";
@@ -239,12 +240,21 @@ public final class Message {
     public static final String NOTICE_EXAM_NEW = "Lịch khám sức khỏe mới";
     public static final String NOTICE_EXAM_URGENT = "KHẨN: cần bác sĩ khám ngay";
     public static final String NOTICE_EXAM_URGENT_BODY = "%s cần khám ngay. Người gọi: %s. Lý do: %s";
-    public static final String NOTICE_EXAM_URGENT_BUSY = ". Lưu ý: bác sĩ đang có ca %s (%s).";
-    public static final String NOTICE_EXAM_URGENT_EXAMINING = ". Lưu ý: bác sĩ đang khám %s (từ %s).";
+    public static final String NOTICE_EXAM_URGENT_EXAMINING = ". Lưu ý: bác sĩ đang khám cho người cao tuổi %s (bắt đầu lúc %s), có thể đến chậm.";
+    public static final String NOTICE_EXAM_URGENT_CALLED = ". Lưu ý: bác sĩ đang có ca khám gấp khác cho người cao tuổi %s, có thể đến chậm.";
+    public static final String NOTICE_EXAM_URGENT_BOOKED = ". Lưu ý: bác sĩ có lịch khám người cao tuổi %s lúc %s, có thể đến chậm.";
     public static final String EXAM_STARTED = "Lịch khám đã bắt đầu nên không sửa hoặc hủy được.";
-    public static final String EXAM_TOO_EARLY = "Chỉ bắt đầu khám được từ %s (sớm nhất %d phút trước giờ hẹn).";
+    public static final String EXAM_NOT_STARTED = "Hãy bấm Bắt đầu khám trước khi ghi kết quả.";
+    public static final String EXAM_PLAN_CHOICE = "Hãy chọn giữ nguyên hoặc điều chỉnh kế hoạch chăm sóc.";
+    public static final String EXAM_TEXT_REQUIRED = "Vui lòng ghi %s (tối đa %d ký tự).";
+    public static final String EXAM_TEXT_TOO_LONG = "Mục %s tối đa %d ký tự.";
+    public static final String EXAM_RECOMMENDATION_REQUIRED = "Hãy ghi khuyến nghị chăm sóc.";
+    public static final String EXAM_MED_REVIEW = "Hãy chọn Tiếp tục hoặc Ngưng cho từng thuốc đang dùng.";
+    public static final String EXAM_PLAN_KEPT = "Giữ nguyên kế hoạch chăm sóc hiện tại.";
+    public static final String EXAM_TOO_EARLY = "Chưa đến giờ khám. Chỉ bắt đầu khám được từ %s.";
     public static final String EXAM_URGENT_PENDING = "Người cao tuổi đã có một lượt khám gấp đang chờ bác sĩ.";
-    public static final String EXAM_FOLLOW_UP_PENDING = "Người cao tuổi đã có lịch tái khám đang chờ.";
+    public static final String EXAM_FOLLOW_UP_PENDING = "Người cao tuổi đã có lịch khám ban đầu đang chờ; lịch này do quản lý đặt và đổi.";
+    public static final String EXAM_NEXT_REQUIRED = "Hãy hẹn lịch tái khám tiếp theo trước khi hoàn tất khám.";
     public static final String EXAM_REASON_REQUIRED = "Vui lòng ghi lý do (tối đa %d ký tự).";
     public static final String NOTICE_EXAM_CHANGED = "Lịch khám sức khỏe thay đổi";
     public static final String NOTICE_EXAM_CANCELLED = "Lịch khám sức khỏe bị hủy";
@@ -272,15 +282,12 @@ public final class Message {
     public static final String MED_STOP_INVALID = "Không thể ngưng đơn thuốc này.";
     public static final String MED_NOT_WAITING = "Đơn thuốc đã kết thúc, hoặc câu hỏi trước vẫn đang chờ bác sĩ trả lời.";
     public static final String MED_NO_QUESTION = "Đơn thuốc này không có câu hỏi nào đang chờ trả lời.";
-    public static final String MED_NOT_RECEIVABLE = "Chỉ nhận thuốc cho đơn chưa kết thúc.";
+    public static final String MED_NOT_RECEIVABLE = "Đơn thuốc này không còn chờ nhận thuốc.";
     public static final String MED_SUPPLIER_INVALID = "Người giao thuốc phải là người thân đã xác minh của cư dân.";
-    public static final String MED_RECEIPT_INVALID = "Nhập số lượng lớn hơn 0 và hạn sử dụng hợp lệ.";
-    public static final String MED_CHECKS_REQUIRED = "Chỉ chấp nhận khi đã kiểm tra đúng tên thuốc, đúng hàm lượng và bao bì nguyên vẹn. Nếu không đạt, hãy từ chối và ghi lý do.";
-    public static final String MED_EXPIRES_EARLY = "Thuốc hết hạn ngày %s, trước ngày kết thúc đơn %s. Hãy từ chối và đề nghị gia đình đổi thuốc.";
+    public static final String MED_CHECKS_REQUIRED = "Chỉ nhận thuốc khi đã kiểm tra đủ: đúng tên, đúng hàm lượng, đủ cho cả đợt, bao bì nguyên vẹn và còn hạn. Nếu không đạt, hãy từ chối và ghi lý do.";
     public static final String MED_REASON_REQUIRED = "Hãy ghi lý do.";
     public static final String MED_DOSE_DONE = "Lượt dùng thuốc này đã được ghi nhận.";
     public static final String MED_DOSE_TOO_EARLY = "Chỉ ghi nhận lượt dùng thuốc trong vòng %d giờ trước giờ uống.";
-    public static final String MED_OUT_OF_STOCK = "Không đủ thuốc trong kho cho lượt này. Hãy báo gia đình bổ sung thuốc.";
     public static final String MED_UNAVAILABLE = "Tạm thời không thể tải dữ liệu thuốc. Vui lòng thử lại.";
     public static final String NOTICE_DOSE_DUE = "Nhắc cho uống thuốc";
     public static final String NOTICE_DOSE_DUE_BODY = "Đến giờ uống thuốc %s: %s%s, %s%s, %s %s. Hãy cho uống và ghi lại tại mục Thuốc.";
@@ -292,8 +299,8 @@ public final class Message {
     public static final String NOTICE_MED_ANSWER_BODY = "%s trả lời về đơn thuốc của %s: \"%s\"";
     public static final String NOTICE_MED_REJECTED = "Thuốc gửi vào chưa đạt yêu cầu";
     public static final String NOTICE_MED_REJECTED_BODY = "Điều dưỡng chưa nhận thuốc %s của %s. Lý do: \"%s\" Vui lòng bổ sung hoặc thay thế.";
-    public static final String NOTICE_MED_SHORT = "Thuốc gửi vào chưa đủ cho cả đợt";
-    public static final String NOTICE_MED_SHORT_BODY = "Đã nhận thuốc %s của %s nhưng còn thiếu %s %s cho cả đợt dùng. Vui lòng bổ sung.";
+    public static final String NOTICE_MED_RECEIVED = "Điều dưỡng đã nhận thuốc";
+    public static final String NOTICE_MED_RECEIVED_BODY = "%s đã nhận thuốc %s của %s do %s giao. Thuốc sẽ được cho uống theo lịch của đơn.";
     public static final String NOTICE_MED_REFUSED = "Cư dân từ chối dùng thuốc nhiều lần";
     public static final String NOTICE_MED_REFUSED_BODY = "%s đã từ chối %d lượt liên tiếp thuốc %s. Lý do gần nhất: \"%s\"";
     // Health measurements
@@ -316,6 +323,7 @@ public final class Message {
     public static final String HEALTH_TOO_HIGH = "cột %s: %s vượt quá %d";
     public static final String HEALTH_TOO_PRECISE = "cột %s: %s chỉ được có tối đa 1 chữ số thập phân";
     public static final String HEALTH_NO_VALUE = "chưa có chỉ số nào được nhập";
+    public static final String HEALTH_PRESSURE_PAIR = "cột Huyết áp: nhập đủ cả tâm thu và tâm trương, hoặc để trống cả hai";
     public static final String HEALTH_PRESSURE_ORDER = "cột Huyết áp: tâm thu phải lớn hơn tâm trương";
     public static final String HEALTH_DUPLICATE_FILE = "lần đo của %s lúc %s bị lặp trong tệp";
     public static final String HEALTH_DUPLICATE_SAVED = "lần đo của %s lúc %s đã được lưu trước đó";
@@ -323,7 +331,5 @@ public final class Message {
     public static final String NOTICE_HEALTH_ALERT = "Chỉ số sức khỏe vượt ngưỡng cảnh báo";
     public static final String NOTICE_HEALTH_ALERT_BODY = "%s có chỉ số vượt ngưỡng cảnh báo do %s ghi nhận:\n- %s\nVui lòng xem xét xử trí, không chờ đến giờ khám.";
 
-    public static final String NOTICE_MED_LOW = "Thuốc sắp hết";
-    public static final String NOTICE_MED_LOW_BODY = "Thuốc %s của %s còn %s %s, đủ khoảng %s ngày. Cần bổ sung %s %s để dùng hết đợt.";
     public static final String NOTICE_EXAM_MISSED_BODY = "%s không được khám theo lịch %s. Cần tạo lịch khám bù.";
 }

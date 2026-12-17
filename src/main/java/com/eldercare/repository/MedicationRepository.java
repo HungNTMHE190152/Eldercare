@@ -35,11 +35,7 @@ public final class MedicationRepository {
             p.StartDate AS starts, p.EndDate AS ends, p.Instructions AS instructions, p.Status AS status,
             p.ClarificationRequest AS question, p.ClarificationResponse AS answer,
             m.ElderlyID AS resident, m.DoctorID AS doctorId, m.ExaminationDate AS examined, m.Diagnosis AS findings,
-            e.FullName AS elderly, d.FullName AS doctor,
-            (SELECT COALESCE(SUM(t.Quantity), 0) FROM dbo.MedicineTransactions t
-              WHERE t.PrescriptionID = p.PrescriptionID AND t.VerificationStatus = 'ACCEPTED') AS received,
-            (SELECT COALESCE(SUM(s.QuantityUsed), 0) FROM dbo.MedicationSchedules s
-              WHERE s.PrescriptionID = p.PrescriptionID) AS used
+            e.FullName AS elderly, d.FullName AS doctor
             """;
     private static final String FROM = """
             FROM dbo.Prescriptions p JOIN dbo.MedicalRecords m ON m.MedicalRecordID = p.MedicalRecordID
@@ -133,11 +129,10 @@ public final class MedicationRepository {
 
     // ---- Nurse: receiving medicine ----
 
-    /** Confirmed or active prescriptions, for the nurse to receive medicine and check stock. */
-    public List<Map<String, Object>> stock(Connection connection) throws SQLException {
+    /** Prescriptions still waiting for the family's medicine, for the nurse to receive. */
+    public List<Map<String, Object>> toReceive(Connection connection) throws SQLException {
         return rows(connection, "SELECT " + COLUMNS + FROM + """
-                WHERE p.Status IN ('CONFIRMED', 'ACTIVE') AND e.Status = 'ACTIVE'
-                ORDER BY CASE p.Status WHEN 'CONFIRMED' THEN 0 ELSE 1 END, e.FullName, p.PrescriptionID
+                WHERE p.Status = 'CONFIRMED' AND e.Status = 'ACTIVE' ORDER BY e.FullName, p.PrescriptionID
                 """);
     }
 
@@ -157,7 +152,7 @@ public final class MedicationRepository {
 
     public List<Map<String, Object>> receipts(Connection connection, int prescription) throws SQLException {
         return rows(connection, """
-                SELECT t.ReceiptID AS id, t.Quantity AS quantity, t.ExpiryDate AS expiry, t.ReceivedAt AS received,
+                SELECT t.ReceiptID AS id, t.ReceivedAt AS received,
                        t.VerificationStatus AS status, t.Notes AS notes, s.FullName AS supplier, r.FullName AS receiver
                 FROM dbo.MedicineTransactions t LEFT JOIN dbo.Users s ON s.UserID = t.SuppliedBy
                 JOIN dbo.Users r ON r.UserID = t.ReceivedBy
@@ -202,7 +197,7 @@ public final class MedicationRepository {
                              FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
                              JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
                              WHERE r.ElderlyID = m.ElderlyID AND r.Status = 'ACTIVE') room
-                WHERE s.Status <> 'CANCELLED'
+                WHERE s.Status <> 'CANCELLED' AND e.Status = 'ACTIVE' -- residents who left get no more doses or reminders
                   AND (s.ScheduledTime >= ? AND s.ScheduledTime < ? OR s.Status = 'PENDING' AND s.ScheduledTime < ?)
                 ORDER BY s.ScheduledTime, e.FullName
                 """, from, to, from);
@@ -230,11 +225,6 @@ public final class MedicationRepository {
                 SELECT TOP (?) Status AS status FROM dbo.MedicationSchedules
                 WHERE PrescriptionID = ? AND Status IN ('GIVEN', 'REFUSED', 'MISSED') ORDER BY ScheduledTime DESC
                 """, count, prescription).stream().map(row -> (String) row.get("status")).toList();
-    }
-
-    public int pendingDoses(Connection connection, int prescription) throws SQLException {
-        return (Integer) one(connection, "SELECT COUNT(*) AS n FROM dbo.MedicationSchedules WHERE PrescriptionID = ? AND Status = 'PENDING'",
-                prescription).get("n");
     }
 
     /** Marks doses still pending two hours after their time as MISSED and ends prescriptions past their last day. */
@@ -307,14 +297,6 @@ public final class MedicationRepository {
                 SELECT u.UserID, ?, ?, 'MEDICATION' FROM dbo.FamilyRelationships f JOIN dbo.Users u ON u.UserID = f.FamilyUserID
                 WHERE f.ElderlyID = ? AND f.VerificationStatus = 'VERIFIED' AND u.Status = 'ACTIVE'
                 """, title, content, resident);
-    }
-
-    /** True when a medication notification with this title and a content starting with this text was sent today. */
-    public boolean notifiedToday(Connection connection, String title, String contentStart) throws SQLException {
-        return !one(connection, """
-                SELECT TOP (1) NotificationID FROM dbo.Notifications WHERE NotificationType = 'MEDICATION'
-                  AND Title = ? AND LEFT(Content, ?) = ? AND CreatedAt >= CAST(CAST(GETDATE() AS date) AS datetime)
-                """, title, contentStart.length(), contentStart).isEmpty();
     }
 
     /** Dose times stored as "08:00, 20:00". */

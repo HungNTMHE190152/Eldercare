@@ -43,7 +43,7 @@ public final class ExamRepository {
                        r.PlannedEndDate AS stayEnds, COALESCE(r.CheckedInAt, r.StartDate) AS checkedIn,
                        c.lastAt,
                        (SELECT MIN(m.ScheduledAt) FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
-                          AND m.ExaminationType IN ('INITIAL','PERIODIC') AND m.Status = 'MISSED'
+                          AND m.ExaminationType IN ('INITIAL','PERIODIC','FOLLOW_UP') AND m.Status = 'MISSED'
                           AND (c.lastAt IS NULL OR m.ScheduledAt > c.lastAt)) AS missedAt,
                        CASE WHEN EXISTS (SELECT 1 FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
                           AND m.ExaminationType = 'INITIAL' AND m.Status = 'COMPLETED') THEN 1 ELSE 0 END AS initialDone,
@@ -53,10 +53,10 @@ public final class ExamRepository {
                 JOIN dbo.Beds b ON b.BedID = r.BedID JOIN dbo.Rooms rm ON rm.RoomID = b.RoomID
                 JOIN dbo.FacilityLocations l ON l.FloorID = rm.FloorID
                 OUTER APPLY (SELECT MAX(m.ScheduledAt) AS lastAt FROM dbo.MedicalRecords m WHERE m.ElderlyID = e.ElderlyID
-                             AND m.ExaminationType IN ('INITIAL','PERIODIC') AND m.Status = 'COMPLETED') c
+                             AND m.ExaminationType IN ('INITIAL','PERIODIC','FOLLOW_UP') AND m.Status = 'COMPLETED') c
                 OUTER APPLY (SELECT TOP (1) m.ScheduledAt, m.DoctorID FROM dbo.MedicalRecords m
                              WHERE m.ElderlyID = e.ElderlyID AND m.Status = 'SCHEDULED'
-                               AND m.ExaminationType IN ('INITIAL','PERIODIC') ORDER BY m.ScheduledAt) s
+                               AND m.ExaminationType IN ('INITIAL','PERIODIC','FOLLOW_UP') ORDER BY m.ScheduledAt) s
                 LEFT JOIN dbo.Users d ON d.UserID = s.DoctorID
                 -- The doctor of the latest completed exam, while still active, is suggested for the next one.
                 OUTER APPLY (SELECT TOP (1) m.DoctorID, u.FullName FROM dbo.MedicalRecords m
@@ -125,13 +125,21 @@ public final class ExamRepository {
                 """, resident, status).isEmpty();
     }
 
-    /** True when the resident has another pending initial or periodic exam. */
+    /** True when the resident has another pending exam in the routine chain (initial, periodic or follow-up). */
     public boolean hasPending(Connection connection, int resident, int exceptExam) throws SQLException {
-        return !one(connection, """
-                SELECT TOP (1) MedicalRecordID FROM dbo.MedicalRecords
-                WHERE ElderlyID = ? AND Status = 'SCHEDULED' AND ExaminationType IN ('INITIAL','PERIODIC')
-                  AND MedicalRecordID <> ?
-                """, resident, exceptExam).isEmpty();
+        return !nextExam(connection, resident, exceptExam).isEmpty();
+    }
+
+    /** The resident's earliest pending routine exam other than {@code exceptExam}, or an empty map. */
+    public Map<String, Object> nextExam(Connection connection, int resident, int exceptExam) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) m.MedicalRecordID AS id, m.ExaminationType AS type, m.ScheduledAt AS scheduled,
+                       m.DoctorID AS doctorId, u.FullName AS doctor
+                FROM dbo.MedicalRecords m LEFT JOIN dbo.Users u ON u.UserID = m.DoctorID
+                WHERE m.ElderlyID = ? AND m.Status = 'SCHEDULED' AND m.ExaminationType IN ('INITIAL','PERIODIC','FOLLOW_UP')
+                  AND m.MedicalRecordID <> ?
+                ORDER BY m.ScheduledAt
+                """, resident, exceptExam);
     }
 
     public boolean hasPendingOfType(Connection connection, int resident, String type) throws SQLException {
@@ -169,6 +177,21 @@ public final class ExamRepository {
                 """, resident, doctor, at, type, reason);
     }
 
+    /** Remembers which exam booked this follow-up, so the follow-up can show what it checks again. */
+    public void linkFollowUp(Connection connection, int followUp, int source) throws SQLException {
+        update(connection, "UPDATE dbo.MedicalRecords SET FollowUpOfID = ? WHERE MedicalRecordID = ?", source, followUp);
+    }
+
+    /** Turns a pending exam not yet started into the follow-up of {@code source}: new time, doctor and reason. */
+    public boolean rebookAsFollowUp(Connection connection, int id, int source, LocalDateTime at, int doctor, String reason)
+            throws SQLException {
+        return update(connection, """
+                UPDATE dbo.MedicalRecords SET ScheduledAt = ?, DoctorID = ?, ExaminationType = 'FOLLOW_UP', Symptoms = ?,
+                       FollowUpOfID = ?
+                WHERE MedicalRecordID = ? AND Status = 'SCHEDULED' AND StartedAt IS NULL
+                """, at, doctor, reason, source, id) == 1;
+    }
+
     /** Locks one exam. Empty map when it does not exist. */
     public Map<String, Object> lockExam(Connection connection, int id) throws SQLException {
         return one(connection, """
@@ -195,6 +218,8 @@ public final class ExamRepository {
                        e.FullName AS elderly
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
                 WHERE m.Status = 'SCHEDULED' AND m.StartedAt IS NULL AND m.ScheduledAt < ?
+                  -- a resident who left misses no periodic/follow-up exam; the initial exam keeps its own flow
+                  AND (e.Status = 'ACTIVE' OR m.ExaminationType = 'INITIAL')
                 """, before);
     }
 

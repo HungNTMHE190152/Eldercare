@@ -12,7 +12,7 @@ public final class Constants {
     private Constants() {}
 
     // Input limits
-    public static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
+    public static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
     public static final int MAX_NAME = 150;
     public static final int MAX_EMAIL = 254;
     public static final int MAX_PHONE = 20;
@@ -21,7 +21,7 @@ public final class Constants {
     /** Vietnamese number: 0 or +84, then 9 digits (mobile) or 10 digits (landline), not starting with 0. */
     public static final Pattern PHONE = Pattern.compile("(0|\\+84)[1-9][0-9]{8,9}");
     public static final Pattern CCCD = Pattern.compile("[0-9]{12}");
-    public static final int MIN_PASSWORD = 15;
+    public static final int MIN_PASSWORD = 8;
     public static final int MAX_PASSWORD = 128;
     public static final int OTP_LENGTH = 6;
     public static final int OTP_VALID_MINUTES = 10;

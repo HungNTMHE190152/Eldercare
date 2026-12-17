@@ -81,26 +81,33 @@ public final class AuthServlet extends HttpServlet {
             accountType = "Family";
         }
         String citizenId = Validation.trimmed(request.getParameter("citizenId"));
-        request.setAttribute("email", email);
-        request.setAttribute("fullName", name);
-        request.setAttribute("phone", phone);
+        request.setAttribute("email", cap(email, Constants.MAX_EMAIL));
+        request.setAttribute("fullName", cap(name, Constants.MAX_NAME));
+        request.setAttribute("phone", cap(phone, Constants.MAX_PHONE));
         request.setAttribute("accountType", accountType);
-        request.setAttribute("citizenId", citizenId);
+        request.setAttribute("citizenId", cap(citizenId, 12));
 
         if (!Validation.isEmail(email) || password.isEmpty() || password.length() > Constants.MAX_PASSWORD) {
+            response.setStatus(400);
             render(request, response, registering, Message.LOGIN_CHECK_EMAIL_PASSWORD);
             return;
         }
         try {
             if (registering) {
                 boolean elderlySignup = "Elderly".equals(accountType);
-                if (name.isEmpty() || name.length() > Constants.MAX_NAME || phone.length() > Constants.MAX_PHONE
-                        || password.length() < Constants.MIN_PASSWORD
+                if (!Validation.isPersonName(name)) {
+                    response.setStatus(400);
+                    render(request, response, true, Message.NAME_INVALID);
+                } else if (!Validation.isPhone(phone)) {
+                    response.setStatus(400);
+                    render(request, response, true, Message.PHONE_INVALID);
+                } else if (!Validation.isValidPassword(password)
                         || !password.equals(request.getParameter("confirmPassword"))) {
+                    response.setStatus(400);
                     render(request, response, true, Message.REGISTER_INVALID.formatted(Constants.MIN_PASSWORD));
                 } else if (elderlySignup && !Constants.CCCD.matcher(citizenId).matches()) {
-                    render(request, response, true, Message.REGISTER_ELDERLY_INVALID
-                            .formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
+                    response.setStatus(400);
+                    render(request, response, true, Message.CCCD_INVALID);
                 } else {
                     try {
                         boolean created = elderlySignup
@@ -110,9 +117,11 @@ public final class AuthServlet extends HttpServlet {
                             session.setAttribute("registered", true);
                             View.redirect(request, response, "/login");
                         } else {
+                            response.setStatus(400);
                             render(request, response, true, Message.REGISTER_EMAIL_TAKEN);
                         }
                     } catch (IllegalArgumentException exception) {
+                        response.setStatus(400);
                         render(request, response, true, exception.getMessage());
                     }
                 }
@@ -147,5 +156,9 @@ public final class AuthServlet extends HttpServlet {
         request.setAttribute("registering", registering);
         request.setAttribute("error", error);
         View.display(request, response, "auth");
+    }
+
+    private static String cap(String value, int max) {
+        return value.length() > max ? "" : value;
     }
 }

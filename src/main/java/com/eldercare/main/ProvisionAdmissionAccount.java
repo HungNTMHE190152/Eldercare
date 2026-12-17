@@ -28,16 +28,17 @@ public final class ProvisionAdmissionAccount {
         var console = System.console();
         String name = console.readLine("Full name: ").strip();
         String email = console.readLine("Email: ").strip().toLowerCase(Locale.ROOT);
-        char[] password = console.readPassword("Password (15 to 128 characters): ");
+        char[] password = console.readPassword("Password (8 to 128 chars, 1 uppercase, 1 special): ");
         if (password == null) {
             return;
         }
         try {
+            String rawPassword = new String(password);
             if (name.isBlank() || name.length() > Constants.MAX_NAME || !Validation.isEmail(email)
-                    || password.length < Constants.MIN_PASSWORD || password.length > Constants.MAX_PASSWORD) {
-                throw new IllegalArgumentException("Invalid full name, email or password length.");
+                    || !Validation.isValidPassword(rawPassword)) {
+                throw new IllegalArgumentException("Invalid full name, email or password.");
             }
-            if (!new AccountService().create(name, email, null, new String(password), role,
+            if (!new AccountService().create(name, email, null, rawPassword, role,
                     "Staff".equals(role) ? "Receptionist" : null)) {
                 System.err.println("Email is already in use.");
                 System.exit(1);

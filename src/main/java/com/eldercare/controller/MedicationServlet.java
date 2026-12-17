@@ -15,11 +15,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
-import java.math.BigDecimal;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
-import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -91,7 +87,6 @@ public final class MedicationServlet extends HttpServlet {
             request.setAttribute("csrf", csrf);
             request.setAttribute("account", account);
             request.setAttribute("role", account.role().name());
-            request.setAttribute("today", LocalDate.now(com.eldercare.constants.CenterTime.ZONE).toString());
             View.display(request, response, "medications");
         } catch (SecurityException exception) {
             View.displayError(response, 403);
@@ -110,22 +105,10 @@ public final class MedicationServlet extends HttpServlet {
             case "ask" -> medications.ask(account, id(request, "exam"), text(request, "question", MAX_MESSAGE, Message.MED_QUESTION_REQUIRED.formatted(MAX_MESSAGE)));
             case "answer" -> medications.answer(account, id(request, "exam"), text(request, "answer", MAX_MESSAGE, Message.MED_ANSWER_REQUIRED.formatted(MAX_MESSAGE)));
             case "accept", "reject" -> {
-                BigDecimal quantity;
-                LocalDate expiry;
-                try {
-                    quantity = new BigDecimal(Validation.trimmed(request.getParameter("quantity")).replace(',', '.'));
-                    expiry = LocalDate.parse(Validation.trimmed(request.getParameter("expiry")));
-                } catch (RuntimeException exception) {
-                    throw new IllegalArgumentException(Message.MED_RECEIPT_INVALID);
-                }
-                if (quantity.signum() <= 0 || quantity.compareTo(BigDecimal.valueOf(100000)) > 0 || quantity.scale() > 2) {
-                    throw new IllegalArgumentException(Message.MED_RECEIPT_INVALID);
-                }
                 Set<String> checks = request.getParameterValues("check") == null ? Set.of()
                         : Arrays.stream(request.getParameterValues("check")).collect(Collectors.toSet());
-                String shortage = medications.receive(account, id(request, "prescription"), id(request, "supplier"),
-                        quantity, expiry, "accept".equals(action), checks, text(request, "reason", 500, false));
-                return shortage == null ? action : action + "&missing=" + URLEncoder.encode(shortage, StandardCharsets.UTF_8);
+                medications.receive(account, id(request, "prescription"), id(request, "supplier"),
+                        "accept".equals(action), checks, text(request, "reason", 500, false));
             }
             case "give" -> medications.give(account, id(request, "dose"), text(request, "note", 500, false));
             case "refuse" -> medications.refuse(account, id(request, "dose"), text(request, "note", 500, false));

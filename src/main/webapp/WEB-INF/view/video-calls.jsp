@@ -3,7 +3,6 @@
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <fmt:setLocale value="vi_VN"/>
 <c:set var="root" value="${pageContext.request.contextPath}/video-calls"/>
-<c:set var="vcNav" value="list"/>
 <!doctype html>
 <html lang="vi">
 <head>
@@ -13,25 +12,25 @@
     <%@ include file="stylesheet.jspf" %>
 </head>
 <body>
-<%@ include file="video-call-header.jspf" %>
+<%@ include file="app-header.jspf" %>
 <main class="shell portal">
-    <section class="portal-banner">
-        <p class="eyebrow">SW05 · Liên lạc gia đình · Giờ gọi trung tâm <c:out value="${videoCallHours}"/></p>
+    <%-- Same page head as the other signed-in pages: title on the left, actions on the right. --%>
+    <div class="workflow-toolbar">
+        <div>
+        <p class="eyebrow">Giờ gọi trung tâm <c:out value="${videoCallHours}"/></p>
         <h1>Lịch gọi video sắp tới</h1>
-        <p>
+        <p class="toolbar-note">
             <c:choose>
                 <c:when test="${role == 'FAMILY'}">Chủ động chọn ngày giờ gọi video phù hợp lịch sinh hoạt cư dân. Hệ thống tự phân công nhân viên rảnh hỗ trợ và cho phép đổi người thay khi cần.</c:when>
                 <c:when test="${role == 'ELDERLY'}">Theo dõi các lịch gọi video sắp tới với người thân, xác nhận tham gia khi thiết bị sẵn sàng và vào phòng gọi trực tuyến.</c:when>
                 <c:otherwise>Theo dõi các lịch gọi gia đình đã đặt, nhận hỗ trợ gọi thay khi đồng nghiệp bận và chuẩn bị thiết bị cho cư dân đúng giờ.</c:otherwise>
             </c:choose>
         </p>
-        <div class="actions">
-            <c:if test="${role == 'FAMILY'}">
-                <a class="button portal-cta" href="${root}/new">Đặt lịch gọi video mới <span aria-hidden="true">+</span></a>
-            </c:if>
-            <a class="portal-link" href="${root}/history">Xem lịch sử cuộc gọi (${historyCount}) →</a>
         </div>
-    </section>
+        <div class="toolbar-side">
+            <a class="button button-outline" href="${root}/history">Lịch sử cuộc gọi (${historyCount})</a>
+        </div>
+    </div>
 
     <c:if test="${not empty notice}"><p class="notice" role="status"><c:out value="${notice}"/></p></c:if>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>

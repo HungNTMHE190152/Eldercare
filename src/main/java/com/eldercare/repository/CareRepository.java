@@ -588,12 +588,14 @@ public final class CareRepository {
                        m.ExaminationType AS type,m.Symptoms AS symptoms,m.Diagnosis AS findings,
                        m.TreatmentPlan AS treatment,m.CareRecommendation AS recommendation,m.ExaminationDate AS examined,
                        m.StartedAt AS started,
+                       src.MedicalRecordID AS sourceId,src.ExaminationDate AS sourceExamined,src.Diagnosis AS sourceFindings,
                        e.FullName AS elderly,e.DateOfBirth AS birth,e.Gender AS gender,
                        e.MedicalHistory AS history,e.Allergies AS allergies,
                        adm.RequestID AS admissionId, adm.MedicalDocumentPath AS medicalDoc, adm.CareRequirements AS needs,
                        (SELECT TOP (1) r.PlannedEndDate FROM dbo.ResidencyRecords r
                         WHERE r.ElderlyID=e.ElderlyID AND r.Status='ACTIVE') AS stayEnds
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
+                LEFT JOIN dbo.MedicalRecords src ON src.MedicalRecordID=m.FollowUpOfID
                 OUTER APPLY (SELECT TOP (1) a.RequestID, a.MedicalDocumentPath, a.CareRequirements FROM dbo.AdmissionRequests a
                              WHERE a.ElderlyID=e.ElderlyID AND a.RequestType='ADMISSION'
                              ORDER BY CASE WHEN EXISTS (

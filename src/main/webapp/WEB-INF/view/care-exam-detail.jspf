@@ -1,5 +1,7 @@
 <%@ page pageEncoding="UTF-8" %>
-<c:set var="typeLabels" value="${{'INITIAL':'Khám ban đầu', 'PERIODIC':'Khám định kỳ', 'ADDITIONAL':'Khám bổ sung'}}"/>
+<c:set var="typeLabels" value="${ExamService.TYPES}"/>
+<%-- Periodic and follow-up exams check on ongoing care: last exam first, medicines and care plan reviewed. --%>
+<c:set var="review" value="${CareService.REVIEW_TYPES.contains(exam.type)}"/>
 <header class="draft-resident exam-banner">
     <div>
         <p>Lịch khám #${exam.id} · <c:out value="${typeLabels[exam.type]}" default="${exam.type}"/></p>
@@ -16,13 +18,23 @@
     <c:if test="${exam.type == 'INITIAL' and exam.status == 'SCHEDULED' and not empty exam.started}"><a class="quiet-link" href="#exam-care-proposal">Đề xuất chăm sóc</a></c:if>
     <a class="quiet-link" href="#exam-prescription">Đơn thuốc</a>
 </nav>
+<c:if test="${exam.type == 'FOLLOW_UP' and not empty exam.sourceId}">
+    <%-- Tells the doctor what this follow-up checks again; the booking exam is theirs, so the link opens. --%>
+    <p class="notice exam-source" role="note">Tái khám theo hẹn từ lần khám ngày
+        <strong><fmt:formatDate value="${exam.sourceExamined}" pattern="dd/MM/yyyy"/></strong>
+        <c:if test="${not empty exam.sourceFindings}"> · Chẩn đoán lần đó: <c:out value="${exam.sourceFindings}"/></c:if>
+        · <a href="${root}/exam/${exam.sourceId}">Xem lần khám đó</a></p>
+</c:if>
 <div class="exam-layout">
-    <aside class="exam-reference" aria-label="Thông tin trước khi khám">
+    <aside class="exam-reference ${review ? 'exam-review' : ''}" aria-label="Thông tin trước khi khám">
             <section class="workflow-card workflow-action exam-intake" id="exam-intake">
+                <c:if test="${review}"><details class="fold-card"><summary><h2>Hồ sơ sức khỏe khi tiếp nhận</h2><span class="fold-more">Xem</span></summary></c:if>
+                <c:if test="${not review}">
                 <header class="exam-section-heading">
                     <h2>Hồ sơ sức khỏe khi tiếp nhận</h2>
                     <p>Thông tin đối chiếu từ hồ sơ đăng ký.</p>
                 </header>
+                </c:if>
                 <dl class="workflow-facts">
                     <dt>Tuổi và giới tính</dt><dd><c:if test="${not empty exam.age}">${exam.age} tuổi · </c:if><c:out value="${exam.gender}" default="Chưa ghi nhận"/></dd>
                     <dt>Tiền sử bệnh</dt><dd id="exam-intake-history"><c:out value="${exam.history}" default="Chưa ghi nhận"/></dd>
@@ -40,14 +52,15 @@
                         <dt>Hồ sơ bệnh án gốc</dt><dd><a class="button button-outline button-small" href="${pageContext.request.contextPath}/admissions/${exam.admissionId}/medical" target="_blank" rel="noopener">Xem giấy khám hoặc bệnh án ↗</a></dd>
                     </c:if>
                 </dl>
+                <c:if test="${review}"></details></c:if>
             </section>
             <c:if test="${not empty previous}">
-                <section class="workflow-card workflow-action">
+                <section class="workflow-card workflow-action exam-previous">
                     <h2>Lần khám trước</h2>
                     <dl class="workflow-facts">
                         <dt>Ngày khám</dt><dd><fmt:formatDate value="${previous.examined}" pattern="dd/MM/yyyy HH:mm"/> · ${typeLabels[previous.type]} · <c:out value="${previous.doctor}" default="—"/></dd>
                         <dt>Chẩn đoán</dt><dd><c:out value="${previous.findings}" default="—"/></dd>
-                        <dt>Khuyến nghị</dt><dd><c:out value="${previous.recommendation}" default="—"/></dd>
+                        <dt>Khuyến nghị</dt><dd><c:out value="${previous.recommendation}" default="${CareService.REVIEW_TYPES.contains(previous.type) ? Message.EXAM_PLAN_KEPT : '—'}"/></dd>
                     </dl>
                 </section>
             </c:if>
@@ -81,11 +94,18 @@
                         <fieldset class="exam-group">
                             <legend>Kế hoạch</legend>
                             <div class="workflow-fields">
+                                <c:if test="${review}">
+                                <div class="workflow-wide exam-plan-choice" role="radiogroup" aria-labelledby="plan-choice-label">
+                                    <span id="plan-choice-label">Kế hoạch chăm sóc hiện tại <span class="field-req" aria-hidden="true">*</span></span>
+                                    <label class="med-check"><input type="radio" name="plan" value="keep" required ${param.plan == 'keep' ? 'checked' : ''}> Giữ nguyên</label>
+                                    <label class="med-check"><input type="radio" name="plan" value="adjust" ${param.plan == 'adjust' ? 'checked' : ''}> Cần điều chỉnh</label>
+                                </div>
+                                </c:if>
                                 <label><span>Hướng điều trị <span class="field-note">Không bắt buộc</span></span>
                                     <textarea name="treatment" rows="3" maxlength="4000" class="auto-grow" placeholder="Ví dụ: tiếp tục lợi tiểu, tái khám sau 1 tuần"><c:out value="${param.treatment}"/></textarea></label>
-                                <label><span>Khuyến nghị chăm sóc <span class="field-req" aria-hidden="true">*</span></span>
-                                    <textarea name="recommendation" rows="3" maxlength="6000" class="auto-grow" required aria-describedby="recommendation-hint" placeholder="Ví dụ: ăn nhạt dưới 5g muối/ngày, đo huyết áp 2 lần/ngày"><c:out value="${param.recommendation}"/></textarea>
-                                    <small id="recommendation-hint">Quản lý dùng nội dung này để lập kế hoạch chăm sóc; kiểm tra lại trước khi hoàn tất khám.</small></label>
+                                <label id="recommendation-field" ${review and param.plan != 'adjust' ? 'hidden' : ''}><span>Khuyến nghị chăm sóc <span class="field-req" aria-hidden="true">*</span></span>
+                                    <textarea name="recommendation" rows="3" maxlength="6000" class="auto-grow" ${review and param.plan != 'adjust' ? '' : 'required'} aria-describedby="recommendation-hint" placeholder="Ví dụ: ăn nhạt dưới 5g muối/ngày, đo huyết áp 2 lần/ngày"><c:out value="${param.recommendation}"/></textarea>
+                                    <small id="recommendation-hint">${review ? 'Ghi điều cần thay đổi; quản lý sẽ được báo để điều chỉnh kế hoạch chăm sóc.' : 'Quản lý dùng nội dung này để lập kế hoạch chăm sóc; kiểm tra lại trước khi hoàn tất khám.'}</small></label>
                             </div>
                         </fieldset>
                         <c:if test="${exam.type == 'INITIAL'}">
@@ -126,19 +146,34 @@
                                 box.addEventListener('input', fit);
                                 fit();
                             });
+                            // A kept care plan needs no new recommendation, so the box only shows for "Cần điều chỉnh".
+                            document.querySelectorAll('input[name="plan"]').forEach(function (choice) {
+                                choice.addEventListener('change', function () {
+                                    var field = document.getElementById('recommendation-field'), adjust = choice.value === 'adjust';
+                                    field.hidden = !adjust;
+                                    field.querySelector('textarea').required = adjust;
+                                    if (adjust) { field.querySelector('textarea').dispatchEvent(new Event('input')); }
+                                });
+                            });
                         </script>
                         <div class="exam-prescription" id="exam-prescription">
                             <%@ include file="care-prescription.jspf" %>
                         </div>
-                        <%-- Optional, so folded; it reopens when the doctor already filled it in and the form came back with an error. --%>
-                        <details class="med-section fold" ${not empty param.followUpDate or not empty param.followUpTime or not empty param.followUpReason ? 'open' : ''}>
-                            <summary>Hẹn tái khám <span class="fold-note">Không bắt buộc</span></summary>
-                            <p class="med-intro">Lịch tái khám là của bạn; quản lý, điều dưỡng và gia đình sẽ được báo.</p>
+                        <%-- Each exam books the next one, so this is required unless the resident already has one booked;
+                             the date defaults to one cycle from today. --%>
+                        <c:set var="nextBooked" value="${not empty nextExam}"/>
+                        <details class="med-section fold" ${not nextBooked or not empty param.followUpDate ? 'open' : ''}>
+                            <summary>Hẹn tái khám <span class="fold-note">${nextBooked ? 'Không bắt buộc' : 'Bắt buộc'}</span></summary>
+                            <c:choose>
+                                <c:when test="${nextBooked}"><p class="med-intro">Đã có lịch khám tiếp theo: <fmt:formatDate value="${nextExam.scheduled}" pattern="dd/MM/yyyy HH:mm"/> · <c:out value="${nextExam.doctor}"/>.
+                                    Muốn gặp lại sớm hơn (ví dụ sau khám gấp), hãy chọn ngày giờ mới: lịch đó sẽ được dời và giao cho bạn.</p></c:when>
+                                <c:otherwise><p class="med-intro">Hẹn lần khám tiếp theo với chính bạn; quản lý, điều dưỡng và gia đình sẽ được báo.</p></c:otherwise>
+                            </c:choose>
                             <div class="workflow-fields">
-                            <c:set var="slotName" value="followUp"/><c:set var="slotWhat" value="tái khám"/><c:set var="slotRequired" value="${false}"/>
-                            <c:set var="slotDate" value="${param.followUpDate}"/><c:set var="slotTime" value="${param.followUpTime}"/>
+                            <c:set var="slotName" value="followUp"/><c:set var="slotWhat" value="tái khám"/><c:set var="slotRequired" value="${not nextBooked}"/>
+                            <c:set var="slotDate" value="${not empty param.followUpDate or nextBooked ? param.followUpDate : nextDate}"/><c:set var="slotTime" value="${param.followUpTime}"/>
                             <%@ include file="exam-time.jspf" %>
-                            <label>Lý do tái khám<input name="followUpReason" maxlength="500" placeholder="Ví dụ: kiểm tra lại huyết áp sau 1 tuần dùng thuốc" value="<c:out value='${param.followUpReason}'/>"></label>
+                            <label>Lý do tái khám<input name="followUpReason" maxlength="500" ${nextBooked ? '' : 'required'} placeholder="Ví dụ: kiểm tra lại huyết áp sau 1 tuần dùng thuốc" value="<c:out value='${not empty param.followUpReason or nextBooked ? param.followUpReason : "Khám sức khỏe định kỳ"}'/>"></label>
                             </div>
                         </details>
                         <div class="exam-submit"><button class="button" type="submit">Hoàn tất khám và gửi kết quả</button></div>
@@ -152,7 +187,7 @@
                             <dt>Triệu chứng</dt><dd><c:out value="${exam.symptoms}" default="—"/></dd>
                             <dt>Chẩn đoán</dt><dd><c:out value="${exam.findings}" default="—"/></dd>
                             <dt>Hướng điều trị</dt><dd><c:out value="${exam.treatment}" default="—"/></dd>
-                            <dt>Khuyến nghị chăm sóc</dt><dd><c:out value="${exam.recommendation}" default="—"/></dd>
+                            <dt>Khuyến nghị chăm sóc</dt><dd><c:out value="${exam.recommendation}" default="${review ? Message.EXAM_PLAN_KEPT : '—'}"/></dd>
                         </dl>
                     </section>
                     <section class="workflow-card workflow-action" id="exam-prescription">

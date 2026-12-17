@@ -106,24 +106,23 @@ public final class ProfileServlet extends HttpServlet {
             specialty = specialty.strip();
         }
         String citizenId = Validation.trimmed(request.getParameter("citizenId"));
-        String current = Validation.raw(request.getParameter("emailPassword"));
         // One message per field, so the user knows which one to fix.
-        if (!Constants.PERSON_NAME.matcher(name).matches()) {
+        if (!Validation.isPersonName(name)) {
             throw new IllegalArgumentException(Message.NAME_INVALID);
         }
-        if (email.length() > Constants.MAX_EMAIL || !Validation.isEmail(email)) {
+        if (!Validation.isEmail(email)) {
             throw new IllegalArgumentException(Message.EMAIL_INVALID);
         }
-        if (!phone.isEmpty() && !Constants.PHONE.matcher(phone).matches()) {
+        if (!Validation.isOptionalPhone(phone)) {
             throw new IllegalArgumentException(Message.PHONE_INVALID);
         }
-        if ((specialty != null && specialty.length() > Constants.MAX_NAME) || current.length() > Constants.MAX_PASSWORD) {
+        if (specialty != null && (specialty.length() > Constants.MAX_NAME || specialty.chars().anyMatch(Character::isISOControl))) {
             throw new IllegalArgumentException(Message.PROFILE_INVALID);
         }
         if (!citizenId.isEmpty() && !Constants.CCCD.matcher(citizenId).matches()) {
             throw new IllegalArgumentException(Message.CCCD_INVALID);
         }
-        if (!accounts.updateProfile(id, name, email, phone, specialty, citizenId, current)) {
+        if (!accounts.updateProfile(id, name, email, phone, specialty, citizenId)) {
             throw new IllegalArgumentException(Message.PROFILE_CHANGED);
         }
         return Message.PROFILE_UPDATED;
@@ -132,7 +131,7 @@ public final class ProfileServlet extends HttpServlet {
     private String changePassword(HttpServletRequest request, int id) throws SQLException {
         String current = Validation.raw(request.getParameter("currentPassword"));
         String next = Validation.raw(request.getParameter("newPassword"));
-        if (current.isEmpty() || current.length() > Constants.MAX_PASSWORD || !Validation.isPasswordLength(next)) {
+        if (current.isEmpty() || current.length() > Constants.MAX_PASSWORD || !Validation.isValidPassword(next)) {
             throw new IllegalArgumentException(Message.NEW_PASSWORD_INVALID.formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
         }
         if (!next.equals(Validation.raw(request.getParameter("confirmPassword")))) {
