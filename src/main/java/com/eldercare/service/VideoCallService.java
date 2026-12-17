@@ -60,10 +60,7 @@ public final class VideoCallService {
                 } else {
                     active.add(call);
                 }
-                boolean directCall = Boolean.TRUE.equals(call.get("directCallback"));
-                if (Boolean.TRUE.equals(call.get("upcomingReminder"))
-                        || ("IN_PROGRESS".equals(status) && !(account.isVideoCallStaff() && directCall))
-                        || ("DIRECT_RINGING".equals(call.get("stage")) && !account.isVideoCallStaff())) {
+                if (Boolean.TRUE.equals(call.get("upcomingReminder")) || "IN_PROGRESS".equals(status)) {
                     reminders.add(call);
                 }
             }
@@ -137,7 +134,7 @@ public final class VideoCallService {
                 data.put("medications", calls.upcomingMedications(connection, elderlyId, from, until));
                 data.put("otherAppointments", calls.otherUpcomingAppointments(connection, elderlyId, id, from));
 
-                if (account.isVideoCallStaff() && call.get("scheduledAt") != null && !Boolean.TRUE.equals(call.get("directCallback"))) {
+                if (account.isVideoCallStaff() && call.get("scheduledAt") != null) {
                     LocalDateTime start = dateTimeValue(call.get("scheduledAt"));
                     int duration = call.get("duration") instanceof Integer d && d > 0 ? d : 30;
                     Integer currentStaffId = (Integer) call.get("staffId");
@@ -334,9 +331,6 @@ public final class VideoCallService {
             var call = required(calls.lockCall(connection, id));
             requireState((String) call.get("status"), "SCHEDULED",
                     "Chỉ có thể chuyển nhân viên gọi thay khi cuộc gọi đang ở trạng thái Đã lên lịch.");
-            if (isDirectCallback(call)) {
-                throw new IllegalStateException("Đây là cuộc gọi lại trực tiếp giữa gia đình và cư dân, không cần nhân viên điều phối.");
-            }
             LocalDateTime start = dateTimeValue(call.get("scheduledAt"));
             if (start == null) {
                 throw new IllegalStateException("Lịch gọi chưa có thời điểm cụ thể.");
@@ -413,9 +407,6 @@ public final class VideoCallService {
             var call = required(calls.lockCall(connection, id));
             requireState((String) call.get("status"), "SCHEDULED",
                     "Chỉ có thể nhận hỗ trợ thay cho lịch gọi đang ở trạng thái Đã lên lịch.");
-            if (isDirectCallback(call)) {
-                throw new IllegalStateException("Đây là cuộc gọi lại trực tiếp giữa gia đình và cư dân, không cần nhân viên nhận thay.");
-            }
             Integer previousStaffId = (Integer) call.get("staffId");
             if (Integer.valueOf(staff.id()).equals(previousStaffId)) {
                 throw new IllegalStateException("Bạn hiện đã là nhân viên phụ trách cuộc gọi này.");
@@ -469,9 +460,6 @@ public final class VideoCallService {
         transaction(connection -> {
             var call = required(calls.lockCall(connection, id));
             requireState((String) call.get("status"), "SCHEDULED", "Chỉ chuẩn bị thiết bị khi lịch gọi đang ở trạng thái Đã lên lịch.");
-            if (isDirectCallback(call)) {
-                throw new IllegalStateException("Cuộc gọi lại trực tiếp đã có sẵn phòng Jitsi Meet, không cần nhân viên chuẩn bị thiết bị.");
-            }
             if (call.get("sessionCode") != null) {
                 throw new IllegalStateException("Thiết bị đã được chuẩn bị sẵn sàng cho cuộc gọi này.");
             }
@@ -507,9 +495,6 @@ public final class VideoCallService {
             var call = required(calls.lockCall(connection, id));
             verifyElderlyOrAssistingStaff(actor, call);
             requireState((String) call.get("status"), "SCHEDULED", "Cuộc gọi không ở trạng thái chờ cư dân xác nhận.");
-            if (isDirectCallback(call)) {
-                throw new IllegalStateException("Cuộc gọi lại trực tiếp do người thân và cư dân tự bấm Nghe máy hoặc Từ chối, không đi qua bước nhân viên.");
-            }
             if (call.get("sessionCode") == null) {
                 throw new IllegalStateException("Nhân viên cần chuẩn bị thiết bị và hỗ trợ cư dân trước bước này.");
             }
@@ -582,9 +567,6 @@ public final class VideoCallService {
         transaction(connection -> {
             var call = required(calls.lockCall(connection, id));
             requireState((String) call.get("status"), "SCHEDULED", "Chỉ đánh dấu bỏ lỡ đối với lịch gọi đang ở trạng thái Đã lên lịch.");
-            if (isDirectCallback(call)) {
-                throw new IllegalStateException("Cuộc gọi lại trực tiếp do người thân và cư dân tự quản lý, không cần nhân viên đánh dấu bỏ lỡ.");
-            }
             LocalDateTime now = now();
             String detail = reason == null ? "Quá giờ hẹn nhưng cuộc gọi không được thực hiện." : reason;
             String updatedNote = appendNote((String) call.get("reviewNote"), now,
@@ -601,130 +583,11 @@ public final class VideoCallService {
         });
     }
 
-    /**
-     * Direct callback between Family and Elderly (like Zalo) after a call ended, without requiring Care Staff.
-     * Enforces BR55 (center video call hours + resident care/medical schedule) and creates a direct ringing session
-     * with a ready Jitsi Meet room so the other party can answer immediately.
-     */
-    public int startDirectCallback(Account caller, int sourceCallId) throws SQLException {
-        if (caller.role() != Role.FAMILY && caller.role() != Role.ELDERLY) {
-            throw new SecurityException();
-        }
-        return transaction(connection -> {
-            var source = required(calls.lockCall(connection, sourceCallId));
-            verifyParticipant(caller, source);
-            String sourceStatus = (String) source.get("status");
-            if (!HISTORY_STATUSES.contains(sourceStatus)) {
-                throw new IllegalStateException("Chỉ có thể gọi lại trực tiếp sau khi cuộc gọi trước đã kết thúc.");
-            }
-            Integer elderlyUserId = (Integer) source.get("elderlyUserId");
-            if (elderlyUserId == null) {
-                throw new IllegalStateException("Cư dân chưa có tài khoản đăng nhập riêng nên cần nhân viên hỗ trợ chuẩn bị thiết bị.");
-            }
-            int familyId = (Integer) source.get("familyId");
-            int elderlyId = (Integer) source.get("elderlyId");
-            if (calls.hasActiveDirectOrLiveCall(connection, familyId, elderlyId)) {
-                throw new IllegalStateException("Đang có một cuộc gọi trực tiếp đang đổ chuông hoặc đang diễn ra giữa hai bên.");
-            }
-
-            int duration = source.get("duration") instanceof Integer d && d >= 10 ? Math.min(d, 30) : 15;
-            LocalDateTime exactNow = now();
-            validateDirectCallbackWindow(connection, elderlyId, exactNow, duration);
-            boolean callerIsFamily = caller.role() == Role.FAMILY;
-            Boolean initialConsent = callerIsFamily ? null : Boolean.TRUE;
-            String receiverName = (String) (callerIsFamily ? source.get("elderly") : source.get("family"));
-            String purpose = "Gọi lại trực tiếp (từ cuộc gọi #" + sourceCallId + ")";
-            String note = formatNote(exactNow, caller.fullName() + " gọi lại trực tiếp",
-                    "Khởi tạo cuộc gọi lại trực tiếp không qua nhân viên chăm sóc, đang chờ " + receiverName + " nghe máy.");
-
-            int newId = calls.insertDirectCallback(connection, familyId, elderlyId, caller.id(),
-                    exactNow, duration, initialConsent, purpose, note);
-            calls.setSessionCode(connection, newId, generateSessionCode(newId));
-
-            int receiverUserId = callerIsFamily ? elderlyUserId : familyId;
-            String title = "Cuộc gọi lại trực tiếp từ " + caller.fullName() + " (#" + newId + ")";
-            String body = caller.fullName() + " đang gọi lại video trực tiếp (không cần nhân viên). "
-                    + "Vào Lịch gọi video để bấm Nghe máy và kết nối ngay!";
-            calls.notifyUser(connection, receiverUserId, title, body, "VIDEO_CALL_REMINDER", exactNow);
-            return newId;
-        });
-    }
-
-    /** Receiver (Elderly or Family) answers an incoming direct callback and enters the Jitsi room immediately. */
-    public void answerDirectCallback(Account receiver, int id) throws SQLException {
-        if (receiver.role() != Role.FAMILY && receiver.role() != Role.ELDERLY) {
-            throw new SecurityException();
-        }
-        transaction(connection -> {
-            var call = required(calls.lockCall(connection, id));
-            verifyParticipant(receiver, call);
-            requireState((String) call.get("status"), "SCHEDULED", "Cuộc gọi lại này không còn ở trạng thái chờ nghe máy.");
-            if (!isDirectCallback(call)) {
-                throw new IllegalStateException("Đây không phải cuộc gọi lại trực tiếp.");
-            }
-            if (Integer.valueOf(receiver.id()).equals(call.get("reviewedBy"))) {
-                throw new IllegalStateException("Bạn là người gọi — vui lòng chờ bên kia nghe máy.");
-            }
-            LocalDateTime now = now();
-            String updatedNote = appendNote((String) call.get("reviewNote"), now,
-                    receiver.fullName() + " đã nghe máy",
-                    "Kết nối trực tiếp vào phòng Jitsi Meet (không qua nhân viên chăm sóc).");
-            calls.startCall(connection, id, now, updatedNote);
-
-            if (call.get("reviewedBy") instanceof Integer callerId) {
-                calls.notifyUser(connection, callerId,
-                        receiver.fullName() + " đã nghe máy (#" + id + ")",
-                        receiver.fullName() + " đã chấp nhận cuộc gọi lại trực tiếp. Phòng Jitsi Meet đang hoạt động.",
-                        "VIDEO_CALL", now);
-            }
-            return null;
-        });
-    }
-
-    /** Receiver declines an incoming direct callback (respecting BR58 consent without Staff). */
-    public void declineDirectCallback(Account receiver, int id, String reason) throws SQLException {
-        if (receiver.role() != Role.FAMILY && receiver.role() != Role.ELDERLY) {
-            throw new SecurityException();
-        }
-        transaction(connection -> {
-            var call = required(calls.lockCall(connection, id));
-            verifyParticipant(receiver, call);
-            requireState((String) call.get("status"), "SCHEDULED", "Cuộc gọi lại này không còn ở trạng thái chờ nghe máy.");
-            if (!isDirectCallback(call)) {
-                throw new IllegalStateException("Đây không phải cuộc gọi lại trực tiếp.");
-            }
-            if (Integer.valueOf(receiver.id()).equals(call.get("reviewedBy"))) {
-                throw new IllegalStateException("Dùng nút Hủy cuộc gọi để kết thúc lượt gọi của bạn.");
-            }
-            LocalDateTime now = now();
-            String detail = reason == null ? receiver.fullName() + " chưa thể nghe máy lúc này." : reason;
-            String updatedNote = appendNote((String) call.get("reviewNote"), now,
-                    receiver.fullName() + " từ chối cuộc gọi lại", detail);
-            if (receiver.role() == Role.ELDERLY) {
-                calls.refuseCall(connection, id, now, updatedNote);
-            } else {
-                calls.cancelCall(connection, id, now, updatedNote);
-            }
-            if (call.get("reviewedBy") instanceof Integer callerId) {
-                calls.notifyUser(connection, callerId,
-                        receiver.fullName() + " đã từ chối cuộc gọi lại (#" + id + ")",
-                        "Cuộc gọi lại trực tiếp #" + id + " đã bị hủy. Ghi chú: " + detail,
-                        "VIDEO_CALL", now);
-            }
-            return null;
-        });
-    }
-
     public void cancelCall(Account actor, int id, String reason) throws SQLException {
         transaction(connection -> {
             var call = required(calls.lockCall(connection, id));
-            boolean direct = isDirectCallback(call);
             if (actor.role() == Role.FAMILY) {
                 requireOwner(actor, call);
-            } else if (actor.role() == Role.ELDERLY) {
-                if (!direct || !Integer.valueOf(actor.id()).equals(call.get("elderlyUserId"))) {
-                    throw new SecurityException();
-                }
             } else if (!actor.isVideoCallStaff()) {
                 throw new SecurityException();
             }
@@ -740,26 +603,17 @@ public final class VideoCallService {
             calls.cancelCall(connection, id, now, updatedNote);
             String msg = "Lịch gọi video #" + id + " với cư dân " + call.get("elderly")
                     + " đã bị hủy bởi " + actor.fullName() + ". Lý do: " + detail;
-            if (direct) {
-                if (actor.role() == Role.FAMILY && call.get("elderlyUserId") instanceof Integer elderlyUserId) {
-                    calls.notifyUser(connection, elderlyUserId, "Cuộc gọi lại #" + id + " đã được hủy", msg, "VIDEO_CALL", now);
-                } else if (actor.role() == Role.ELDERLY) {
-                    calls.notifyUser(connection, (Integer) call.get("familyId"), "Cuộc gọi lại #" + id + " đã được hủy", msg, "VIDEO_CALL", now);
-                }
-            } else if (actor.role() == Role.FAMILY) {
+            if (actor.role() == Role.FAMILY) {
                 if (call.get("staffId") instanceof Integer staffId) {
                     calls.notifyUser(connection, staffId, "Gia đình đã hủy lịch gọi video #" + id, msg, "VIDEO_CALL", now);
                 } else {
                     calls.notifyAllVideoCallStaff(connection, "Gia đình đã hủy lịch gọi video #" + id, msg, "VIDEO_CALL", now);
                 }
-                if ("SCHEDULED".equals(status) && call.get("elderlyUserId") instanceof Integer elderlyUserId) {
-                    calls.notifyUser(connection, elderlyUserId, "Lịch gọi video #" + id + " đã bị hủy", msg, "VIDEO_CALL", now);
-                }
             } else {
                 calls.notifyUser(connection, (Integer) call.get("familyId"), "Lịch gọi video #" + id + " đã bị hủy", msg, "VIDEO_CALL", now);
-                if ("SCHEDULED".equals(status) && call.get("elderlyUserId") instanceof Integer elderlyUserId) {
-                    calls.notifyUser(connection, elderlyUserId, "Lịch gọi video #" + id + " đã bị hủy", msg, "VIDEO_CALL", now);
-                }
+            }
+            if ("SCHEDULED".equals(status) && call.get("elderlyUserId") instanceof Integer elderlyUserId) {
+                calls.notifyUser(connection, elderlyUserId, "Lịch gọi video #" + id + " đã bị hủy", msg, "VIDEO_CALL", now);
             }
             return null;
         });
@@ -891,36 +745,6 @@ public final class VideoCallService {
         }
     }
 
-    /** Validates resident eligibility & immediate care/medical conflicts (BR55) for an on-demand direct callback. */
-    private void validateDirectCallbackWindow(Connection connection, int elderlyId,
-                                              LocalDateTime start, int durationMinutes) throws SQLException {
-        if (calls.lockActiveResident(connection, elderlyId).isEmpty()) {
-            throw new IllegalStateException("Hồ sơ cư dân không còn ở trạng thái đang lưu trú.");
-        }
-        if (!calls.hasActiveStayOn(connection, elderlyId, start.toLocalDate())) {
-            throw new IllegalStateException("Cư dân hiện không nằm trong kỳ lưu trú đang hoạt động.");
-        }
-        LocalDateTime end = start.plusMinutes(durationMinutes);
-        var careConflict = calls.overlappingCareTask(connection, elderlyId, start, end);
-        if (!careConflict.isEmpty()) {
-            throw new IllegalStateException("Cư dân đang có công việc chăm sóc \"" + careConflict.get("title")
-                    + "\" lúc " + DISPLAY_TIME.format(dateTimeValue(careConflict.get("scheduled"))) + ".");
-        }
-        for (var exam : calls.nearbyExams(connection, elderlyId, start.minusMinutes(30), end)) {
-            LocalDateTime examStart = dateTimeValue(exam.get("scheduled"));
-            LocalDateTime examEnd = examStart.plusMinutes(30);
-            if (examStart.isBefore(end) && start.isBefore(examEnd)) {
-                throw new IllegalStateException("Cư dân đang có lịch khám sức khỏe lúc "
-                        + DISPLAY_TIME.format(examStart) + ".");
-            }
-        }
-        var medConflict = calls.overlappingMedication(connection, elderlyId, start, end);
-        if (!medConflict.isEmpty()) {
-            throw new IllegalStateException("Cư dân đang đến giờ dùng thuốc (" + medConflict.get("medicine")
-                    + ") lúc " + DISPLAY_TIME.format(dateTimeValue(medConflict.get("scheduled"))) + ".");
-        }
-    }
-
     private void sendReminders(Connection connection, Map<String, Object> call,
                                LocalDateTime scheduledAt, int duration, String heading) throws SQLException {
         int id = (Integer) call.get("id");
@@ -999,28 +823,14 @@ public final class VideoCallService {
         }
     }
 
-    private static boolean isDirectCallback(Map<String, Object> call) {
-        Object staffId = call.get("staffId");
-        Object sessionCode = call.get("sessionCode");
-        Object reviewedBy = call.get("reviewedBy");
-        if (staffId != null || sessionCode == null || reviewedBy == null) {
-            return false;
-        }
-        return reviewedBy.equals(call.get("familyId")) || reviewedBy.equals(call.get("elderlyUserId"));
-    }
-
     private static void enrich(Map<String, Object> call) {
         String status = (String) call.get("status");
         Object staffId = call.get("staffId");
         Object sessionCode = call.get("sessionCode");
-        boolean directCallback = isDirectCallback(call);
         String stage;
         String stageLabel;
         if ("SCHEDULED".equals(status)) {
-            if (directCallback) {
-                stage = "DIRECT_RINGING";
-                stageLabel = "Đang gọi lại trực tiếp · chờ nghe máy";
-            } else if (sessionCode != null) {
+            if (sessionCode != null) {
                 stage = "DEVICE_READY";
                 stageLabel = "Thiết bị sẵn sàng · chờ cư dân đồng ý";
             } else if (staffId == null) {
@@ -1040,10 +850,6 @@ public final class VideoCallService {
         call.put("stage", stage);
         call.put("stageLabel", stageLabel);
         call.put("statusLabel", Constants.VIDEO_CALL_STATUS_LABELS.getOrDefault(status, status));
-        call.put("directCallback", directCallback);
-        call.put("directCallerId", directCallback ? call.get("reviewedBy") : null);
-        call.put("directCallerName", directCallback ? call.get("reviewer") : null);
-        call.put("canDirectCallback", HISTORY_STATUSES.contains(status) && call.get("elderlyUserId") != null);
         Object consent = call.get("elderlyConsent");
         call.put("elderlyConsentLabel", consent instanceof Boolean agreed
                 ? (agreed ? "Đồng ý tham gia" : "Từ chối tham gia")
@@ -1054,7 +860,6 @@ public final class VideoCallService {
             call.put("scheduledInput", INPUT_TIME.format(scheduled));
             LocalDateTime current = now();
             boolean reminder = "SCHEDULED".equals(status)
-                    && !directCallback
                     && !current.isBefore(scheduled.minusHours(2))
                     && !current.isAfter(scheduled.plusMinutes(30));
             call.put("upcomingReminder", reminder);
