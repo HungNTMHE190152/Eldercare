@@ -19,7 +19,7 @@ import java.sql.SQLException;
  * Adds what the shared header (app-header.jspf) needs to every signed-in page: the account, for the menu of its
  * role (navUser), and its unread notification count (unreadCount).
  */
-@WebFilter(urlPatterns = {"/portal/*", "/care/*", "/notifications", "/medications/*", "/profile",
+@WebFilter(urlPatterns = {"/portal/*", "/care/*", "/video-calls/*", "/notifications", "/medications/*", "/profile",
         "/admissions/*", "/admin/*", "/equipment/*", "/residents/*"})
 public final class NotificationCountFilter implements Filter {
     private final AccountService accounts = new AccountService();
