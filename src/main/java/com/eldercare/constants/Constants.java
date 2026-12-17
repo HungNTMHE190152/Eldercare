@@ -32,7 +32,7 @@ public final class Constants {
             "Receptionist", "Tiếp nhận", "Cashier", "Thu ngân", "Caregiver", "Chăm sóc", "Nurse", "Điều dưỡng");
     public static final Map<String, String> ROLE_LABELS = Map.of(
             "Administrator", "Quản trị viên", "Manager", "Quản lý", "Staff", "Nhân viên",
-            "Doctor", "Bác sĩ", "Family", "Người thân", "Elderly", "Cư dân");
+            "Doctor", "Bác sĩ", "Family", "Người thân", "Elderly", "Người già");
     public static final List<String> INTERNAL_ROLES = List.of("Staff", "Manager", "Doctor");
 
     // Admissions

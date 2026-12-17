@@ -70,7 +70,7 @@ public final class AdmissionRepository {
                                           WHERE issue.NotificationType='EQUIPMENT_ISSUE'
                                             AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
                                             AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
-                                            AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')) AS availableBeds,
+                                            AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))) AS availableBeds,
                        (SELECT COUNT(*) FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
                         JOIN dbo.FacilityLocations l ON l.FloorID = r.FloorID
                         WHERE r.RoomTypeID = t.RoomTypeID AND l.Status = 'ACTIVE') AS totalBeds
@@ -133,7 +133,7 @@ public final class AdmissionRepository {
                                          WHERE issue.NotificationType='EQUIPMENT_ISSUE'
                                            AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
                                            AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
-                                           AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING') THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS maintenanceReported,
+                                           AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION')) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS maintenanceReported,
                        occ.requestId AS requestId, occ.occupantName AS occupantName,
                        occ.occupantGender AS occupantGender, occ.plannedEnd AS plannedEnd
                 FROM dbo.Beds b JOIN dbo.Rooms r ON r.RoomID = b.RoomID
@@ -283,7 +283,7 @@ public final class AdmissionRepository {
                                   WHERE issue.NotificationType='EQUIPMENT_ISSUE'
                                     AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
                                     AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
-                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))
                   AND COALESCE(occ.genderConflict, 0) = 0
                   AND NOT EXISTS (
                       SELECT 1 FROM dbo.ResidencyRecords rr WHERE rr.BedID = b.BedID
@@ -352,7 +352,7 @@ public final class AdmissionRepository {
                                   WHERE issue.NotificationType='EQUIPMENT_ISSUE'
                                     AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
                                     AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
-                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))
                 """, bed, roomTypeId);
     }
 
@@ -366,7 +366,7 @@ public final class AdmissionRepository {
                                   WHERE issue.NotificationType='EQUIPMENT_ISSUE'
                                     AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
                                     AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
-                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))
                 """, bedId);
     }
 

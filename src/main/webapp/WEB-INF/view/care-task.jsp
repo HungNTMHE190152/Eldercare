@@ -6,7 +6,7 @@
 <fmt:setTimeZone value="Asia/Ho_Chi_Minh"/>
 <c:set var="root" value="${pageContext.request.contextPath}/care"/>
 <c:set var="states" value="${{'Morning':'Ca sáng', 'Afternoon':'Ca chiều', 'Night':'Ca tối'}}"/>
-<c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','DEFERRED':'Đề nghị chuyển ca','CANCELLED':'Cư dân từ chối / hủy'}}"/>
+<c:set var="taskStates" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','DEFERRED':'Đề nghị chuyển ca','CANCELLED':'Người già từ chối / hủy'}}"/>
 <c:url value="/care" var="scheduleUrl">
     <c:param name="view" value="tasks"/>
     <c:param name="week" value="${taskReturnWeek}"/>
@@ -34,7 +34,7 @@
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
     <c:if test="${param.updated == 'started'}"><p class="notice" role="status">Đã bắt đầu công việc. Hãy ghi nhận kết quả sau khi thực hiện.</p></c:if>
     <c:if test="${param.updated == 'reported'}"><p class="notice" role="status">Đã gửi báo cáo công việc cho Quản lý.</p></c:if>
-    <c:if test="${param.updated == 'cancelled'}"><p class="notice" role="status">Đã ghi nhận việc cư dân từ chối hoặc hủy công việc và báo Quản lý.</p></c:if>
+    <c:if test="${param.updated == 'cancelled'}"><p class="notice" role="status">Đã ghi nhận việc người già từ chối hoặc hủy công việc và báo Quản lý.</p></c:if>
     <c:if test="${param.updated == 'deferred'}"><p class="notice" role="status">Đã báo Quản lý cần sắp xếp công việc sang ca sau.</p></c:if>
 
     <section class="workflow-card workflow-action task-processing-card" id="task-report">
@@ -42,7 +42,7 @@
             <div>
                 <p class="eyebrow"><c:out value="${categoryLabels[task.category]}" default="Công việc chăm sóc"/></p>
                 <h2><c:out value="${task.title}"/></h2>
-                <p><strong>Cư dân:</strong> <c:out value="${task.elderly}"/></p>
+                <p><strong>Người già:</strong> <c:out value="${task.elderly}"/></p>
             </div>
             <span class="workflow-status" data-task-status="<c:out value='${task.status}'/>"><c:out value="${taskStates[task.status]}" default="${task.status}"/></span>
         </header>
@@ -66,7 +66,7 @@
             </p>
         </c:if>
         <c:if test="${task.category == 'MEDICATION'}">
-            <p class="notice">Chỉ Điều dưỡng thực hiện theo chỉ định của Bác sĩ. Nếu cư dân từ chối hoặc bỏ lỡ thuốc, hãy ghi nhận và báo theo hướng dẫn chuyên môn; không tự ý cho uống bù hoặc tiêm bù.</p>
+            <p class="notice">Chỉ Điều dưỡng thực hiện theo chỉ định của Bác sĩ. Nếu người già từ chối hoặc bỏ lỡ thuốc, hãy ghi nhận và báo theo hướng dẫn chuyên môn; không tự ý cho uống bù hoặc tiêm bù.</p>
         </c:if>
 
         <c:if test="${task.status == 'PENDING' and not task.startable}">
@@ -94,7 +94,7 @@
                         <option value="" ${empty param.outcome ? 'selected' : ''} disabled>Chọn kết quả thực hiện</option>
                         <option value="COMPLETED" ${param.outcome == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
                         <option value="NOT_COMPLETED" ${param.outcome == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
-                        <option value="CANCELLED" ${param.outcome == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối hoặc không thể thực hiện</option>
+                        <option value="CANCELLED" ${param.outcome == 'CANCELLED' ? 'selected' : ''}>Người già từ chối hoặc không thể thực hiện</option>
                         <option value="DEFERRED" ${param.outcome == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển sang ca sau</option>
                     </select>
                 </label>
@@ -113,7 +113,7 @@
                     <input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.taskId and task.incident) ? 'checked' : ''}>
                     Có sự cố cần lưu ý
                 </label>
-                <p>Ghi kết quả nếu hoàn thành; nếu chưa hoàn thành, cư dân từ chối hoặc đề nghị chuyển ca, hãy ghi rõ lý do trong cùng ô này. Nếu cư dân mệt hoặc từ chối, không ép thực hiện. Báo cáo được tổng hợp vào nhật ký theo kế hoạch chăm sóc.</p>
+                <p>Ghi kết quả nếu hoàn thành; nếu chưa hoàn thành, người già từ chối hoặc đề nghị chuyển ca, hãy ghi rõ lý do trong cùng ô này. Nếu người già mệt hoặc từ chối, không ép thực hiện. Báo cáo được tổng hợp vào nhật ký theo kế hoạch chăm sóc.</p>
                 <button class="button" type="submit">Gửi báo cáo công việc</button>
             </form>
         </c:if>
@@ -143,7 +143,7 @@
                         <select name="outcome" required>
                             <option value="COMPLETED" ${task.status == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
                             <option value="NOT_COMPLETED" ${task.status == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
-                            <option value="CANCELLED" ${task.status == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối hoặc không thể thực hiện</option>
+                            <option value="CANCELLED" ${task.status == 'CANCELLED' ? 'selected' : ''}>Người già từ chối hoặc không thể thực hiện</option>
                             <option value="DEFERRED" ${task.status == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển sang ca sau</option>
                         </select>
                     </label>

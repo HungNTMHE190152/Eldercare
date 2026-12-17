@@ -17,7 +17,7 @@
             <a href="${pageContext.request.contextPath}/care?view=plans" <c:if test="${fn:contains(requestPath, '/care') and careView == 'plans'}">aria-current="page"</c:if>>Kế hoạch chăm sóc</a>
             <a href="${pageContext.request.contextPath}/care?view=task-dashboard" <c:if test="${fn:contains(requestPath, '/care') and careView == 'task-dashboard'}">aria-current="page"</c:if>>Dashboard công việc</a>
             <a href="${pageContext.request.contextPath}/care?view=tasks" <c:if test="${fn:contains(requestPath, '/care') and careView == 'tasks'}">aria-current="page"</c:if>>Theo dõi công việc</a>
-            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký cư dân</a>
+            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký người già</a>
         </c:if>
         <c:if test="${navRole == 'DOCTOR'}">
             <span class="app-sidebar-label">Chăm sóc</span>
@@ -31,7 +31,7 @@
         <c:if test="${navRole == 'FAMILY'}">
             <span class="app-sidebar-label">Gia đình</span>
             <a href="${pageContext.request.contextPath}/care?view=plans" <c:if test="${fn:contains(requestPath, '/care') and careView == 'plans'}">aria-current="page"</c:if>>Kế hoạch chăm sóc</a>
-            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký cư dân</a>
+            <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care') and careView == 'diaries'}">aria-current="page"</c:if>>Nhật ký người già</a>
             <a href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
             <a href="${pageContext.request.contextPath}/admissions/new">Đăng ký lưu trú</a>
         </c:if>

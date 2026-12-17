@@ -110,7 +110,7 @@ public final class ResidentRepository {
                                               WHERE issue.NotificationType='EQUIPMENT_ISSUE'
                                                 AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
                                                 AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
-                                                AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                                                AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))
                             ORDER BY f.BuildingName,f.FloorNumber,rm.RoomNumber,b.BedNumber
                             """, request.get("roomTypeId")));
                 } else if ("DISCHARGE".equals(request.get("type"))) {
@@ -251,7 +251,7 @@ public final class ResidentRepository {
                                   WHERE issue.NotificationType='EQUIPMENT_ISSUE'
                                     AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
                                     AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
-                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus')='PENDING')
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))
                 """, bed, request.get("roomTypeId")) != 1) {
             throw new IllegalStateException("Giường đã chọn không còn trống hoặc không đúng loại phòng đã duyệt.");
         }

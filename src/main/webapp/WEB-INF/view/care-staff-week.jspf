@@ -71,7 +71,7 @@
                                         <c:if test="${slot.category == 'MEDICATION'}"><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if>
                                         <span><c:out value="${slot.elderly}"/></span>
                                         <small><c:out value="${slot.location}" default="Chưa xác định khu vực"/></small>
-                                        <span class="staff-week-status"><c:choose><c:when test="${slot.status == 'CANCELLED' and not empty slot.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[slot.status]}" default="${slot.status}"/></c:otherwise></c:choose></span>
+                                        <span class="staff-week-status"><c:choose><c:when test="${slot.status == 'CANCELLED' and not empty slot.reportedAt}">Người già từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[slot.status]}" default="${slot.status}"/></c:otherwise></c:choose></span>
                                     </a>
                                 </c:forEach>
                             </td>

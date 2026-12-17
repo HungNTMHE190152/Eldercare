@@ -1,3 +1,7 @@
 package com.eldercare.dto;
 
-public record EquipmentDetails(String name, String category, Integer floor, Integer room, String status) {}
+import java.time.LocalDate;
+
+public record EquipmentDetails(String name, String category, String manufacturer, String model,
+                               String serialNumber, LocalDate purchaseDate, LocalDate warrantyExpiry,
+                               Integer floor, Integer room, String status) {}
