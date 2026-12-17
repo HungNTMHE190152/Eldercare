@@ -38,53 +38,20 @@
 
     <c:if test="${not empty reminders}">
         <section class="vc-reminder" aria-label="Nhắc nhở cuộc gọi sắp diễn ra">
-            <h2>Cuộc gọi đến / đang diễn ra / sắp đến giờ</h2>
+            <h2>Cuộc gọi đang diễn ra / sắp đến giờ</h2>
             <ul class="vc-reminder-list">
                 <c:forEach items="${reminders}" var="item">
                     <li>
                         <div>
-                            <c:choose>
-                                <c:when test="${item.stage == 'DIRECT_RINGING' and (role == 'FAMILY' or role == 'ELDERLY') and account.id != item.directCallerId}">
-                                    <span class="workflow-status vc-status-live">● Cuộc gọi lại trực tiếp đến</span>
-                                    <strong style="margin-left:.35rem">#${item.id} · <c:out value="${item.directCallerName}"/> đang gọi cho bạn</strong>
-                                    <small> · Gọi trực tiếp (không cần nhân viên) · Phòng <code><c:out value="${item.sessionCode}"/></code></small>
-                                </c:when>
-                                <c:when test="${item.stage == 'DIRECT_RINGING' and account.id == item.directCallerId}">
-                                    <span class="workflow-status vc-status-live">● Đang đổ chuông</span>
-                                    <strong style="margin-left:.35rem">#${item.id} · Đang gọi lại cho <c:out value="${role == 'FAMILY' ? item.elderly : item.family}"/></strong>
-                                    <small> · Chờ bên kia nghe máy</small>
-                                </c:when>
-                                <c:otherwise>
-                                    <strong>#${item.id} · <c:out value="${item.elderly}"/> &amp; <c:out value="${item.family}"/></strong>
-                                    <small>
-                                        · <c:out value="${item.stageLabel}"/>
-                                        <c:if test="${not empty item.scheduledAt}"> · <fmt:formatDate value="${item.scheduledAt}" pattern="dd/MM/yyyy HH:mm"/></c:if>
-                                    </small>
-                                </c:otherwise>
-                            </c:choose>
+                            <strong>#${item.id} · <c:out value="${item.elderly}"/> &amp; <c:out value="${item.family}"/></strong>
+                            <small>
+                                · <c:out value="${item.stageLabel}"/>
+                                <c:if test="${not empty item.scheduledAt}"> · <fmt:formatDate value="${item.scheduledAt}" pattern="dd/MM/yyyy HH:mm"/></c:if>
+                            </small>
                         </div>
-                        <c:choose>
-                            <c:when test="${item.stage == 'DIRECT_RINGING' and (role == 'FAMILY' or role == 'ELDERLY') and account.id != item.directCallerId}">
-                                <div class="actions" style="margin:0;gap:.45rem">
-                                    <form method="post" action="${root}/${item.id}" style="display:inline">
-                                        <input type="hidden" name="csrf" value="${csrf}">
-                                        <button class="button button-small" name="action" value="answer_direct" type="submit">Nghe máy · Vào phòng Jitsi →</button>
-                                    </form>
-                                    <form method="post" action="${root}/${item.id}" style="display:inline">
-                                        <input type="hidden" name="csrf" value="${csrf}">
-                                        <button class="button button-small button-danger" name="action" value="decline_direct" type="submit">Từ chối</button>
-                                    </form>
-                                </div>
-                            </c:when>
-                            <c:when test="${item.stage == 'DIRECT_RINGING' and account.id == item.directCallerId}">
-                                <a class="button button-small" href="${root}/${item.id}?ringing=1">Đang chờ nghe máy…</a>
-                            </c:when>
-                            <c:otherwise>
-                                <a class="button" href="${root}/${item.id}${item.status == 'IN_PROGRESS' ? '/room' : ''}">
-                                    ${item.status == 'IN_PROGRESS' ? 'Vào phòng gọi ngay' : 'Mở chi tiết'}
-                                </a>
-                            </c:otherwise>
-                        </c:choose>
+                        <a class="button" href="${root}/${item.id}${item.status == 'IN_PROGRESS' ? '/room' : ''}">
+                            ${item.status == 'IN_PROGRESS' ? 'Vào phòng gọi ngay' : 'Mở chi tiết'}
+                        </a>
                     </li>
                 </c:forEach>
             </ul>
@@ -155,9 +122,6 @@
                             </td>
                             <td>
                                 <c:choose>
-                                    <c:when test="${entry.directCallback}">
-                                        <span class="workflow-status">Gọi trực tiếp (không qua nhân viên)</span>
-                                    </c:when>
                                     <c:when test="${not empty entry.staff}">
                                         <c:out value="${entry.staff}"/>
                                         <c:if test="${account.id == entry.staffId}"><br><small><strong>(Bạn phụ trách)</strong></small></c:if>
@@ -168,7 +132,7 @@
                                 </c:choose>
                             </td>
                             <td>
-                                <span class="workflow-status ${(entry.status == 'IN_PROGRESS' or entry.stage == 'DIRECT_RINGING') ? 'vc-status-live' : entry.stage == 'NEEDS_STAFF' ? 'vc-status-danger' : ''}">
+                                <span class="workflow-status ${entry.status == 'IN_PROGRESS' ? 'vc-status-live' : entry.stage == 'NEEDS_STAFF' ? 'vc-status-danger' : ''}">
                                     <c:out value="${entry.stageLabel}"/>
                                 </span>
                             </td>
@@ -176,15 +140,6 @@
                                 <c:choose>
                                     <c:when test="${entry.status == 'IN_PROGRESS'}">
                                         <a class="button" href="${root}/${entry.id}/room">Vào phòng gọi →</a>
-                                    </c:when>
-                                    <c:when test="${entry.stage == 'DIRECT_RINGING' and (role == 'FAMILY' or role == 'ELDERLY') and account.id != entry.directCallerId}">
-                                        <form method="post" action="${root}/${entry.id}" style="display:inline">
-                                            <input type="hidden" name="csrf" value="${csrf}">
-                                            <button class="button button-small" name="action" value="answer_direct" type="submit">Nghe máy →</button>
-                                        </form>
-                                    </c:when>
-                                    <c:when test="${entry.stage == 'DIRECT_RINGING' and account.id == entry.directCallerId}">
-                                        <a class="button button-small button-outline" href="${root}/${entry.id}?ringing=1">Đang đổ chuông…</a>
                                     </c:when>
                                     <c:otherwise>
                                         <a class="quiet-link" href="${root}/${entry.id}">Chi tiết &amp; điều phối →</a>

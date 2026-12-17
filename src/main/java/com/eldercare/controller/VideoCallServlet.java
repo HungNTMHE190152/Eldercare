@@ -54,10 +54,7 @@ public final class VideoCallServlet extends HttpServlet {
             Map.entry("refused", "Đã ghi nhận hủy cuộc gọi do cư dân không đồng ý tham gia."),
             Map.entry("completed", "Cuộc gọi video đã kết thúc và được lưu vào lịch sử."),
             Map.entry("missed", "Đã cập nhật trạng thái cuộc gọi thành Bỏ lỡ (MISSED)."),
-            Map.entry("cancelled", "Đã hủy lịch gọi video và thông báo đến các bên liên quan."),
-            Map.entry("recalled", "Đã gửi cuộc gọi lại trực tiếp (không cần qua nhân viên). Đang chờ bên kia nghe máy…"),
-            Map.entry("direct_answered", "Đã kết nối trực tiếp vào phòng Jitsi Meet (không cần qua nhân viên)."),
-            Map.entry("direct_declined", "Đã từ chối cuộc gọi lại trực tiếp và thông báo cho người gọi."));
+            Map.entry("cancelled", "Đã hủy lịch gọi video và thông báo đến các bên liên quan."));
 
     private final AccountService accounts = new AccountService();
     private final VideoCallService service = new VideoCallService();
@@ -141,15 +138,7 @@ public final class VideoCallServlet extends HttpServlet {
                         request.setAttribute("error", exception.getMessage());
                     }
                 }
-                var detailData = service.detail(account, id);
-                @SuppressWarnings("unchecked")
-                var callObj = (Map<String, Object>) detailData.get("call");
-                if (!post && "1".equals(request.getParameter("ringing"))
-                        && "IN_PROGRESS".equals(callObj.get("status"))) {
-                    View.redirect(request, response, "/video-calls/" + id + "/room?notice=direct_answered");
-                    return;
-                }
-                detailData.forEach(request::setAttribute);
+                service.detail(account, id).forEach(request::setAttribute);
                 View.display(request, response, "video-call-detail");
             } else if (path.matches("/[1-9][0-9]{0,9}/room")) {
                 String[] parts = path.split("/");
@@ -157,18 +146,13 @@ public final class VideoCallServlet extends HttpServlet {
                 if (post) {
                     try {
                         String action = field(request, "action", 30, true);
-                        if ("complete".equals(action)) {
-                            String note = field(request, "note", 1000, false);
-                            service.completeCall(account, id, note);
-                            View.redirect(request, response, "/video-calls/" + id + "?notice=completed");
-                            return;
+                        if (!"complete".equals(action)) {
+                            throw new IllegalArgumentException("Thao tác không hợp lệ trong phòng gọi.");
                         }
-                        if ("recall".equals(action)) {
-                            int newId = service.startDirectCallback(account, id);
-                            View.redirect(request, response, "/video-calls/" + newId + "?notice=recalled&ringing=1");
-                            return;
-                        }
-                        throw new IllegalArgumentException("Thao tác không hợp lệ trong phòng gọi.");
+                        String note = field(request, "note", 1000, false);
+                        service.completeCall(account, id, note);
+                        View.redirect(request, response, "/video-calls/" + id + "?notice=completed");
+                        return;
                     } catch (IllegalArgumentException | IllegalStateException exception) {
                         response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
                         request.setAttribute("error", exception.getMessage());
@@ -277,19 +261,6 @@ public final class VideoCallServlet extends HttpServlet {
                 String reason = field(request, "reason", 500, false);
                 service.respondConsent(account, id, false, reason);
                 yield "/video-calls/" + id + "?notice=refused";
-            }
-            case "recall" -> {
-                int newId = service.startDirectCallback(account, id);
-                yield "/video-calls/" + newId + "?notice=recalled&ringing=1";
-            }
-            case "answer_direct" -> {
-                service.answerDirectCallback(account, id);
-                yield "/video-calls/" + id + "/room?notice=direct_answered";
-            }
-            case "decline_direct" -> {
-                String reason = field(request, "reason", 500, false);
-                service.declineDirectCallback(account, id, reason);
-                yield "/video-calls/" + id + "?notice=direct_declined";
             }
             case "complete" -> {
                 String note = field(request, "note", 1000, false);

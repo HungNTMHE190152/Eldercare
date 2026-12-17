@@ -59,13 +59,7 @@
                         <dl class="workflow-facts">
                             <dt>Người thân</dt><dd><c:out value="${call.family}"/></dd>
                             <dt>Cư dân</dt><dd><c:out value="${call.elderly}"/></dd>
-                            <dt>Nhân viên hỗ trợ</dt>
-                            <dd>
-                                <c:choose>
-                                    <c:when test="${call.directCallback}">Không cần (Gọi trực tiếp)</c:when>
-                                    <c:otherwise><c:out value="${call.staff}" default="—"/></c:otherwise>
-                                </c:choose>
-                            </dd>
+                            <dt>Nhân viên hỗ trợ</dt><dd><c:out value="${call.staff}" default="—"/></dd>
                             <dt>Tên phòng Jitsi</dt><dd><code><c:out value="${jitsiRoomName}"/></code></dd>
                             <dt>Bắt đầu lúc</dt><dd><fmt:formatDate value="${call.startedAt}" pattern="dd/MM/yyyy HH:mm:ss"/></dd>
                         </dl>
@@ -105,13 +99,7 @@
                     Phòng Jitsi Meet chỉ mở khi nhân viên đã chuẩn bị thiết bị và cư dân xác nhận đồng ý tham gia.
                 </p>
                 <div class="actions">
-                    <c:if test="${call.canDirectCallback and (role == 'FAMILY' or role == 'ELDERLY')}">
-                        <form method="post" action="${root}/${call.id}/room" style="display:inline">
-                            <input type="hidden" name="csrf" value="${csrf}">
-                            <button class="button" name="action" value="recall" type="submit">Gọi lại trực tiếp (không cần nhân viên) →</button>
-                        </form>
-                    </c:if>
-                    <a class="button ${call.canDirectCallback and (role == 'FAMILY' or role == 'ELDERLY') ? 'button-outline' : ''}" href="${root}/${call.id}">Về trang chi tiết lịch gọi</a>
+                    <a class="button" href="${root}/${call.id}">Về trang chi tiết lịch gọi</a>
                     <a class="button button-outline" href="${root}/history">Xem lịch sử cuộc gọi</a>
                 </div>
             </section>
