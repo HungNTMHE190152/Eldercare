@@ -155,7 +155,7 @@
                             <%@ include file="care-prescription.jspf" %>
                         </div>
                         <c:set var="nextBooked" value="${not empty nextExam}"/>
-                        <c:set var="slotRequired" value="${exam.type != 'INITIAL' and not nextBooked}"/>
+                        <c:set var="slotRequired" value="${not nextBooked}"/>
                         <details class="med-section fold" ${slotRequired or not empty param.followUpDate or not empty param.followUpTime or not empty param.followUpReason ? 'open' : ''}>
                             <summary>Hẹn tái khám <span class="fold-note">${not slotRequired ? 'Không bắt buộc' : 'Bắt buộc'}</span></summary>
                             <c:choose>

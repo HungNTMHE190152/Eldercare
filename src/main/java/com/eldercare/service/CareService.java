@@ -488,7 +488,7 @@ public final class CareService {
 
     // ---- Doctor ----
 
-    /** Initial exams can start when the resident arrives, even before the booked time. */
+    /** Doctors can start a scheduled exam as soon as the resident arrives, even before the booked time. */
     public void startExam(Account doctor, int exam) throws SQLException {
         transaction(connection -> {
             var row = required(care.findExam(connection, exam, doctor.id()));
@@ -496,10 +496,6 @@ public final class CareService {
                 throw new IllegalStateException(Message.EXAM_TAKEN);
             }
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0);
-            LocalDateTime booked = ((Timestamp) row.get("scheduled")).toLocalDateTime();
-            if (!"INITIAL".equals(row.get("type")) && now.isBefore(booked)) {
-                throw new IllegalArgumentException(Message.EXAM_TOO_EARLY.formatted(booked.format(EXAM_TIME)));
-            }
             check(care.startExam(connection, exam, doctor.id(), now), Message.EXAM_TAKEN);
             return null;
         });
@@ -520,8 +516,7 @@ public final class CareService {
                 throw new IllegalStateException(Message.EXAM_NOT_STARTED);
             }
             int resident = (Integer) row.get("resident");
-            if (!"INITIAL".equals(row.get("type")) && followUp == null
-                    && exams.nextExam(connection, resident, exam).isEmpty()) {
+            if (followUp == null && exams.nextExam(connection, resident, exam).isEmpty()) {
                 throw new IllegalArgumentException(Message.EXAM_NEXT_REQUIRED);
             }
             boolean reviewing = REVIEW_TYPES.contains(row.get("type"));

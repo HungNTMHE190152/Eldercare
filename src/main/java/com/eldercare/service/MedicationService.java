@@ -428,6 +428,9 @@ public final class MedicationService {
             if (item.isEmpty()) {
                 throw new NoSuchElementException();
             }
+            if ("EXPIRED".equals(item.get("status"))) {
+                throw new IllegalStateException(Message.MED_EXPIRED);
+            }
             if (!"CONFIRMED".equals(item.get("status"))) {
                 throw new IllegalStateException(Message.MED_NOT_RECEIVABLE);
             }
@@ -602,8 +605,18 @@ public final class MedicationService {
     }
 
     private void sweep(Connection connection) throws SQLException {
-        var autoMissed = medications.sweep(connection, now().minusHours(MISSED_AFTER_HOURS),
-                LocalDate.now(CenterTime.ZONE), Message.MED_AUTO_MISSED_NOTE);
+        LocalDate today = LocalDate.now(CenterTime.ZONE);
+        LocalDateTime current = now();
+        var autoMissed = medications.sweep(connection, current.minusHours(MISSED_AFTER_HOURS),
+                today, Message.MED_AUTO_MISSED_NOTE);
+        for (var ending : medications.confirmedEndingOn(connection, today)) {
+            var times = MedicationRepository.times(ending.get("times"));
+            LocalDate starts = LocalDate.parse(ending.get("starts").toString());
+            LocalDate ends = LocalDate.parse(ending.get("ends").toString());
+            if (slots(times, starts, ends, current).isEmpty()) {
+                medications.expirePrescription(connection, ((Number) ending.get("id")).intValue());
+            }
+        }
         if (!autoMissed.isEmpty()) {
             var counts = new LinkedHashMap<Integer, Integer>();
             for (int prescription : autoMissed) {
