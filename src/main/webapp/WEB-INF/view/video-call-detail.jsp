@@ -26,20 +26,109 @@
     <c:if test="${not empty notice}"><p class="notice" role="status"><c:out value="${notice}"/></p></c:if>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
 
-    <ol class="vc-steps vc-steps-4" aria-label="Tiến trình gọi video">
-        <li class="is-done">
-            <strong>1. Gia đình hẹn lịch</strong>Chọn giờ &amp; kiểm tra BR55
-        </li>
-        <li class="${st == 'NEEDS_STAFF' or st == 'SCHEDULED' ? 'is-current' : (st == 'DEVICE_READY' or st == 'IN_PROGRESS' or st == 'COMPLETED' ? 'is-done' : '')}">
-            <strong>2. Nhân viên hỗ trợ</strong>Tự phân công · Đổi người thay
-        </li>
-        <li class="${st == 'DEVICE_READY' ? 'is-current' : (st == 'IN_PROGRESS' or st == 'COMPLETED' ? 'is-done' : '')}">
-            <strong>3. Thiết bị &amp; Đồng ý</strong>Tạo phòng · Cư dân xác nhận
-        </li>
-        <li class="${st == 'IN_PROGRESS' ? 'is-current' : (st == 'COMPLETED' ? 'is-done' : '')}">
-            <strong>4. Gọi video &amp; Lịch sử</strong>Jitsi Meet · Lưu kết quả
-        </li>
-    </ol>
+    <c:choose>
+        <c:when test="${call.directCallback}">
+            <ol class="vc-steps vc-steps-4" aria-label="Tiến trình gọi lại trực tiếp">
+                <li class="is-done">
+                    <strong>1. Gọi lại trực tiếp</strong>Không cần qua nhân viên
+                </li>
+                <li class="${st == 'DIRECT_RINGING' ? 'is-current' : (st == 'IN_PROGRESS' or st == 'COMPLETED' ? 'is-done' : '')}">
+                    <strong>2. Đổ chuông</strong>Chờ bên kia nghe máy
+                </li>
+                <li class="${st == 'IN_PROGRESS' ? 'is-current' : (st == 'COMPLETED' ? 'is-done' : '')}">
+                    <strong>3. Kết nối Jitsi Meet</strong>Trò chuyện trực tiếp
+                </li>
+                <li class="${st == 'COMPLETED' ? 'is-done' : ''}">
+                    <strong>4. Lưu lịch sử</strong>Ghi nhận kết quả cuộc gọi
+                </li>
+            </ol>
+        </c:when>
+        <c:otherwise>
+            <ol class="vc-steps vc-steps-4" aria-label="Tiến trình gọi video">
+                <li class="is-done">
+                    <strong>1. Gia đình hẹn lịch</strong>Chọn giờ &amp; kiểm tra BR55
+                </li>
+                <li class="${st == 'NEEDS_STAFF' or st == 'SCHEDULED' ? 'is-current' : (st == 'DEVICE_READY' or st == 'IN_PROGRESS' or st == 'COMPLETED' ? 'is-done' : '')}">
+                    <strong>2. Nhân viên hỗ trợ</strong>Tự phân công · Đổi người thay
+                </li>
+                <li class="${st == 'DEVICE_READY' ? 'is-current' : (st == 'IN_PROGRESS' or st == 'COMPLETED' ? 'is-done' : '')}">
+                    <strong>3. Thiết bị &amp; Đồng ý</strong>Tạo phòng · Cư dân xác nhận
+                </li>
+                <li class="${st == 'IN_PROGRESS' ? 'is-current' : (st == 'COMPLETED' ? 'is-done' : '')}">
+                    <strong>4. Gọi video &amp; Lịch sử</strong>Jitsi Meet · Lưu kết quả
+                </li>
+            </ol>
+        </c:otherwise>
+    </c:choose>
+
+    <%-- DIRECT CALLBACK (ZALO-STYLE): RINGING / INCOMING --%>
+    <c:if test="${st == 'DIRECT_RINGING'}">
+        <c:choose>
+            <c:when test="${(role == 'FAMILY' or role == 'ELDERLY') and account.id == call.directCallerId}">
+                <section class="workflow-card workflow-action vc-room" aria-live="polite">
+                    <div class="vc-room-head">
+                        <div>
+                            <span class="workflow-status vc-status-live">● Đang đổ chuông · Gọi lại trực tiếp</span>
+                            <h2 style="margin-top:.45rem">Đang gọi cho <c:out value="${role == 'FAMILY' ? call.elderly : call.family}"/>…</h2>
+                        </div>
+                        <form method="post" action="${root}/${call.id}">
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <button class="button button-danger" name="action" value="cancel" type="submit">Hủy cuộc gọi lại</button>
+                        </form>
+                    </div>
+                    <p>
+                        Cuộc gọi lại trực tiếp giữa người thân và cư dân (không cần thông qua nhân viên chăm sóc).
+                        Mã phòng Jitsi Meet đã sẵn sàng: <strong><code><c:out value="${call.sessionCode}"/></code></strong>.
+                        Trang này sẽ tự động kiểm tra mỗi 3 giây và chuyển thẳng vào phòng gọi ngay khi
+                        <strong><c:out value="${role == 'FAMILY' ? call.elderly : call.family}"/></strong> bấm <em>Nghe máy</em>.
+                    </p>
+                </section>
+            </c:when>
+            <c:when test="${(role == 'FAMILY' or role == 'ELDERLY') and account.id != call.directCallerId}">
+                <section class="workflow-card workflow-action vc-room" aria-live="polite">
+                    <span class="workflow-status vc-status-live">● Cuộc gọi lại trực tiếp đến</span>
+                    <h2 style="margin-top:.45rem"><c:out value="${call.directCallerName}"/> đang gọi video trực tiếp cho bạn</h2>
+                    <p>
+                        Cuộc gọi trực tiếp giữa <strong><c:out value="${call.family}"/></strong> và cư dân
+                        <strong><c:out value="${call.elderly}"/></strong> — không cần nhân viên chăm sóc chuẩn bị thiết bị.
+                        Mã phòng Jitsi Meet: <strong><code><c:out value="${call.sessionCode}"/></code></strong>.
+                    </p>
+                    <form method="post" action="${root}/${call.id}" class="workflow-action-form">
+                        <input type="hidden" name="csrf" value="${csrf}">
+                        <div class="actions">
+                            <button class="button" name="action" value="answer_direct" type="submit">Nghe máy · Vào phòng Jitsi Meet →</button>
+                        </div>
+                    </form>
+                    <form method="post" action="${root}/${call.id}" class="workflow-action-form" style="padding-top:.75rem;border-top:1px solid var(--line)">
+                        <input type="hidden" name="csrf" value="${csrf}">
+                        <label>Nếu chưa tiện nghe máy lúc này (ghi chú lý do tùy chọn)
+                            <input name="reason" maxlength="500" placeholder="Ví dụ: Đang bận, sẽ gọi lại sau ít phút">
+                        </label>
+                        <button class="button button-danger" name="action" value="decline_direct" type="submit">Từ chối cuộc gọi</button>
+                    </form>
+                </section>
+            </c:when>
+            <c:otherwise>
+                <p class="notice">Đây là cuộc gọi lại trực tiếp do <strong><c:out value="${call.directCallerName}"/></strong> khởi tạo giữa người thân và cư dân (không cần nhân viên chăm sóc hỗ trợ thiết bị).</p>
+            </c:otherwise>
+        </c:choose>
+    </c:if>
+
+    <%-- DIRECT CALLBACK CTA AFTER CALL ENDED (FAMILY OR ELDERLY) --%>
+    <c:if test="${call.canDirectCallback and (role == 'FAMILY' or role == 'ELDERLY')}">
+        <section class="workflow-card workflow-action vc-room">
+            <div class="vc-room-head">
+                <div>
+                    <span class="workflow-status">Gọi lại trực tiếp · Không cần qua nhân viên</span>
+                    <h2 style="margin-top:.45rem">Gọi lại cho <c:out value="${role == 'FAMILY' ? call.elderly : call.family}"/> ngay</h2>
+                </div>
+                <form method="post" action="${root}/${call.id}">
+                    <input type="hidden" name="csrf" value="${csrf}">
+                    <button class="button" name="action" value="recall" type="submit">Gọi lại trực tiếp ngay →</button>
+                </form>
+            </div>
+        </section>
+    </c:if>
 
     <%-- LINK TO DEDICATED SCREEN 4: VIDEO CALL ROOM --%>
     <c:if test="${call.status == 'IN_PROGRESS'}">
@@ -102,7 +191,7 @@
     </c:if>
 
     <%-- STAFF SUBSTITUTION / HANDOVER & DEVICE PREP (SCHEDULED) --%>
-    <c:if test="${call.status == 'SCHEDULED' and role == 'STAFF'}">
+    <c:if test="${call.status == 'SCHEDULED' and role == 'STAFF' and not call.directCallback}">
         <section class="workflow-card workflow-action">
             <h2>Điều phối nhân viên hỗ trợ &amp; Gọi thay khi bận</h2>
             <p class="workflow-hint">
@@ -213,7 +302,7 @@
     </c:if>
 
     <%-- FAMILY DIRECT RESCHEDULE / CANCEL (BEFORE DEVICE PREP) --%>
-    <c:if test="${role == 'FAMILY' and (call.status == 'SCHEDULED' or call.status == 'PENDING') and empty call.sessionCode}">
+    <c:if test="${role == 'FAMILY' and (call.status == 'SCHEDULED' or call.status == 'PENDING') and empty call.sessionCode and not call.directCallback}">
         <section class="workflow-card workflow-action">
             <h2>Quản lý lịch hẹn của gia đình</h2>
             <p>
@@ -255,7 +344,7 @@
     </c:if>
 
     <%-- ELDERLY WAITING FOR DEVICE PREP --%>
-    <c:if test="${role == 'ELDERLY' and call.status == 'SCHEDULED' and empty call.sessionCode}">
+    <c:if test="${role == 'ELDERLY' and call.status == 'SCHEDULED' and empty call.sessionCode and not call.directCallback}">
         <section class="workflow-card workflow-action">
             <p>Bạn có lịch gọi video với người thân <strong><c:out value="${call.family}"/></strong> vào lúc <strong><fmt:formatDate value="${call.scheduledAt}" pattern="dd/MM/yyyy HH:mm"/></strong> (${empty call.duration ? 30 : call.duration} phút). Khi đến giờ, nhân viên trung tâm sẽ mang thiết bị đến hỗ trợ bạn tham gia.</p>
         </section>
@@ -271,7 +360,13 @@
                 <dt>Cư dân</dt><dd><c:out value="${call.elderly}"/></dd>
                 <dt>Phòng / giường</dt><dd><c:out value="${call.location}" default="—"/></dd>
                 <dt>Người thân</dt><dd><c:out value="${call.family}"/> (<c:out value="${call.relationship}"/>)<c:if test="${not empty call.familyPhone}"> · <c:out value="${call.familyPhone}"/></c:if></dd>
-                <dt>Nhân viên phụ trách</dt><dd><c:out value="${call.staff}" default="Chưa có người nhận — chờ gọi thay"/></dd>
+                <dt>Nhân viên phụ trách</dt>
+                <dd>
+                    <c:choose>
+                        <c:when test="${call.directCallback}">Không cần (Gọi trực tiếp Family ↔ Elderly)</c:when>
+                        <c:otherwise><c:out value="${call.staff}" default="Chưa có người nhận — chờ gọi thay"/></c:otherwise>
+                    </c:choose>
+                </dd>
                 <dt>Mục đích</dt><dd><c:out value="${call.purpose}" default="—"/></dd>
             </dl>
         </section>
@@ -314,5 +409,12 @@
         </section>
     </c:if>
 </main>
+<c:if test="${st == 'DIRECT_RINGING' and (role == 'FAMILY' or role == 'ELDERLY') and account.id == call.directCallerId}">
+<script>
+setTimeout(function () {
+    window.location.replace("${root}/${call.id}?ringing=1");
+}, 3000);
+</script>
+</c:if>
 </body>
 </html>
