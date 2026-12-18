@@ -1,0 +1,33 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Popup to call a doctor to examine a resident now (urgent exam). Needs residents, doctors, csrf and callAction.
+     It reopens with the error and typed values when the call was refused. --%>
+<dialog class="workflow-card workflow-action modal" id="call-dialog" aria-labelledby="call-dialog-title">
+    <div class="modal-head">
+        <h2 id="call-dialog-title">Gọi bác sĩ khám ngay</h2>
+        <button class="modal-close" type="button" aria-label="Đóng" onclick="this.closest('dialog').close()">×</button>
+    </div>
+    <p>Dùng khi người cao tuổi có dấu hiệu bất thường cần bác sĩ xem ngay, kể cả ngoài giờ làm việc. Bác sĩ, quản lý và điều dưỡng nhận thông báo khẩn.</p>
+    <c:if test="${not empty error and param.action == 'urgent'}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
+    <form class="workflow-action-form" method="post" action="${callAction}">
+        <input type="hidden" name="csrf" value="${csrf}">
+        <div class="workflow-fields">
+            <label>Người cao tuổi<select name="resident" required data-search>
+                <option value="">Chọn người cao tuổi</option>
+                <c:forEach items="${residents}" var="item"><option value="${item.id}" ${param.action == 'urgent' and param.resident == item.id.toString() ? 'selected' : ''}><c:out value="${item.name}"/></option></c:forEach>
+            </select></label>
+            <label>Bác sĩ<select name="doctor" required data-search>
+                <option value="">Chọn bác sĩ</option>
+                <c:forEach items="${doctors}" var="doctor"><option value="${doctor.id}" ${param.action == 'urgent' and param.doctor == doctor.id.toString() ? 'selected' : ''}><c:out value="${doctor.name}"/> · <c:choose>
+                    <c:when test="${empty doctor.busyAt}">Đang rảnh</c:when>
+                    <c:when test="${doctor.busyType == 'STARTED'}">Đang khám <c:out value="${doctor.busyWith}"/> (từ <fmt:formatDate value="${doctor.busyAt}" pattern="HH:mm"/>)</c:when>
+                    <c:when test="${doctor.busyType == 'ADDITIONAL'}">Đang có ca khám gấp (<c:out value="${doctor.busyWith}"/>)</c:when>
+                    <c:otherwise>Đang có ca <fmt:formatDate value="${doctor.busyAt}" pattern="HH:mm"/> (<c:out value="${doctor.busyWith}"/>)</c:otherwise>
+                </c:choose></option></c:forEach>
+            </select></label>
+            <%-- A busy doctor can still be called: they may know the resident best, or nobody else is free. --%>
+            <label class="workflow-wide">Lý do<textarea name="reason" maxlength="500" required placeholder="Ví dụ: huyết áp 185/112, khó thở, SpO2 90%"><c:out value="${param.action == 'urgent' ? param.reason : ''}"/></textarea></label>
+        </div>
+        <button class="button" name="action" value="urgent">Gọi bác sĩ</button>
+    </form>
+</dialog>
+<c:if test="${not empty error and param.action == 'urgent'}"><script>document.getElementById('call-dialog').showModal();</script></c:if>

@@ -1,0 +1,6 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Doctor picker for the manager's initial exams. Needs doctors and doctorPick (the selected id, may be empty). --%>
+<label>Bác sĩ khám<select name="doctor" required data-search>
+    <option value="">Chọn bác sĩ</option>
+    <c:forEach items="${doctors}" var="doctor"><option value="${doctor.id}" ${doctorPick == doctor.id.toString() ? 'selected' : ''}><c:out value="${doctor.name}"/><c:if test="${not empty doctor.specialization}"> · <c:out value="${doctor.specialization}"/></c:if></option></c:forEach>
+</select></label>

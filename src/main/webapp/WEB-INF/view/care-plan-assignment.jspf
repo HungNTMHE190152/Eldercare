@@ -77,12 +77,7 @@
                                        <c:if test="${not empty plan.ends}">max="${plan.ends}T23:59"</c:if>
                                        value="<c:out value='${param.at}'/>" required>
                             </label>
-                            <label>Ca làm việc<select name="shift" aria-describedby="assignment-shift-note" required>
-                                <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
-                                    <option value="${shift.key}" data-start="${shift.value}" data-end="${CareService.SHIFT_ENDS[shift.key]}" ${param.shift == shift.key ? 'selected' : ''}>${states[shift.key]} (${shift.value}–${CareService.SHIFT_ENDS[shift.key]})</option>
-                                </c:forEach>
-                            </select></label>
-                            <small class="workflow-wide" id="assignment-shift-note" aria-live="polite">Giờ ngoài các khung ca không dùng để phân công.</small>
+                            <%@ include file="care-shift-output.jspf" %>
                         </div>
                     </fieldset>
                     <div class="assignment-form-footer">
@@ -90,7 +85,7 @@
                         <button class="button" name="action" value="assign">Lưu phân công</button>
                     </div>
                 </form>
-                <script src="${pageContext.request.contextPath}/assets/js/care-assignment.js?v=6" defer></script>
+                <script src="${pageContext.request.contextPath}/assets/js/care-assignment.js?v=7" defer></script>
             </c:otherwise>
         </c:choose>
     </section>

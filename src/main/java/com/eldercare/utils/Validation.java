@@ -36,11 +36,49 @@ public final class Validation {
     }
 
     public static boolean isEmail(String email) {
-        return email.length() <= Constants.MAX_EMAIL && Constants.EMAIL.matcher(email).matches();
+        return email != null && email.length() <= Constants.MAX_EMAIL && !email.contains("..")
+                && Constants.EMAIL.matcher(email).matches();
     }
 
-    public static boolean isPasswordLength(String password) {
-        return password.length() >= Constants.MIN_PASSWORD && password.length() <= Constants.MAX_PASSWORD;
+    public static boolean isValidPassword(String password) {
+        if (password == null || password.length() < Constants.MIN_PASSWORD || password.length() > Constants.MAX_PASSWORD) {
+            return false;
+        }
+        boolean hasUpper = false;
+        boolean hasSpecial = false;
+        for (int i = 0; i < password.length(); i++) {
+            char c = password.charAt(i);
+            if (Character.isISOControl(c)) {
+                return false;
+            }
+            if (Character.isUpperCase(c)) {
+                hasUpper = true;
+            } else if (!Character.isLetterOrDigit(c) && !Character.isWhitespace(c)) {
+                hasSpecial = true;
+            }
+        }
+        return hasUpper && hasSpecial;
+    }
+
+    public static boolean isPersonName(String name) {
+        return name != null && Constants.PERSON_NAME.matcher(name).matches();
+    }
+
+    public static boolean isPhone(String phone) {
+        return phone != null && Constants.PHONE.matcher(phone).matches();
+    }
+
+    public static boolean isOptionalPhone(String phone) {
+        return phone == null || phone.isEmpty() || isPhone(phone);
+    }
+
+    /** Normalizes Vietnamese phone numbers (+84xxxxxxxxx -> 0xxxxxxxxx) for duplicate comparisons. */
+    public static String normalizePhone(String phone) {
+        String trimmed = trimmed(phone);
+        if (trimmed.startsWith("+84") && trimmed.length() > 3) {
+            return "0" + trimmed.substring(3);
+        }
+        return trimmed;
     }
 
     /** Parses a positive integer identifier, or throws IllegalArgumentException with the given message. */

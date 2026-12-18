@@ -17,10 +17,20 @@
         <section class="adm-page-head">
             <div>
                 <p class="eyebrow">Thanh toán trực tuyến · SePay</p>
-                <h1>Hồ sơ #${entry.id} · <c:out value="${entry.elderly}"/></h1>
-                <p class="adm-page-sub">Thanh toán hóa đơn tháng đầu để hoàn tất điều kiện tiếp nhận vào ở cho người cao tuổi.</p>
+                <h1>Hồ sơ <c:out value="${entry.admissionCode}" default="HS-${entry.id}"/> · <c:out value="${entry.elderly}"/></h1>
+                <p class="adm-page-sub">
+                    ${entry.invoiceKind == 'TRANSFER'
+                        ? 'Thanh toán hóa đơn chênh lệch nâng cấp phòng theo số ngày còn lại để hệ thống hoàn tất đổi phòng.'
+                        : 'Thanh toán hóa đơn tháng đầu để hoàn tất điều kiện tiếp nhận vào ở cho người cao tuổi.'}
+                </p>
             </div>
             <div class="adm-head-actions">
+                <c:if test="${not empty entry.invoice and not entry.invoice.conflict}">
+                    <c:set var="trSuffix" value="${entry.invoiceKind == 'TRANSFER' ? '?transfer=1' : ''}"/>
+                    <c:set var="trDlSuffix" value="${entry.invoiceKind == 'TRANSFER' ? '?transfer=1&download=1' : '?download=1'}"/>
+                    <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf${trSuffix}" target="_blank" rel="noopener">Xem Hóa đơn (PDF)</a>
+                    <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf${trDlSuffix}">Tải PDF</a>
+                </c:if>
                 <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/${entry.id}">← Chi tiết hồ sơ</a>
             </div>
         </section>
@@ -52,14 +62,65 @@
                     <dl class="workflow-facts">
                         <dt>Hợp đồng</dt><dd title="${fn:escapeXml(entry.contractCode)}"><c:out value="${entry.contractShortCode}" default="${entry.contractCode}"/></dd>
                         <dt>Mã thanh toán</dt><dd><code class="sepay-code-pill"><c:out value="${entry.invoice.paymentCode}"/></code></dd>
-                        <c:if test="${not empty entry.invoice.vatFee and entry.invoice.vatFee > 0}">
-                            <dt>Chi tiết hóa đơn</dt>
-                            <dd>Phòng <fmt:formatNumber value="${entry.invoice.roomFee}"/> ₫ + Dịch vụ <fmt:formatNumber value="${entry.invoice.careFee}"/> ₫ + VAT (10%) <fmt:formatNumber value="${entry.invoice.vatFee}"/> ₫</dd>
-                        </c:if>
                     </dl>
                     <c:choose>
+                        <c:when test="${entry.invoiceKind == 'TRANSFER' and not empty entry.transfer}">
+                            <div class="adm-quote-card adm-quote-card--warn" style="margin-top:.85rem;">
+                                <div class="adm-quote-head">
+                                    <span>So sánh phòng &amp; chi tiết tính tiền nâng cấp</span>
+                                    <span>${entry.transfer.status == 'APPROVED' ? 'Đã hoàn tất đổi phòng' : 'Giữ giường chờ thanh toán'}</span>
+                                </div>
+                                <div class="adm-quote-vs">
+                                    <div class="adm-quote-side">
+                                        <small>${entry.transfer.status == 'APPROVED' ? 'Phòng cũ (trước đổi)' : 'Phòng hiện tại'}</small>
+                                        <strong><c:out value="${entry.transfer.currentRoomTypeName}" default="Phòng hiện tại"/></strong>
+                                        <c:if test="${not empty entry.transfer.currentBedLabel}"><span style="color:#64748b; font-weight:500;"><c:out value="${entry.transfer.currentBedLabel}"/></span></c:if>
+                                        <span><fmt:formatNumber value="${not empty entry.transfer.currentMonthlyPrice ? entry.transfer.currentMonthlyPrice : entry.roomRate}"/> ₫ / tháng</span>
+                                    </div>
+                                    <div class="adm-quote-arrow" aria-hidden="true">→</div>
+                                    <div class="adm-quote-side adm-quote-side--new">
+                                        <small>${entry.transfer.status == 'APPROVED' ? 'Phòng mới (đã chuyển)' : 'Phòng mới nâng cấp'}</small>
+                                        <strong><c:out value="${entry.transfer.targetRoomTypeName}"/></strong>
+                                        <c:if test="${not empty entry.transfer.targetBedLabel}"><span style="color:#b45309; font-weight:600;"><c:out value="${entry.transfer.targetBedLabel}"/></span></c:if>
+                                        <span><fmt:formatNumber value="${entry.transfer.targetMonthlyPrice}"/> ₫ / tháng</span>
+                                    </div>
+                                </div>
+                                <div class="adm-quote-rows">
+                                    <c:if test="${not empty entry.transfer.targetMonthlyPrice and not empty entry.transfer.currentMonthlyPrice and entry.transfer.targetMonthlyPrice > entry.transfer.currentMonthlyPrice}">
+                                        <div class="adm-quote-row"><span>Chênh lệch theo tháng</span><strong>+<fmt:formatNumber value="${entry.transfer.targetMonthlyPrice - entry.transfer.currentMonthlyPrice}"/> ₫ / tháng</strong></div>
+                                    </c:if>
+                                    <div class="adm-quote-row"><span>Chênh lệch tiền phòng (theo số ngày còn lại)</span><strong><fmt:formatNumber value="${entry.invoice.roomFee}"/> ₫</strong></div>
+                                    <div class="adm-quote-row"><span>Thuế VAT (10%)</span><strong><fmt:formatNumber value="${entry.invoice.vatFee}"/> ₫</strong></div>
+                                    <div class="adm-quote-row adm-quote-row--total"><span>Tổng cần thanh toán để đổi phòng</span><strong><fmt:formatNumber value="${entry.invoice.total}"/> ₫</strong></div>
+                                </div>
+                            </div>
+                        </c:when>
+                        <c:when test="${not empty entry.invoice.vatFee and entry.invoice.vatFee > 0}">
+                            <div class="adm-quote-card" style="margin-top:.85rem;">
+                                <div class="adm-quote-rows" style="border-top:0;">
+                                    <div class="adm-quote-row"><span>Tiền phòng tháng đầu</span><strong><fmt:formatNumber value="${entry.invoice.roomFee}"/> ₫</strong></div>
+                                    <c:if test="${entry.invoice.careFee > 0}">
+                                        <div class="adm-quote-row"><span>Dịch vụ kèm theo</span><strong><fmt:formatNumber value="${entry.invoice.careFee}"/> ₫</strong></div>
+                                    </c:if>
+                                    <div class="adm-quote-row"><span>Thuế VAT (10%)</span><strong><fmt:formatNumber value="${entry.invoice.vatFee}"/> ₫</strong></div>
+                                    <div class="adm-quote-row adm-quote-row--total"><span>Tổng cộng</span><strong><fmt:formatNumber value="${entry.invoice.total}"/> ₫</strong></div>
+                                </div>
+                            </div>
+                        </c:when>
+                    </c:choose>
+                    <c:choose>
                         <c:when test="${entry.invoice.paid}">
-                            <p class="adm-callout adm-callout--ok" id="sepay-status-banner">Đã xác minh thanh toán đủ. Bộ phận Tiếp nhận có thể làm thủ tục tiếp nhận vào ở khi người cao tuổi đến trung tâm.</p>
+                            <p class="adm-callout adm-callout--ok" id="sepay-status-banner">
+                                ${entry.invoiceKind == 'TRANSFER'
+                                    ? 'Đã thanh toán đủ phí nâng cấp và hệ thống đã hoàn tất chuyển sang phòng mới.'
+                                    : 'Đã xác minh thanh toán đủ. Bộ phận Tiếp nhận có thể làm thủ tục tiếp nhận vào ở khi người cao tuổi đến trung tâm.'}
+                            </p>
+                            <div class="actions" style="margin-top:.75rem;">
+                                <c:set var="paidPdfUrl" value="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf${entry.invoiceKind == 'TRANSFER' ? '?transfer=1' : ''}"/>
+                                <c:set var="paidDlUrl" value="${pageContext.request.contextPath}/admissions/${entry.id}/payment-pdf${entry.invoiceKind == 'TRANSFER' ? '?transfer=1&download=1' : '?download=1'}"/>
+                                <a class="button" href="${paidPdfUrl}" target="_blank" rel="noopener">Xem Biên nhận thanh toán (PDF)</a>
+                                <a class="button button-outline" href="${paidDlUrl}">Tải PDF</a>
+                            </div>
                         </c:when>
                         <c:when test="${not entry.invoice.collectible}">
                             <p class="adm-callout adm-callout--error">Hóa đơn này hiện không ở trạng thái cho phép thanh toán.</p>

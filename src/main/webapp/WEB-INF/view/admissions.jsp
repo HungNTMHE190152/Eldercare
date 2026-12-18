@@ -21,6 +21,10 @@
                 <p class="adm-page-sub">${role == 'FAMILY' ? 'Theo dõi tiến độ xác minh, hợp đồng và thanh toán của các hồ sơ gia đình.' : 'Quản lý hàng chờ tiếp nhận, lọc nhanh theo trạng thái và loại phòng.'}</p>
             </div>
             <div class="adm-head-actions">
+                <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/transfers">
+                    <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16l-4-4 4-4M3 12h14M17 8l4 4-4 4M21 12H7"/></svg>
+                    Yêu cầu chuyển giường<c:if test="${openTransferCount > 0}"> (${openTransferCount})</c:if>
+                </a>
                 <c:if test="${role == 'FAMILY'}">
                     <a class="button" href="${pageContext.request.contextPath}/admissions/new">
                         <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -185,14 +189,14 @@
                                 <tr>
                                     <td>
                                         <div class="adm-cell-head">
-                                            <span class="adm-id-chip">#${entry.id}</span>
+                                            <span class="adm-id-chip"><c:out value="${entry.admissionCode}" default="HS-${entry.id}"/></span>
                                             <a class="adm-cell-name" href="${pageContext.request.contextPath}/admissions/${entry.id}"><c:out value="${entry.elderly}"/></a>
                                         </div>
                                         <div class="adm-cell-meta">
                                             <c:if test="${not empty entry.elderlyCccd}">
                                                 <span class="adm-cccd-inline">CCCD <c:out value="${entry.elderlyCccd}"/></span>
                                             </c:if>
-                                            <c:if test="${role != 'FAMILY'}">
+                                            <c:if test="${role != 'FAMILY' and role != 'ELDERLY'}">
                                                 <span class="adm-rep-inline">Đại diện: <c:out value="${entry.familyClean}" default="${entry.family}"/></span>
                                             </c:if>
                                         </div>
@@ -200,7 +204,7 @@
                                     <td>
                                         <span class="adm-date-range">${entry.startsVi} → ${entry.endsVi}</span>
                                         <c:if test="${not empty entry.stayDays}">
-                                            <span class="adm-date-days">${entry.stayDays} ngày</span>
+                                            <span class="adm-date-days"><c:out value="${entry.stayDurationVi}" default="${entry.stayDays} ngày"/></span>
                                         </c:if>
                                     </td>
                                     <td>
@@ -220,6 +224,9 @@
                                                 </span>
                                                 <c:if test="${entry.reservationExpired}">
                                                     <span class="status-badge status-badge--danger" style="margin-top:.28rem;">Quá hạn giữ giường</span>
+                                                </c:if>
+                                                <c:if test="${entry.pendingTransfers > 0}">
+                                                    <span class="status-badge status-badge--amber" style="margin-top:.28rem;">Yêu cầu đổi phòng</span>
                                                 </c:if>
                                             </c:otherwise>
                                         </c:choose>

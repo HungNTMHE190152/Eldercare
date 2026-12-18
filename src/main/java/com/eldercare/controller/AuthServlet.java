@@ -14,6 +14,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
+import java.net.URI;
 import java.sql.SQLException;
 import java.util.Locale;
 import java.util.Objects;
@@ -55,46 +56,94 @@ public final class AuthServlet extends HttpServlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
         request.setCharacterEncoding("UTF-8");
+        String path = request.getServletPath();
         var session = request.getSession(false);
-        if (session == null || session.getAttribute(SessionKeys.CSRF) == null
-                || !Objects.equals(session.getAttribute(SessionKeys.CSRF), request.getParameter(SessionKeys.CSRF))) {
-            View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
-            return;
-        }
-        if ("/logout".equals(request.getServletPath())) {
+        boolean validCsrf = session != null && session.getAttribute(SessionKeys.CSRF) != null
+                && Objects.equals(session.getAttribute(SessionKeys.CSRF), request.getParameter(SessionKeys.CSRF));
+        if ("/logout".equals(path)) {
+            if (session == null || session.getAttribute(SessionKeys.USER_ID) == null) {
+                View.redirect(request, response, "/");
+                return;
+            }
+            if (!validCsrf) {
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
+                return;
+            }
             session.invalidate();
             View.redirect(request, response, "/");
             return;
         }
-        if (session.getAttribute(SessionKeys.USER_ID) != null) {
+        if (session != null && session.getAttribute(SessionKeys.USER_ID) != null) {
             View.redirect(request, response, "/portal");
             return;
         }
 
-        boolean registering = "/register".equals(request.getServletPath());
+        boolean registering = "/register".equals(path);
         String email = Validation.trimmed(request.getParameter("email")).toLowerCase(Locale.ROOT);
         String password = Validation.raw(request.getParameter("password"));
         String name = Validation.trimmed(request.getParameter("fullName"));
         String phone = Validation.trimmed(request.getParameter("phone"));
-        request.setAttribute("email", email);
-        request.setAttribute("fullName", name);
-        request.setAttribute("phone", phone);
+        String accountType = Validation.trimmed(request.getParameter("accountType"));
+        if (!"Elderly".equals(accountType)) {
+            accountType = "Family";
+        }
+        String citizenId = Validation.trimmed(request.getParameter("citizenId"));
+        request.setAttribute("email", cap(email, Constants.MAX_EMAIL));
+        request.setAttribute("fullName", cap(name, Constants.MAX_NAME));
+        request.setAttribute("phone", cap(phone, Constants.MAX_PHONE));
+        request.setAttribute("accountType", accountType);
+        request.setAttribute("citizenId", cap(citizenId, 12));
+
+        if (!validCsrf) {
+            if (!isSameOriginRequest(request)) {
+                View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
+                return;
+            }
+            session = request.getSession(true);
+            session.setAttribute(SessionKeys.CSRF, UUID.randomUUID().toString());
+            if (registering) {
+                render(request, response, true, "Phiên biểu mẫu vừa được làm mới. Vui lòng kiểm tra và nhấn Tạo tài khoản lại.");
+                return;
+            }
+        }
 
         if (!Validation.isEmail(email) || password.isEmpty() || password.length() > Constants.MAX_PASSWORD) {
+            response.setStatus(400);
             render(request, response, registering, Message.LOGIN_CHECK_EMAIL_PASSWORD);
             return;
         }
         try {
             if (registering) {
-                if (name.isEmpty() || name.length() > Constants.MAX_NAME || phone.length() > Constants.MAX_PHONE
-                        || password.length() < Constants.MIN_PASSWORD
+                boolean elderlySignup = "Elderly".equals(accountType);
+                if (!Validation.isPersonName(name)) {
+                    response.setStatus(400);
+                    render(request, response, true, Message.NAME_INVALID);
+                } else if (!Validation.isPhone(phone)) {
+                    response.setStatus(400);
+                    render(request, response, true, Message.PHONE_INVALID);
+                } else if (!Validation.isValidPassword(password)
                         || !password.equals(request.getParameter("confirmPassword"))) {
+                    response.setStatus(400);
                     render(request, response, true, Message.REGISTER_INVALID.formatted(Constants.MIN_PASSWORD));
-                } else if (accounts.registerFamily(name, email, phone, password)) {
-                    session.setAttribute("registered", true);
-                    View.redirect(request, response, "/login");
+                } else if (elderlySignup && !Constants.CCCD.matcher(citizenId).matches()) {
+                    response.setStatus(400);
+                    render(request, response, true, Message.CCCD_INVALID);
                 } else {
-                    render(request, response, true, Message.REGISTER_EMAIL_TAKEN);
+                    try {
+                        boolean created = elderlySignup
+                                ? accounts.registerElderly(name, email, phone, citizenId, password)
+                                : accounts.registerFamily(name, email, phone, password);
+                        if (created) {
+                            session.setAttribute("registered", true);
+                            View.redirect(request, response, "/login");
+                        } else {
+                            response.setStatus(400);
+                            render(request, response, true, Message.REGISTER_EMAIL_TAKEN);
+                        }
+                    } catch (IllegalArgumentException exception) {
+                        response.setStatus(400);
+                        render(request, response, true, exception.getMessage());
+                    }
                 }
                 return;
             }
@@ -127,5 +176,41 @@ public final class AuthServlet extends HttpServlet {
         request.setAttribute("registering", registering);
         request.setAttribute("error", error);
         View.display(request, response, "auth");
+    }
+
+    private static String cap(String value, int max) {
+        return value.length() > max ? "" : value;
+    }
+
+    private static boolean isSameOriginRequest(HttpServletRequest request) {
+        String fetchSite = Validation.trimmed(request.getHeader("Sec-Fetch-Site"));
+        if ("cross-site".equalsIgnoreCase(fetchSite)) {
+            return false;
+        }
+        String origin = Validation.trimmed(request.getHeader("Origin"));
+        String candidate = !origin.isEmpty() ? origin : Validation.trimmed(request.getHeader("Referer"));
+        if (candidate.isEmpty()) {
+            return "same-origin".equalsIgnoreCase(fetchSite);
+        }
+        try {
+            URI uri = URI.create(candidate);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null) {
+                return false;
+            }
+            return scheme.equalsIgnoreCase(request.getScheme())
+                    && host.equalsIgnoreCase(request.getServerName())
+                    && effectivePort(scheme, uri.getPort()) == effectivePort(request.getScheme(), request.getServerPort());
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+    }
+
+    private static int effectivePort(String scheme, int port) {
+        if (port > 0) {
+            return port;
+        }
+        return "https".equalsIgnoreCase(scheme) ? 443 : 80;
     }
 }

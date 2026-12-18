@@ -37,11 +37,12 @@
         <c:if test="${navRole == 'ELDERLY'}">
             <span class="app-sidebar-label">Cá nhân</span>
             <a href="${pageContext.request.contextPath}/care?view=diaries" <c:if test="${fn:contains(requestPath, '/care')}">aria-current="page"</c:if>>Nhật ký của tôi</a>
+            <a href="${pageContext.request.contextPath}/admissions" <c:if test="${fn:contains(requestPath, '/admissions')}">aria-current="page"</c:if>>Lưu trú &amp; Đổi phòng</a>
         </c:if>
         <c:if test="${navRole == 'MANAGER' or (navRole == 'STAFF' and account.admissionsOperator)}">
             <span class="app-sidebar-label">Tiếp nhận</span>
             <a href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
-            <c:if test="${navRole == 'MANAGER'}"><a href="${pageContext.request.contextPath}/admissions/inventory">Phòng và giường</a></c:if>
+            <c:if test="${navRole == 'MANAGER'}"><a href="${pageContext.request.contextPath}/admissions/inventory">Quy mô &amp; Giá phòng</a></c:if>
         </c:if>
         <c:if test="${account.cashier}">
             <span class="app-sidebar-label">Thu ngân</span>

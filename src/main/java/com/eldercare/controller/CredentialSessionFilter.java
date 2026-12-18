@@ -18,7 +18,7 @@ import java.sql.SQLException;
 /**
  * Signs out sessions whose password was changed or reset after they signed in.
  */
-@WebFilter(urlPatterns = {"/portal/*", "/admin/*", "/admissions/*", "/care/*", "/notifications", "/medications/*", "/equipment/*", "/residents/*", "/profile", "/login", "/register"})
+@WebFilter(urlPatterns = {"/portal/*", "/admin/*", "/admissions/*", "/care/*", "/video-calls/*", "/notifications", "/medications/*", "/equipment/*", "/residents/*", "/profile", "/login", "/register"})
 public final class CredentialSessionFilter implements Filter {
     private final AccountService accounts = new AccountService();
 

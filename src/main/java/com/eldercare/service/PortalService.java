@@ -45,16 +45,26 @@ public final class PortalService {
             case MANAGER -> manager(account, cards);
             case ADMINISTRATOR -> administrator(cards);
             case STAFF -> staff(account, cards);
-            default -> { }
+            case ELDERLY -> elderly(account, cards);
         }
         return cards;
     }
 
+    private void elderly(Account account, List<Card> cards) throws SQLException {
+        var requests = admissions.list(account);
+        long active = requests.stream()
+                .filter(row -> "ADMITTED".equals(row.get("status")) && "ACTIVE".equals(row.get("stayStatus")))
+                .count();
+        cards.add(new Card("Lưu trú & Đổi phòng", (int) active, "hồ sơ",
+                "Xem thông tin phòng giường hiện tại hoặc gửi yêu cầu đổi phòng.",
+                "Chưa có đợt lưu trú đang hoạt động.", "/admissions", false));
+    }
+
     private void family(Account account, List<Card> cards) throws SQLException {
         var orders = list(medications.page(account).get("orders"));
-        cards.add(new Card("Đơn thuốc chờ xác nhận", count(orders, "status", "WAITING_FAMILY"), "đơn",
-                "Bác sĩ đã kê đơn. Hãy xem, hỏi bác sĩ nếu cần, rồi xác nhận và mua thuốc.",
-                "Không có đơn thuốc nào chờ bạn.", "/medications", false));
+        cards.add(new Card("Đơn thuốc cần mua", count(orders, "status", "CONFIRMED"), "đơn",
+                "Bác sĩ đã kê đơn. Hãy mua thuốc theo đơn và gửi điều dưỡng; có thắc mắc thì hỏi bác sĩ.",
+                "Không có đơn thuốc nào cần mua.", "/medications", false));
         var plans = list(care.list(account).get("plans"));
         cards.add(new Card("Kế hoạch chăm sóc chờ góp ý", count(plans, "status", "WAITING_FEEDBACK"), "kế hoạch",
                 "Trung tâm đã gửi kế hoạch chăm sóc. Hãy đọc và góp ý hoặc đồng ý.",
@@ -78,7 +88,7 @@ public final class PortalService {
                 "Không có chỉ số bất thường.", "/care", alerts > 0));
         var questions = list(medications.page(account).get("orders"));
         cards.add(new Card("Câu hỏi về đơn thuốc", questions.size(), "câu hỏi",
-                "Người thân đang chờ bạn giải thích đơn thuốc trước khi xác nhận.",
+                "Người thân đang chờ bạn giải thích đơn thuốc.",
                 "Không có câu hỏi nào chờ trả lời.", "/medications", false));
     }
 
@@ -87,20 +97,19 @@ public final class PortalService {
         @SuppressWarnings("unchecked")
         var states = (Map<String, Integer>) board.get("counts");
         int overdue = states.getOrDefault("OVERDUE", 0);
-        int due = overdue + states.getOrDefault("DUE_SOON", 0);
-        cards.add(new Card("Cần đặt lịch khám", due, "người",
-                overdue > 0 ? overdue + " người đã quá hạn khám. Hãy đặt lịch và phân công bác sĩ."
-                        : "Sắp đến hạn khám trong %d ngày tới. Hãy đặt lịch và phân công bác sĩ.".formatted(ExamService.REMIND_DAYS),
-                "Mọi cư dân đều đã có lịch khám.", "/care/exams", overdue > 0));
+        cards.add(new Card("Cần đặt lịch khám", overdue + states.getOrDefault("DUE_SOON", 0), "người",
+                overdue > 0 ? overdue + " người đã quá hạn khám mà chưa có lịch. Hãy đặt lịch và chọn bác sĩ."
+                        : "Người mới vào ở hoặc lịch tái khám bị bỏ lỡ, sắp đến hạn trong %d ngày. Hãy đặt lịch và chọn bác sĩ.".formatted(ExamService.REMIND_DAYS),
+                "Mọi người cao tuổi đều đã có lịch khám.", "/care/exams#han-kham", overdue > 0));
         LocalDate today = LocalDate.now(CenterTime.ZONE);
         int examsToday = (int) list(board.get("exams")).stream()
                 .filter(exam -> at(exam.get("scheduled")).toLocalDate().equals(today)).count();
         cards.add(new Card("Lịch khám hôm nay", examsToday, "lượt", "Các lượt khám đã đặt cho hôm nay.",
                 "Hôm nay không có lịch khám.", "/care/exams", false));
         var requests = admissions.list(account);
-        cards.add(new Card("Hồ sơ lưu trú chờ duyệt", count(requests, "status", "UNDER_REVIEW", "WAITING_CONTRACT_APPROVAL"),
-                "hồ sơ", "Yêu cầu lưu trú hoặc hợp đồng đang chờ bạn duyệt.",
-                "Không có hồ sơ nào chờ duyệt.", "/admissions", false));
+        cards.add(new Card("Hợp đồng chờ duyệt", count(requests, "status", "WAITING_CONTRACT_APPROVAL", "UNDER_REVIEW"),
+                "hồ sơ", "Dự thảo hợp đồng đang chờ bạn phê duyệt.",
+                "Không có hợp đồng nào chờ duyệt.", "/admissions", false));
         var plans = list(care.list(account).get("plans"));
         cards.add(new Card("Kế hoạch chăm sóc cần xử lý", count(plans, "status", "REVISION_REQUIRED", "FAMILY_ACCEPTED"),
                 "kế hoạch", "Người thân đã góp ý hoặc đã đồng ý. Hãy sửa hoặc chốt kế hoạch.",
@@ -116,14 +125,20 @@ public final class PortalService {
     private void staff(Account account, List<Card> cards) throws SQLException {
         if (account.isAdmissionsOperator()) {
             var requests = admissions.list(account);
-            cards.add(new Card("Hồ sơ chờ xác minh", count(requests, "status", "PENDING"), "hồ sơ",
-                    "Kiểm tra giấy tờ của hồ sơ lưu trú mới gửi.", "Không có hồ sơ mới.", "/admissions", false));
+            int pendingTransfers = (int) requests.stream()
+                    .filter(row -> row.get("pendingTransfers") instanceof Number n && n.intValue() > 0)
+                    .count();
+            cards.add(new Card("Hồ sơ chờ duyệt", count(requests, "status", "PENDING"), "hồ sơ",
+                    "Kiểm tra giấy tờ và duyệt tiếp nhận hồ sơ mới gửi.", "Không có hồ sơ mới.", "/admissions", false));
             cards.add(new Card("Giữ giường và lập hợp đồng", count(requests, "status", "APPROVED", "ROOM_SELECTED", "CONTRACT_CHANGES"),
                     "hồ sơ", "Hồ sơ đã duyệt đang chờ giữ giường, lập hoặc sửa hợp đồng.",
                     "Không có hồ sơ nào chờ hợp đồng.", "/admissions", false));
             cards.add(new Card("Chờ tiếp nhận vào ở", count(requests, "status", "CONFIRMED"), "người",
                     "Đã xác nhận hợp đồng. Tiếp nhận khi đã thanh toán đủ khoản ban đầu.",
                     "Không có ai chờ vào ở.", "/admissions", false));
+            cards.add(new Card("Yêu cầu đổi phòng", pendingTransfers, "hồ sơ",
+                    "Cư dân hoặc gia đình đang chờ sắp xếp phòng mới.",
+                    "Không có yêu cầu đổi phòng.", "/admissions?queue=transfer", pendingTransfers > 0));
         }
         if (account.isCashier()) {
             int open = (int) payments.queue().stream().filter(row -> !paid(row)).count();
@@ -141,14 +156,10 @@ public final class PortalService {
                     late > 0 ? late + " lượt đã quá giờ uống. Hãy cho uống và ghi lại ngay."
                             : "Cho cư dân uống thuốc đúng giờ rồi ghi Đã uống, Từ chối hoặc Bỏ lỡ.",
                     "Đã ghi hết các lượt thuốc hôm nay.", "/medications", late > 0));
-            var stock = list(page.get("stock"));
-            int waiting = count(stock, "status", "CONFIRMED");
-            int short_ = (int) stock.stream().filter(item -> "ACTIVE".equals(item.get("status"))
-                    && item.get("shortage") != null).count();
+            int waiting = list(page.get("toReceive")).size();
             cards.add(new Card("Thuốc chờ nhận từ gia đình", waiting, "thuốc",
-                    "Gia đình đã xác nhận đơn và sẽ mang thuốc đến. Kiểm tra kỹ khi nhận."
-                            + (short_ > 0 ? " " + short_ + " thuốc đang dùng còn thiếu cho cả đợt." : ""),
-                    "Không có thuốc nào chờ nhận.", "/medications", false));
+                    "Bác sĩ đã kê đơn, gia đình sẽ mang thuốc đến. Kiểm tra kỹ khi nhận.",
+                    "Không có thuốc nào chờ nhận.", "/medications?tab=receive", false));
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE);
             int soon = (int) list(exams.board().get("exams")).stream()
                     .map(exam -> at(exam.get("scheduled")))

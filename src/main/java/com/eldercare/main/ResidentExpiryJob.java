@@ -30,6 +30,7 @@ public final class ResidentExpiryJob implements ServletContextListener {
 
     private void check(ServletContext context) {
         try {
+            com.eldercare.service.StayLifecycle.runDue();
             residents.queueExpiredContracts();
         } catch (SQLException | RuntimeException exception) {
             context.log("Could not queue expired residency contracts", exception);

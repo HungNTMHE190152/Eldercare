@@ -320,7 +320,7 @@ public final class CareRepository {
         return rows(connection, """
                 SELECT m.MedicalRecordID AS id, m.ScheduledAt AS scheduled, m.Status AS status, m.ExaminationType AS type,
                        m.ExaminationDate AS examined, m.Diagnosis AS findings, e.ElderlyID AS resident, e.FullName AS elderly,
-                       room.name AS room
+                       room.name AS room, m.Symptoms AS reason, m.StartedAt AS started
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
                 OUTER APPLY (SELECT TOP (1) CONCAT(l.BuildingName, N' · ', rm.RoomNumber) AS name
                              FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
@@ -329,6 +329,7 @@ public final class CareRepository {
                 WHERE e.Status = 'ACTIVE' AND m.DoctorID = ?
                 AND m.Status IN ('SCHEDULED','COMPLETED')
                 ORDER BY CASE m.Status WHEN 'SCHEDULED' THEN 0 ELSE 1 END,
+                         CASE WHEN m.Status = 'SCHEDULED' AND m.ExaminationType = 'ADDITIONAL' THEN 0 ELSE 1 END,
                          CASE m.Status WHEN 'SCHEDULED' THEN m.ScheduledAt END,
                          COALESCE(m.ExaminationDate, m.ScheduledAt) DESC
                 """, doctor);
@@ -338,8 +339,7 @@ public final class CareRepository {
         return rows(connection, TASKS + """
                 WHERE t.AssignedEmployeeID = ? AND s.EmployeeID = ? AND s.Status <> 'CANCELLED'
                 AND (t.Status <> 'CANCELLED' OR t.ReportedAt IS NOT NULL) AND p.Status = 'ACTIVE'
-                ORDER BY CASE WHEN t.CareCategory='MEDICATION' AND t.Status IN ('PENDING','IN_PROGRESS') THEN 0 ELSE 1 END,
-                         CASE WHEN t.Status IN ('PENDING','IN_PROGRESS') THEN 0 ELSE 1 END,t.TaskID DESC
+                ORDER BY t.ScheduledTime, CASE WHEN t.CareCategory='MEDICATION' THEN 0 ELSE 1 END, t.TaskID
                 """, staff, staff);
     }
 
@@ -442,7 +442,7 @@ public final class CareRepository {
     public Map<String, Object> lockPendingTask(Connection connection, int plan, int task) throws SQLException {
         return one(connection, """
                 SELECT AssignedEmployeeID AS employee, TaskName AS title, TaskType AS type, CareCategory AS category,
-                       Description AS description
+                       Description AS description, ScheduledTime AS scheduled
                 FROM dbo.CareTasks WITH (UPDLOCK,HOLDLOCK)
                 WHERE CarePlanID=? AND TaskID=? AND Status='PENDING'
                 """, plan, task);
@@ -482,8 +482,8 @@ public final class CareRepository {
         return one(connection, """
                 SELECT TOP (1) e.ElderlyID AS id,e.FullName AS name,e.DateOfBirth AS birth,e.Gender AS gender,
                        e.MedicalHistory AS history,e.Allergies AS allergies,rm.RoomNumber AS room,b.BedNumber AS bed,
-                       a.CareRequirements AS needs, r.RequestID AS admission, r.StartDate AS residentSince,
-                       r.PlannedEndDate AS stayEnds, l.BuildingName AS building,l.FloorNumber AS floor
+                       a.CareRequirements AS needs, r.RequestID AS admission, a.MedicalDocumentPath AS medicalDoc,
+                       r.StartDate AS residentSince, r.PlannedEndDate AS stayEnds, l.BuildingName AS building,l.FloorNumber AS floor
                 FROM dbo.ElderlyProfiles e JOIN dbo.ResidencyRecords r ON r.ElderlyID=e.ElderlyID
                 JOIN dbo.AdmissionRequests a ON a.RequestID=r.RequestID JOIN dbo.Beds b ON b.BedID=r.BedID
                 JOIN dbo.Rooms rm ON rm.RoomID=b.RoomID JOIN dbo.FacilityLocations l ON l.FloorID=rm.FloorID
@@ -558,11 +558,21 @@ public final class CareRepository {
                 SELECT m.MedicalRecordID AS id,m.ElderlyID AS resident,m.ScheduledAt AS scheduled,m.Status AS status,
                        m.ExaminationType AS type,m.Symptoms AS symptoms,m.Diagnosis AS findings,
                        m.TreatmentPlan AS treatment,m.CareRecommendation AS recommendation,m.ExaminationDate AS examined,
+                       m.StartedAt AS started,
+                       src.MedicalRecordID AS sourceId,src.ExaminationDate AS sourceExamined,src.Diagnosis AS sourceFindings,
                        e.FullName AS elderly,e.DateOfBirth AS birth,e.Gender AS gender,
                        e.MedicalHistory AS history,e.Allergies AS allergies,
+                       adm.RequestID AS admissionId, adm.MedicalDocumentPath AS medicalDoc, adm.CareRequirements AS needs,
                        (SELECT TOP (1) r.PlannedEndDate FROM dbo.ResidencyRecords r
                         WHERE r.ElderlyID=e.ElderlyID AND r.Status='ACTIVE') AS stayEnds
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
+                LEFT JOIN dbo.MedicalRecords src ON src.MedicalRecordID=m.FollowUpOfID
+                OUTER APPLY (SELECT TOP (1) a.RequestID, a.MedicalDocumentPath, a.CareRequirements FROM dbo.AdmissionRequests a
+                             WHERE a.ElderlyID=e.ElderlyID AND a.RequestType='ADMISSION'
+                             ORDER BY CASE WHEN EXISTS (
+                                 SELECT 1 FROM dbo.ResidencyRecords r
+                                 WHERE r.RequestID=a.RequestID AND r.Status='ACTIVE'
+                             ) THEN 0 ELSE 1 END, a.RequestID DESC) adm
                 WHERE m.MedicalRecordID=? AND e.Status='ACTIVE' AND m.DoctorID=?
                 """, id, doctor);
     }
@@ -590,6 +600,14 @@ public final class CareRepository {
     }
 
     /** Completes a scheduled examination assigned to this doctor. Returns rows changed. */
+    /** Records when the doctor starts a pending exam; does nothing when it was already started. */
+    public int startExam(Connection connection, int exam, int doctor, LocalDateTime at) throws SQLException {
+        return update(connection, """
+                UPDATE dbo.MedicalRecords SET StartedAt = ?
+                WHERE MedicalRecordID = ? AND DoctorID = ? AND Status = 'SCHEDULED' AND StartedAt IS NULL
+                """, at, exam, doctor);
+    }
+
     public int completeExam(Connection connection, int exam, int doctor, String symptoms, String findings,
                             String treatment, String recommendation) throws SQLException {
         return update(connection, """
@@ -597,7 +615,7 @@ public final class CareRepository {
                        Status='COMPLETED'
                 FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID=m.ElderlyID
                 WHERE m.MedicalRecordID=? AND m.Status='SCHEDULED' AND e.Status='ACTIVE'
-                  AND m.DoctorID=?
+                  AND m.DoctorID=? AND m.StartedAt IS NOT NULL
                 """, symptoms, findings, treatment, recommendation, exam, doctor);
     }
 
@@ -662,7 +680,7 @@ public final class CareRepository {
 
     public Map<String, Object> lockTask(Connection connection, int task, int employee) throws SQLException {
         return one(connection, """
-                SELECT t.Status AS status,t.CareCategory AS category,t.ScheduledTime AS scheduled,
+                SELECT t.Status AS status,t.CareCategory AS category,t.ScheduledTime AS scheduled,t.StartedAt AS startedAt,
                        p.ElderlyID AS resident,e.FullName AS elderly,t.TaskName AS title,t.ReportedAt AS reportedAt,
                        s.ShiftName AS shift,diary.Status AS diaryStatus,diary.ManagerReviewNotes AS diaryReviewNotes
                 FROM dbo.CareTasks t WITH (UPDLOCK,HOLDLOCK)
@@ -715,6 +733,13 @@ public final class CareRepository {
                     INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,Status)
                     VALUES (?,?,'DRAFT')
                 """, resident, day, resident, day);
+    }
+
+    public int reopenPendingDiary(Connection connection, int diary) throws SQLException {
+        return update(connection, """
+                UPDATE dbo.DailyResidentDiaries SET Status='DRAFT',SubmittedAt=NULL
+                WHERE DiaryID=? AND Status='PENDING_REVIEW'
+                """, diary);
     }
 
     public Map<String, Object> lockDiaryForDate(Connection connection, int resident, LocalDate day) throws SQLException {

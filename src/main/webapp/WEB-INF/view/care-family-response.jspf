@@ -42,7 +42,7 @@
                     <form class="workflow-action-form family-accept" method="post">
                     <input type="hidden" name="csrf" value="${csrf}">
                     <p>Nếu nội dung đã phù hợp, xác nhận để trung tâm chốt kế hoạch.</p>
-                    <button class="button button-outline" name="action" value="accept">Không có thêm góp ý</button>
+                    <button class="button button-outline" name="action" value="accept">Đồng ý với kế hoạch</button>
                     </form>
                 </c:if>
             </c:when>

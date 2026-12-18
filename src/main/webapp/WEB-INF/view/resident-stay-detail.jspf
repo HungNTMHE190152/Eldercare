@@ -1,0 +1,181 @@
+<%@ page pageEncoding="UTF-8" %>
+<c:set var="active" value="${stay.stayStatus == 'ACTIVE'}"/>
+<c:set var="admission" value="${ctx}/admissions/${stay.id}"/>
+<c:set var="billing" value="${ctx}/billing/${stay.id}"/>
+
+<section class="rd-overview" aria-label="Thông tin lưu trú">
+    <div class="rd-location">
+        <span class="rd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6v14m18 0v-7a3 3 0 0 0-3-3h-7v6M3 16h18"/><circle cx="7" cy="11" r="2"/></svg></span>
+        <div>
+            <small>${active ? 'Đang lưu trú' : 'Đã kết thúc lưu trú'} · <c:out value="${stay.building}"/> · Tầng <c:out value="${stay.floor}"/></small>
+            <h2>Phòng <c:out value="${stay.room}"/> · Giường <c:out value="${stay.bed}"/></h2>
+            <span><c:out value="${stay.typeName}"/></span>
+        </div>
+    </div>
+    <div class="rd-date"><small>Ngày nhận phòng</small>
+        <c:choose><c:when test="${not empty stay.checkedIn}">
+            <strong><fmt:formatDate value="${stay.checkedIn}" pattern="dd/MM/yyyy"/></strong>
+            <span>Lúc <fmt:formatDate value="${stay.checkedIn}" pattern="HH:mm"/></span>
+        </c:when><c:otherwise><span>Chưa ghi nhận</span></c:otherwise></c:choose>
+    </div>
+    <div class="rd-date">
+        <c:choose>
+            <c:when test="${active}">
+                <small>Hạn hợp đồng</small>
+                <strong><c:out value="${stay.endsVi}" default="Chưa cập nhật"/></strong>
+                <c:if test="${not empty stay.daysLeft}">
+                    <span class="${stay.daysLeft le 7 ? 'rd-soon' : ''}">
+                        <c:choose>
+                            <c:when test="${stay.daysLeft lt 0}">Quá hạn ${0 - stay.daysLeft} ngày</c:when>
+                            <c:when test="${stay.daysLeft eq 0}">Hết hạn hôm nay</c:when>
+                            <c:otherwise>Còn ${stay.daysLeft} ngày</c:otherwise>
+                        </c:choose>
+                    </span>
+                </c:if>
+            </c:when>
+            <c:otherwise>
+                <small>Ngày bàn giao</small>
+                <c:choose><c:when test="${not empty stay.checkedOut}">
+                    <strong><fmt:formatDate value="${stay.checkedOut}" pattern="dd/MM/yyyy"/></strong>
+                    <span>Lúc <fmt:formatDate value="${stay.checkedOut}" pattern="HH:mm"/></span>
+                </c:when><c:otherwise><span>Chưa ghi nhận</span></c:otherwise></c:choose>
+            </c:otherwise>
+        </c:choose>
+    </div>
+</section>
+
+<c:if test="${active and not empty stay.pendingId}">
+    <div class="rd-pending">
+        <div><strong><c:out value="${types[stay.pendingType]}"/> #${stay.pendingId}</strong>
+            <span><c:out value="${stay.pendingType == 'TRANSFER' and stay.pendingStatus == 'PENDING' ? 'Chờ nhân viên chọn giường' : stay.pendingStatus == 'APPROVED' ? 'Chờ nhân viên hoàn tất thủ tục' : labels[stay.pendingStatus]}" default="${stay.pendingStatus}"/></span>
+        </div>
+        <a class="stay-open" href="${root}/request/${stay.pendingId}">Xem yêu cầu →</a>
+    </div>
+</c:if>
+
+<div class="rd-grid">
+    <div class="rd-column">
+        <section class="stay-panel rd-card">
+            <header><h2>Hợp đồng lưu trú</h2>
+                <c:if test="${stay.canViewDossier}"><a href="${admission}/contract-pdf" target="_blank" rel="noopener">Xem PDF ↗</a></c:if>
+            </header>
+            <dl class="rd-info">
+                <dt>Mã hợp đồng</dt><dd><c:out value="${stay.contractCode}"/></dd>
+                <dt>Thời hạn</dt><dd><c:out value="${stay.startsVi}"/> – <c:out value="${stay.endsVi}"/></dd>
+                <c:if test="${stay.canViewDossier}">
+                    <dt>Người đại diện</dt><dd><c:out value="${stay.familyName}"/><c:if test="${not empty stay.relationship}"> · <c:out value="${stay.relationship}"/></c:if></dd>
+                    <dt>Điện thoại</dt><dd><c:out value="${stay.familyPhone}" default="Chưa cập nhật"/></dd>
+                </c:if>
+            </dl>
+            <c:if test="${stay.canViewDossier}"><a class="rd-more" href="${admission}">Mở hồ sơ tiếp nhận <c:out value="${stay.code}"/> →</a></c:if>
+        </section>
+        <section class="stay-panel rd-card">
+            <header><h2>Quá trình ở và chuyển phòng</h2></header>
+            <c:if test="${empty stay.history}"><p class="stay-muted">Chưa có lịch sử nhận phòng.</p></c:if>
+            <ol class="rd-log">
+                <c:forEach items="${stay.history}" var="row">
+                    <li class="${row.status == 'ACTIVE' ? 'rd-current' : ''}">
+                        <div><strong><c:out value="${row.location}"/></strong>
+                            <small><fmt:formatDate value="${row.started}" pattern="dd/MM/yyyy HH:mm"/> –
+                                <c:choose>
+                                    <c:when test="${row.status == 'ACTIVE'}">hiện tại</c:when>
+                                    <c:when test="${not empty row.ended}"><fmt:formatDate value="${row.ended}" pattern="dd/MM/yyyy HH:mm"/></c:when>
+                                    <c:otherwise>Chưa ghi ngày kết thúc</c:otherwise>
+                                </c:choose>
+                            </small>
+                        </div>
+                        <span class="stay-badge ${row.status == 'ACTIVE' ? 'is-green' : ''}">${row.status == 'ACTIVE' ? 'Đang ở' : row.stayId == stay.stayId ? 'Đã bàn giao' : 'Đã chuyển'}</span>
+                    </li>
+                </c:forEach>
+            </ol>
+        </section>
+        <section class="stay-panel rd-card">
+            <header><h2>Yêu cầu lưu trú</h2><span class="stay-count">${fn:length(stay.requests)} yêu cầu</span></header>
+            <c:if test="${empty stay.requests}"><p class="stay-muted">Chưa có yêu cầu gia hạn, chuyển phòng hoặc kết thúc lưu trú.</p></c:if>
+            <ul class="rd-log rd-requests">
+                <c:forEach items="${stay.requests}" var="row">
+                    <li><div>
+                        <a href="${root}/request/${row.id}"><c:out value="${types[row.type]}"/> #${row.id} →</a>
+                        <small><c:out value="${row.automated ? 'Hệ thống' : row.requester}"/> · <fmt:formatDate value="${row.created}" pattern="dd/MM/yyyy HH:mm"/></small>
+                        <c:if test="${row.type == 'EXTENSION' and not empty row.requestedEnd}">
+                            <small>Đề nghị đến <fmt:formatDate value="${row.requestedEnd}" pattern="dd/MM/yyyy"/></small>
+                        </c:if>
+                    </div>
+                    <span class="stay-badge ${row.id == stay.pendingId ? 'is-amber' : ''}">
+                        <c:choose>
+                            <c:when test="${row.type == 'TRANSFER' and row.status == 'APPROVED'}">Đã chuyển phòng</c:when>
+                            <c:when test="${row.type == 'TRANSFER' and row.status == 'PENDING'}">Chờ chọn giường</c:when>
+                            <c:when test="${row.status == 'APPROVED'}">Chờ hoàn tất thủ tục</c:when>
+                            <c:otherwise><c:out value="${labels[row.status]}" default="${row.status}"/></c:otherwise>
+                        </c:choose>
+                    </span></li>
+                </c:forEach>
+            </ul>
+        </section>
+    </div>
+    <div class="rd-column">
+        <c:if test="${stay.canViewDossier}">
+            <section class="stay-panel rd-card rd-pay">
+                <header><h2>Chi phí theo hợp đồng</h2></header>
+                <dl class="rd-fees">
+                    <dt>Tiền phòng</dt><dd><fmt:formatNumber value="${stay.roomFee}"/> ₫</dd>
+                    <dt>Dịch vụ chăm sóc</dt><dd><fmt:formatNumber value="${stay.careFee}"/> ₫</dd>
+                    <dt>Thuế VAT (${stay.vatPercent}%)</dt><dd><fmt:formatNumber value="${stay.vat}"/> ₫</dd>
+                    <dt>Tổng mỗi tháng</dt><dd><fmt:formatNumber value="${stay.monthly}"/> ₫</dd>
+                </dl>
+                <c:if test="${not empty stay.services}">
+                    <details class="rd-services"><summary>Dịch vụ đã đăng ký (${fn:length(stay.services)})</summary>
+                        <ul><c:forEach items="${stay.services}" var="sv">
+                            <li><c:out value="${sv.name}"/><strong><fmt:formatNumber value="${sv.price}"/> ₫</strong></li>
+                        </c:forEach></ul>
+                    </details>
+                </c:if>
+                <div class="rd-balance ${stay.balance gt 0 ? 'has-debt' : ''}">
+                    <div><strong>Còn phải thu</strong><strong><fmt:formatNumber value="${stay.balance}"/> ₫</strong></div>
+                    <c:choose>
+                        <c:when test="${empty stay.balances}"><small>Không còn công nợ trên hóa đơn đã phát hành.</small></c:when>
+                        <c:otherwise>
+                            <c:forEach items="${stay.balances}" var="bill">
+                                <a href="${billing}#bill-${bill.id}">Hóa đơn #${bill.id}<c:if test="${not empty bill.due}"> · Hạn <fmt:formatDate value="${bill.due}" pattern="dd/MM/yyyy"/></c:if>
+                                    <span><fmt:formatNumber value="${bill.balance}"/> ₫ →</span></a>
+                            </c:forEach>
+                        </c:otherwise>
+                    </c:choose>
+                </div>
+                <a class="rd-more" href="${billing}">Xem hóa đơn và phụ lục →</a>
+            </section>
+        </c:if>
+        <c:if test="${active and empty stay.pendingId}">
+            <section class="stay-panel rd-card rd-actions">
+                <header><h2>Thủ tục lưu trú</h2></header>
+                <c:if test="${role == 'FAMILY'}">
+                    <details ${param.action == 'EXTENSION' and not empty error ? 'open' : ''}>
+                        <summary>Gia hạn lưu trú</summary>
+                        <form class="workflow-action-form" method="post">
+                            <input type="hidden" name="csrf" value="${csrf}">
+                            <label>Ngày hết hạn mới<input type="date" name="end" min="${stay.minExtension}" value="<c:out value='${param.end}'/>" required></label>
+                            <label>Lý do gia hạn<textarea name="note" maxlength="500" required><c:if test="${param.action == 'EXTENSION'}"><c:out value="${param.note}"/></c:if></textarea></label>
+                            <button class="button" name="action" value="EXTENSION">Gửi yêu cầu gia hạn</button>
+                        </form>
+                    </details>
+                </c:if>
+                <c:if test="${role != 'MANAGER' and stay.daysLeft gt 0}">
+                    <a href="${ctx}/admissions/transfers">Yêu cầu chuyển giường →</a>
+                </c:if>
+                <details ${param.action == 'DISCHARGE' and not empty error ? 'open' : ''}>
+                    <summary>Kết thúc lưu trú</summary>
+                    <form class="workflow-action-form" method="post">
+                        <input type="hidden" name="csrf" value="${csrf}">
+                        <label>Lý do và ngày dự kiến bàn giao<textarea name="note" maxlength="500" required><c:if test="${param.action == 'DISCHARGE'}"><c:out value="${param.note}"/></c:if></textarea></label>
+                        <button class="button" name="action" value="DISCHARGE">Gửi yêu cầu kết thúc</button>
+                    </form>
+                </details>
+            </section>
+        </c:if>
+        <c:if test="${not empty stay.notifications}">
+            <section class="stay-panel rd-card"><header><h2>Thông báo cho gia đình</h2></header>
+                <ul class="rd-log rd-requests"><c:forEach items="${stay.notifications}" var="message"><li><div><strong><c:out value="${message.title}"/></strong><small><c:out value="${message.content}"/></small></div></li></c:forEach></ul>
+            </section>
+        </c:if>
+    </div>
+</div>

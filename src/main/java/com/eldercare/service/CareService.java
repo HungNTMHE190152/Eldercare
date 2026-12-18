@@ -8,7 +8,9 @@ import com.eldercare.dto.CareTaskAssignment;
 import com.eldercare.dto.PrescriptionDraft;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
+import com.eldercare.repository.AdmissionRepository;
 import com.eldercare.repository.CareRepository;
+import com.eldercare.utils.AdmissionDocuments;
 import com.eldercare.utils.Database;
 
 import java.sql.Connection;
@@ -29,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Set;
 
 import static com.eldercare.utils.Jdbc.transaction;
 
@@ -57,6 +60,8 @@ public final class CareService {
 
     private final CareRepository care = new CareRepository();
     private final MedicationService medications = new MedicationService();
+    private final ExamService exams = new ExamService();
+    private static final DateTimeFormatter EXAM_TIME = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     // ---- Reading ----
 
@@ -87,7 +92,8 @@ public final class CareService {
 
     /**
      * Doctor's start page: pending exams by time, each with the number of abnormal readings in the 24 hours
-     * before it and whether it is today, then the 10 latest completed exams, and how many residents have alerts.
+     * before it and whether it is today, then every finished exam, newest first (the page shows them 10 at a time),
+     * and how many residents have alerts.
      */
     private Map<String, Object> doctorList(Connection connection, int doctor) throws SQLException {
         LocalDate today = LocalDate.now(CenterTime.ZONE);
@@ -108,8 +114,11 @@ public final class CareService {
                     alerted.add(exam.get("resident"));
                 }
                 exam.put("today", at.toLocalDate().equals(today));
+                // Started on an earlier day and still without a result: the doctor most likely forgot to finish it.
+                var started = (Timestamp) exam.get("started");
+                exam.put("unfinished", started != null && started.toLocalDateTime().toLocalDate().isBefore(today));
                 pending.add(exam);
-            } else if (done.size() < 10) {
+            } else {
                 done.add(exam);
             }
         }
@@ -185,19 +194,35 @@ public final class CareService {
             LocalDateTime at = ((Timestamp) exam.get("scheduled")).toLocalDateTime();
             exam.put("age", Period.between(LocalDate.parse(exam.get("birth").toString()),
                     at.toLocalDate()).getYears());
+            exam.put("medicalIsImage", AdmissionDocuments.isImage((String) exam.get("medicalDoc")));
             var readings = care.healthBetween(connection, resident, at.minusHours(READINGS_BEFORE_EXAM_HOURS), at);
             int abnormal = 0;
             for (var reading : readings) {
                 var flags = HealthThresholds.flags(reading);
                 reading.put("flags", flags);
+                reading.put("flagLabels", HealthThresholds.labels(reading));
                 abnormal += flags.size();
                 trimNumbers(reading);
             }
             var data = new LinkedHashMap<String, Object>();
             data.put("exam", exam);
+            if (exam.get("admissionId") instanceof Integer admissionId) {
+                data.put("examAdmissionServices", new AdmissionRepository().requestServices(connection, admissionId));
+            }
             data.put("readings", readings);
             data.put("abnormalCount", abnormal);
+            if (readings.isEmpty()) {
+                var latest = care.health(connection, resident);
+                for (var item : latest) {
+                    item.put("flags", HealthThresholds.flags(item));
+                    item.put("flagLabels", HealthThresholds.labels(item));
+                    trimNumbers(item);
+                }
+                data.put("baselineReadings", latest);
+            }
             data.put("previous", care.previousExam(connection, resident, id));
+            data.put("nextExam", exams.nextExam(connection, resident, id));
+            data.put("nextDate", exams.nextDate(connection).toString());
             data.putAll(medications.examData(connection, id, resident));
             data.put("knownAllergies", MedicationService.hasAllergies(exam.get("allergies")));
             return data;
@@ -333,7 +358,7 @@ public final class CareService {
         for (var row : rows) {
             String status = Objects.toString(row.get("status"), "");
             row.put("statusLabel", "CANCELLED".equals(status) && row.get("reportedAt") != null
-                    ? "Cư dân từ chối / hủy"
+                    ? "Người già từ chối / hủy"
                     : Constants.CARE_TASK_STATUS_LABELS.getOrDefault(status, status));
             row.put("categoryLabel", Constants.CARE_CATEGORY_LABELS.getOrDefault(
                     Objects.toString(row.get("category"), ""), "Khác"));
@@ -443,9 +468,11 @@ public final class CareService {
 
     private Map<String, Object> resident(Connection connection, int id) throws SQLException {
         var resident = required(care.residentSummary(connection, id));
+        resident.put("medicalIsImage", AdmissionDocuments.isImage((String) resident.get("medicalDoc")));
         var health = care.health(connection, id);
         for (var reading : health) {
             reading.put("flags", HealthThresholds.flags(reading));
+            reading.put("flagLabels", HealthThresholds.labels(reading));
             trimNumbers(reading);
         }
         return new LinkedHashMap<>(Map.of("resident", resident, "health", health,
@@ -461,35 +488,92 @@ public final class CareService {
 
     // ---- Doctor ----
 
+    /** The doctor starts one of their pending exams, from its booked time on. */
+    public void startExam(Account doctor, int exam) throws SQLException {
+        transaction(connection -> {
+            var row = required(care.findExam(connection, exam, doctor.id()));
+            if (!"SCHEDULED".equals(row.get("status"))) {
+                throw new IllegalStateException(Message.EXAM_TAKEN);
+            }
+            LocalDateTime now = LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0);
+            LocalDateTime booked = ((Timestamp) row.get("scheduled")).toLocalDateTime();
+            if (now.isBefore(booked)) {
+                throw new IllegalArgumentException(Message.EXAM_TOO_EARLY.formatted(booked.format(EXAM_TIME)));
+            }
+            check(care.startExam(connection, exam, doctor.id(), now), Message.EXAM_TAKEN);
+            return null;
+        });
+    }
+
     /**
      * Saves the exam result, care recommendation and prescriptions, stops prescriptions the doctor no longer wants,
-     * completes the exam, sends the result and prescriptions to the family and notifies managers.
+     * completes the exam, books the next exam (required unless one is booked), sends the result and prescriptions to the family and
+     * notifies managers. A periodic or follow-up exam must also review every current medicine and say whether the
+     * care plan stays; managers are only told when it changes.
      */
     public void recommend(Account doctor, int exam, String symptoms, String findings, String treatment,
                           String recommendation, List<PrescriptionDraft> drafts, List<Integer> stops,
-                          boolean allergyChecked) throws SQLException {
+                          boolean allergyChecked, FollowUp followUp, Review review) throws SQLException {
         transaction(connection -> {
             var row = required(care.findExam(connection, exam, doctor.id()));
+            // Periodic and follow-up results are only taken after "Bắt đầu khám"; the initial exam keeps its own flow.
+            if (!"INITIAL".equals(row.get("type")) && "SCHEDULED".equals(row.get("status"))
+                    && row.get("started") == null) {
+                throw new IllegalStateException(Message.EXAM_NOT_STARTED);
+            }
             int resident = (Integer) row.get("resident");
-            check(care.completeExam(connection, exam, doctor.id(), symptoms, findings, treatment, recommendation),
+            // Doctors do not book exams: each exam books the next one, unless one is already booked.
+            if (followUp == null && exams.nextExam(connection, resident, exam).isEmpty()) {
+                throw new IllegalArgumentException(Message.EXAM_NEXT_REQUIRED);
+            }
+            boolean reviewing = REVIEW_TYPES.contains(row.get("type"));
+            if (reviewing && !Set.of("keep", "adjust").contains(review.plan())) {
+                throw new IllegalArgumentException(Message.EXAM_PLAN_CHOICE);
+            }
+            if (reviewing && !review.medicines().containsAll(medications.currentIds(connection, resident, exam))) {
+                throw new IllegalArgumentException(Message.EXAM_MED_REVIEW);
+            }
+            boolean planKept = reviewing && "keep".equals(review.plan());
+            String advice = planKept ? null : recommendation;
+            if (!planKept && advice == null) {
+                throw new IllegalArgumentException(Message.EXAM_RECOMMENDATION_REQUIRED);
+            }
+            check(care.completeExam(connection, exam, doctor.id(), symptoms, findings, treatment, advice),
                     Message.EXAM_TAKEN);
             LocalDate stayEnds = row.get("stayEnds") == null ? null : LocalDate.parse(row.get("stayEnds").toString());
             var prescribed = medications.prescribe(connection, exam, resident, row.get("allergies"), stayEnds, drafts,
                     stops, allergyChecked);
-            care.notifyManagers(connection, Message.NOTICE_RECOMMENDATION,
-                    Message.NOTICE_RECOMMENDATION_BODY.formatted(row.get("elderly"), doctor.fullName()));
+            if (followUp != null) {
+                exams.bookFollowUp(connection, doctor, resident, exam, followUp.at(), followUp.reason());
+            }
+            if (!planKept) {
+                care.notifyManagers(connection, Message.NOTICE_RECOMMENDATION,
+                        Message.NOTICE_RECOMMENDATION_BODY.formatted(row.get("elderly"), doctor.fullName()));
+            }
             String body = Message.NOTICE_EXAM_RESULT_BODY.formatted(row.get("elderly"), doctor.fullName(), findings,
-                    recommendation);
+                    planKept ? Message.EXAM_PLAN_KEPT : advice);
             if (!prescribed.added().isEmpty()) {
                 body += Message.NOTICE_EXAM_RESULT_MEDS.formatted(String.join("\n- ", prescribed.added()));
             }
             if (!prescribed.stopped().isEmpty()) {
                 body += Message.NOTICE_EXAM_RESULT_STOPPED.formatted(String.join(", ", prescribed.stopped()));
             }
+            if (followUp != null) {
+                body += Message.NOTICE_EXAM_RESULT_FOLLOW_UP.formatted(followUp.at().format(EXAM_TIME), followUp.reason());
+            }
             care.notifyVerifiedFamily(connection, resident, Message.NOTICE_EXAM_RESULT, body, "EXAMINATION");
             return null;
         });
     }
+
+    /** A follow-up exam the doctor books at the end of an exam. */
+    public record FollowUp(LocalDateTime at, String reason) {}
+
+    /** Exams that check on an ongoing treatment, so they review the care plan and current medicines. */
+    public static final Set<String> REVIEW_TYPES = Set.of("PERIODIC", "FOLLOW_UP");
+
+    /** A periodic or follow-up exam's answers: "keep" or "adjust" the care plan, and the medicines it reviewed. */
+    public record Review(String plan, Set<Integer> medicines) {}
 
     // ---- Plans ----
 
@@ -550,11 +634,15 @@ public final class CareService {
      */
     public int transition(Account actor, int id, String action, String feedback, CarePlanDraft draft) throws SQLException {
         return transaction(connection -> {
+            if (actor.role() == Role.MANAGER && "revise".equals(action)) {
+                int owner = (Integer) required(care.findPlan(connection, id)).get("resident");
+                required(care.lockActiveResident(connection, owner));
+            }
             var plan = required(care.lockPlan(connection, id));
             String state = (String) plan.get("status");
             int resident = (Integer) plan.get("resident");
             if (!care.isActiveResident(connection, resident)) {
-                throw new IllegalStateException("Cư dân đã kết thúc lưu trú.");
+                throw new IllegalStateException("Người già đã kết thúc lưu trú.");
             }
             if (actor.role() == Role.FAMILY) {
                 var familyPlan = required(care.findFamilyPlan(connection, id, actor.id()));
@@ -582,10 +670,14 @@ public final class CareService {
                     }
                     case "revise" -> {
                         requireState(state, "REVISION_REQUIRED");
+                        if ((!draft.starts().equals(dateValue(plan.get("starts")))
+                                && draft.starts().isBefore(LocalDate.now(CenterTime.ZONE)))
+                                || draft.ends().isBefore(LocalDate.now(CenterTime.ZONE))) {
+                            throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
+                        }
+                        validatePlanPeriod(connection, resident, id, draft);
                         care.setPlanStatus(connection, id, "SUPERSEDED");
-                        int revised = care.insertPlan(connection, actor.id(), resident, id,
-                                new CarePlanDraft(draft.title(), draft.description(),
-                                        dateValue(plan.get("starts")), dateValue(plan.get("ends"))), "WAITING_FEEDBACK");
+                        int revised = care.insertPlan(connection, actor.id(), resident, id, draft, "WAITING_FEEDBACK");
                         notifyFamily(connection, resident, revised);
                         return revised;
                     }
@@ -651,13 +743,14 @@ public final class CareService {
         requireCareWorker(staff);
         transaction(connection -> {
             var task = required(care.lockTask(connection, taskId, staff.id()));
-            validateReport(outcome, actualTime, result, dateTimeValue(task.get("scheduled")));
+            validateReport(outcome, actualTime, result);
             if (!"IN_PROGRESS".equals(task.get("status")) || task.get("reportedAt") != null) {
                 throw new IllegalStateException(Message.TASK_ALREADY_REPORTED);
             }
             if ("MEDICATION".equals(task.get("category")) && !"Nurse".equalsIgnoreCase(staff.position())) {
                 throw new SecurityException();
             }
+            validatePerformedTime(task, actualTime);
             check(care.submitTaskReport(connection, taskId, staff.id(), outcome, actualTime,
                     result, notes, incident), Message.TASK_ALREADY_REPORTED);
             LocalDate day = dateValue(task.get("scheduled"));
@@ -667,7 +760,7 @@ public final class CareService {
                 String status = switch (outcome) {
                     case "NOT_COMPLETED" -> "chưa hoàn thành";
                     case "DEFERRED" -> "đề nghị chuyển sang ca sau";
-                    case "CANCELLED" -> "được cư dân từ chối hoặc hủy";
+                    case "CANCELLED" -> "được người già từ chối hoặc hủy";
                     default -> "cần được xem xét";
                 };
                 care.notifyCareManagers(connection, "Cập nhật công việc chăm sóc",
@@ -684,13 +777,14 @@ public final class CareService {
         requireCareWorker(staff);
         transaction(connection -> {
             var task = required(care.lockTask(connection, taskId, staff.id()));
-            validateReport(outcome, actualTime, result, dateTimeValue(task.get("scheduled")));
+            validateReport(outcome, actualTime, result);
             if (task.get("reportedAt") == null || !"REVISION_REQUIRED".equals(task.get("diaryStatus"))) {
                 throw new IllegalStateException(Message.DIARY_WRONG_STEP);
             }
             if ("MEDICATION".equals(task.get("category")) && !"Nurse".equalsIgnoreCase(staff.position())) {
                 throw new SecurityException();
             }
+            validatePerformedTime(task, actualTime);
             check(care.reviseTaskReport(connection, taskId, staff.id(), diaryId, outcome, actualTime,
                     result, notes, incident), Message.DIARY_WRONG_STEP);
             return null;
@@ -774,6 +868,9 @@ public final class CareService {
         transaction(connection -> {
             var diary = required(care.lockDailyDiary(connection, diaryId));
             String status = (String) diary.get("status");
+            if (!"return".equals(action) && !care.diaryTasksReported(connection, diaryId)) {
+                throw new IllegalStateException("Còn công việc chưa báo cáo. Hãy kiểm tra lại trước khi duyệt hoặc gửi nhật ký.");
+            }
             switch (action) {
                 case "approve" -> {
                     requireDiaryState(status, "PENDING_REVIEW");
@@ -816,7 +913,7 @@ public final class CareService {
         String title = Objects.toString(task.get("title"), "");
         if ("MEDICATION".equals(task.get("category"))) {
             return "ƯU TIÊN THUỐC: Quản lý nhắc bạn xử lý công việc '" + title
-                    + "' theo y lệnh và gửi báo cáo ngay. Nếu cư dân từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
+                    + "' theo y lệnh và gửi báo cáo ngay. Nếu người già từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
                     + " Hệ thống tiếp tục nhắc mỗi 5 phút đến khi có báo cáo.";
         }
         return "Quản lý nhắc bạn hoàn thành công việc '" + title
@@ -825,25 +922,31 @@ public final class CareService {
 
     private static String automaticReminderMessage(Map<String, Object> task) {
         String title = Objects.toString(task.get("title"), "");
-        String resident = Objects.toString(task.get("elderly"), "cư dân");
+        String resident = Objects.toString(task.get("elderly"), "người già");
         if ("MEDICATION".equals(task.get("category"))) {
             return "ƯU TIÊN THUỐC: Công việc '" + title + "' của " + resident
                     + " đã đến hạn nhưng chưa có báo cáo. Vui lòng đối chiếu y lệnh, xử lý ngay và gửi báo cáo."
-                    + " Nếu cư dân từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
+                    + " Nếu người già từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
                     + " Hệ thống sẽ nhắc lại sau mỗi 5 phút đến khi có báo cáo.";
         }
         return "Công việc '" + title + "' của " + resident + " đã đến hạn nhưng chưa có báo cáo.";
     }
 
-    private static void validateReport(String outcome, LocalDateTime actualTime, String result,
-                                       LocalDateTime scheduledTime) {
+    static void validatePerformedTime(Map<String, Object> task, LocalDateTime actualTime) {
+        Object start = task.get("startedAt") != null ? task.get("startedAt") : task.get("scheduled");
+        if (actualTime.isBefore(dateTimeValue(start).withSecond(0).withNano(0))) {
+            throw new IllegalArgumentException("Thời gian thực hiện không được trước lúc bắt đầu công việc.");
+        }
+        if (actualTime.isAfter(LocalDateTime.now(CenterTime.ZONE))) {
+            throw new IllegalArgumentException("Thời gian thực hiện không được ở tương lai.");
+        }
+    }
+
+    private static void validateReport(String outcome, LocalDateTime actualTime, String result) {
         if (!List.of("COMPLETED", "NOT_COMPLETED", "CANCELLED", "DEFERRED").contains(outcome)
                 || actualTime == null
                 || result == null || result.isBlank()) {
             throw new IllegalArgumentException(Message.TASK_REPORT_REQUIRED);
-        }
-        if (actualTime.isBefore(scheduledTime) || actualTime.isAfter(LocalDateTime.now(CenterTime.ZONE))) {
-            throw new IllegalArgumentException(Message.TASK_ACTUAL_TIME_INVALID);
         }
     }
 
@@ -976,8 +1079,10 @@ public final class CareService {
             var diary = care.lockDiaryForDate(connection, residentId, day);
             if (diary.isEmpty()) {
                 care.ensureDiaryDraft(connection, residentId, day);
-            } else if (!"DRAFT".equals(diary.get("status"))) {
-                throw new IllegalStateException(Message.DIARY_DAY_ALREADY_SUBMITTED);
+            } else if ("PENDING_REVIEW".equals(diary.get("status"))) {
+                check(care.reopenPendingDiary(connection, (Integer) diary.get("id")), Message.DIARY_WRONG_STEP);
+            } else if (List.of("APPROVED", "PUBLISHED").contains(diary.get("status"))) {
+                throw new IllegalStateException("Nhật ký ngày này đã duyệt hoặc công bố. Không thể thêm công việc vào ngày đã chốt.");
             }
             String position = "NURSING".equals(task.type()) ? "Nurse" : "Caregiver";
             if (!care.lockStaffWithPosition(connection, task.employee(), position)) {
@@ -1104,6 +1209,15 @@ public final class CareService {
             throw new NoSuchElementException();
         }
         return row;
+    }
+
+    public static String shiftAt(LocalTime time) {
+        for (var shift : SHIFT_STARTS.entrySet()) {
+            if (!time.isBefore(shift.getValue()) && time.isBefore(SHIFT_ENDS.get(shift.getKey()))) {
+                return shift.getKey();
+            }
+        }
+        throw new IllegalArgumentException("Giờ thực hiện nằm ngoài ca làm việc. Hãy chọn giờ khác.");
     }
 
     private static Map<String, LocalTime> shiftStarts() {

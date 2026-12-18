@@ -1,0 +1,15 @@
+<%@ page pageEncoding="UTF-8" %>
+<div class="inv-bed-top">
+    <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V7m0 8h18v3M3 10h5v5m0-5h10a3 3 0 0 1 3 3v2M6 10V7h12v3"/></svg>
+    <strong><c:out value="${rb.bed}"/></strong>
+    <span class="inv-bed-state">${bedState == 'available' ? 'Trống' : bedState == 'occupied' ? (rb.maintenanceReported ? 'Đang ở · Chờ sửa chữa' : 'Đang ở') : bedState == 'reserved' ? (rb.maintenanceReported ? 'Giữ chỗ · Chờ sửa chữa' : 'Giữ chỗ') : bedState == 'proposed' ? 'Đề xuất' : rb.maintenanceReported ? 'Chờ sửa chữa' : 'Bảo trì'}</span>
+</div>
+<div class="inv-bed-person">
+    <c:choose>
+        <c:when test="${bedState == 'occupied' or bedState == 'reserved'}"><c:out value="${rb.occupantName}" default="Hồ sơ ${rb.admissionCode}"/></c:when>
+        <c:when test="${bedState == 'proposed'}">Chờ duyệt <c:out value="${rb.heldTransferCode}" default="HS-${rb.heldTransferAdmissionId}"/></c:when>
+        <c:when test="${bedState == 'maintenance'}">${rb.maintenanceReported ? 'Đang xử lý báo cáo hỏng' : 'Tạm ngưng sử dụng'}</c:when>
+        <c:otherwise></c:otherwise>
+    </c:choose>
+</div>
+<small class="inv-bed-id"><c:out value="${rb.bedCode}"/></small>

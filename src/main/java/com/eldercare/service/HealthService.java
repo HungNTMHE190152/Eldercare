@@ -45,14 +45,19 @@ public final class HealthService {
     private static final int CLOCK_TOLERANCE_MINUTES = 5;
     public static final String MANUAL_SOURCE = "Nhập tay";
 
-    /** Measurement columns in file order: key, column name, plausible minimum and maximum. */
+    /**
+     * Measurement columns in file order: key, column name, minimum and maximum. The limits are the extremes reported in
+     * living people, not normal ranges: they only catch typing mistakes, so a dangerous reading is saved and alerted
+     * (HealthThresholds), never refused. Heart: elderly clinical range 30–140 bpm. Pressure: elderly clinical range
+     * 70–200 / 40–120 mmHg. Temperature: clinical thermometer range 32–43 °C. Glucose: recovery after 13 mg/dL, hyperosmolar state survived at 2420 mg/dL.
+     */
     private static final List<Field> FIELDS = List.of(
-            new Field("heart", "Nhịp tim", "lần/phút", 20, 250),
-            new Field("systolic", "Huyết áp tâm thu", "mmHg", 50, 260),
-            new Field("diastolic", "Huyết áp tâm trương", "mmHg", 30, 160),
-            new Field("spo", "SpO2", "%", 50, 100),
-            new Field("temperature", "Nhiệt độ", "°C", 30, 43),
-            new Field("glucose", "Đường huyết", "mg/dL", 20, 600));
+            new Field("heart", "Nhịp tim", "lần/phút", 30, 140),
+            new Field("systolic", "Huyết áp tâm thu", "mmHg", 70, 200),
+            new Field("diastolic", "Huyết áp tâm trương", "mmHg", 40, 120),
+            new Field("spo", "SpO2", "%", 85, 100),
+            new Field("temperature", "Nhiệt độ", "°C", 32, 43),
+            new Field("glucose", "Đường huyết", "mg/dL", 40, 400));
     public static final List<String> HEADER = List.of("Mã cư dân", "Họ tên", "Thời điểm đo (dd/MM/yyyy HH:mm)",
             "Nhịp tim (lần/phút)", "Huyết áp tâm thu (mmHg)", "Huyết áp tâm trương (mmHg)", "SpO2 (%)",
             "Nhiệt độ (°C)", "Đường huyết (mg/dL)");
@@ -95,6 +100,7 @@ public final class HealthService {
             var recent = health.recent(connection);
             for (var reading : recent) {
                 reading.put("flags", HealthThresholds.flags(reading));
+                reading.put("flagLabels", HealthThresholds.labels(reading));
                 reading.replaceAll((key, value) -> value instanceof BigDecimal number
                         ? number.stripTrailingZeros().toPlainString() : value);
             }
@@ -233,7 +239,10 @@ public final class HealthService {
                 if (values.isEmpty() && errors.size() == before) {
                     errors.add(where + Message.HEALTH_NO_VALUE);
                 }
-                if (values.containsKey("systolic") && values.containsKey("diastolic")
+                // A blood pressure is one reading of two numbers; half of it means nothing to the doctor.
+                if (values.containsKey("systolic") != values.containsKey("diastolic")) {
+                    errors.add(where + Message.HEALTH_PRESSURE_PAIR);
+                } else if (values.containsKey("systolic")
                         && values.get("systolic").compareTo(values.get("diastolic")) <= 0) {
                     errors.add(where + Message.HEALTH_PRESSURE_ORDER);
                 }

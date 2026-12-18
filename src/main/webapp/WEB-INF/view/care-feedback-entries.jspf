@@ -2,7 +2,7 @@
 <%@ page import="com.eldercare.view.CareFeedback" %>
 <c:choose>
     <c:when test="${empty feedbackText}">
-        <p>${empty feedbackTime ? 'Chưa có phản hồi cho phiên bản này.' : 'Không có thêm góp ý.'}</p>
+        <p>${empty feedbackTime ? 'Chưa có phản hồi cho phiên bản này.' : 'Gia đình đã đồng ý với kế hoạch.'}</p>
     </c:when>
     <c:otherwise>
         <div class="care-feedback-entries">

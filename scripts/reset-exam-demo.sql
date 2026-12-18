@@ -6,12 +6,12 @@
 --   E1 Nguyễn Văn An   checked in D 07:00, initial exam D 15:00 with doctor1
 --   E2 Lê Thị Bình     periodic exam D 16:00 with doctor2
 --   E3 Phạm Văn Cường  periodic exam yesterday was not done (becomes MISSED), abnormal readings today
---                      -> Manager books a make-up exam with doctor1, doctor1 examines and sees red values
---   E4 Hoàng Thị Dung  last periodic exam 28 days ago, due in 2 days without a schedule -> Manager books it;
+--                      -> doctor1 books a make-up exam with themself, examines, sees red values, books a follow-up
+--   E4 Hoàng Thị Dung  last periodic exam 28 days ago, due in 2 days without a schedule -> doctor2 books it;
 --                      takes Paracetamol 500mg at 08:00, 14:00, 20:00 brought by the family (yesterday given, today pending)
 --                      -> Nurse records doses
--- Medication flow to show live: doctor1 examines An and prescribes -> family confirms and
--- buys the medicine -> nurse receives and checks it -> nurse gives.
+-- Medication flow to show live: doctor1 examines An and prescribes -> family buys the medicine
+-- -> nurse receives and checks it -> nurse gives (reminded every 15 minutes while a dose is due).
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 

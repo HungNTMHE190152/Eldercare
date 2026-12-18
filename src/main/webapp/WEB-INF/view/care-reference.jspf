@@ -11,6 +11,10 @@
                 <div><dt>Ngày vào ở</dt><dd><fmt:formatDate value="${resident.residentSince}" pattern="dd/MM/yyyy"/></dd></div>
                 <div><dt>Dự kiến kết thúc</dt><dd><fmt:formatDate value="${resident.stayEnds}" pattern="dd/MM/yyyy"/></dd></div>
             </dl>
+            <c:if test="${role == 'MANAGER' and not empty resident.medicalDoc and not empty resident.admission}">
+                <p><a class="quiet-link" href="${pageContext.request.contextPath}/admissions/${resident.admission}/medical" target="_blank" rel="noopener"
+                   data-pdf-preview="${pageContext.request.contextPath}/admissions/${resident.admission}/medical" data-doc-image="${resident.medicalIsImage}" data-pdf-title="Giấy khám sức khỏe / Bệnh án">Xem giấy khám hoặc bệnh án gốc ↗</a></p>
+            </c:if>
             <div class="draft-context-group">
                 <h3>Lưu ý sức khỏe</h3>
                 <dl class="workflow-facts">

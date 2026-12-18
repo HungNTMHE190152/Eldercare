@@ -4,7 +4,9 @@ import com.eldercare.dto.AccountCredential;
 import com.eldercare.dto.ManagedUser;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
+import com.eldercare.utils.DataProtection;
 import com.eldercare.utils.Jdbc;
+import com.eldercare.utils.Validation;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -65,21 +67,32 @@ public final class AccountRepository {
     /** Inserts a user with the named role. Throws SQLException for a duplicate email. */
     public void insert(Connection connection, String name, String email, String phone, String passwordHash,
                        String role, String position) throws SQLException {
-        String query = """
-                INSERT INTO dbo.Users (RoleID, FullName, Email, Phone, PasswordHash, Position)
-                SELECT RoleID, ?, ?, ?, ?, ? FROM dbo.Roles WHERE RoleName = ?
-                """;
-        try (var statement = connection.prepareStatement(query)) {
-            statement.setNString(1, name);
-            statement.setNString(2, email);
-            statement.setNString(3, phone == null || phone.isEmpty() ? null : phone);
-            statement.setNString(4, passwordHash);
-            statement.setNString(5, position);
-            statement.setNString(6, role);
-            if (statement.executeUpdate() != 1) {
-                throw new SQLException("Account role is missing from dbo.Roles");
-            }
-        }
+        insertWithCitizenId(connection, name, email, phone, null, passwordHash, role, position);
+    }
+
+    public int insertWithCitizenId(Connection connection, String name, String email, String phone, String citizenId,
+                                   String passwordHash, String role, String position) throws SQLException {
+        return Jdbc.insert(connection, """
+                INSERT INTO dbo.Users (RoleID, FullName, Email, Phone, CitizenId, PasswordHash, Position)
+                OUTPUT inserted.UserID
+                SELECT RoleID, ?, ?, ?, ?, ?, ? FROM dbo.Roles WHERE RoleName = ?
+                """, name, email, DataProtection.encrypt(phone),
+                citizenId == null || citizenId.isEmpty() ? null : citizenId, passwordHash, position, role);
+    }
+
+    public boolean elderlyUserExistsByCitizenId(Connection connection, String citizenId) throws SQLException {
+        return !Jdbc.one(connection, """
+                SELECT TOP (1) u.UserID AS id
+                FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                WHERE r.RoleName = 'Elderly' AND u.CitizenId = ?
+                """, citizenId).isEmpty();
+    }
+
+    public int linkElderlyProfilesByCitizenId(Connection connection, String citizenId, int userId) throws SQLException {
+        return Jdbc.update(connection, """
+                UPDATE dbo.ElderlyProfiles SET UserID = ?
+                WHERE CitizenId = ? AND UserID IS NULL
+                """, userId, citizenId);
     }
 
     public List<ManagedUser> search(Connection connection, String search) throws SQLException {
@@ -129,7 +142,7 @@ public final class AccountRepository {
     }
 
     public Map<String, Object> profile(Connection connection, int id) throws SQLException {
-        return Jdbc.one(connection, """
+        var row = Jdbc.one(connection, """
                 SELECT u.FullName AS name,u.Email AS email,u.Phone AS phone,u.CitizenId AS citizenId,u.Position AS position,u.Specialization AS specialization,
                        u.CreatedAt AS created,r.ElderlyID AS residentId,r.DateOfBirth AS birth,r.Gender AS gender,
                        r.Address AS address
@@ -140,6 +153,8 @@ public final class AccountRepository {
                              ORDER BY CASE WHEN e.Status='ACTIVE' THEN 0 ELSE 1 END,e.ElderlyID DESC) r
                 WHERE u.UserID=? AND u.Status='ACTIVE'
                 """, id);
+        DataProtection.decryptField(row, "phone");
+        return row;
     }
 
     /** Email and password hash of an active account, or an empty map. */
@@ -158,7 +173,7 @@ public final class AccountRepository {
                     Specialization=CASE WHEN r.RoleName='Doctor' AND ? IS NOT NULL THEN NULLIF(?, N'') ELSE u.Specialization END
                 FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID=u.RoleID
                 WHERE u.UserID=? AND u.Status='ACTIVE' AND u.Email=? AND u.PasswordHash=?
-                """, name, email, phone.isEmpty() ? null : phone,
+                """, name, email, DataProtection.encrypt(phone),
                 citizenId == null || citizenId.isEmpty() ? null : citizenId,
                 specialty, specialty, id, previousEmail, previousHash);
     }
@@ -172,6 +187,32 @@ public final class AccountRepository {
 
     public void setPasswordHash(Connection connection, int id, String hash) throws SQLException {
         Jdbc.update(connection, "UPDATE dbo.Users SET PasswordHash=? WHERE UserID=?", hash, id);
+    }
+
+    public boolean phoneExists(Connection connection, String phone, int excludeUserId) throws SQLException {
+        String target = Validation.normalizePhone(phone);
+        if (target.isEmpty()) {
+            return false;
+        }
+        for (var row : Jdbc.rows(connection, """
+                SELECT Phone AS phone FROM dbo.Users
+                WHERE Phone IS NOT NULL AND LTRIM(RTRIM(Phone)) <> N'' AND UserID <> ?
+                """, excludeUserId)) {
+            if (row.get("phone") instanceof String stored
+                    && target.equals(Validation.normalizePhone(DataProtection.decrypt(stored)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean citizenIdExists(Connection connection, String citizenId, int excludeUserId) throws SQLException {
+        if (citizenId == null || citizenId.isEmpty()) {
+            return false;
+        }
+        return !Jdbc.one(connection, """
+                SELECT TOP (1) 1 AS ok FROM dbo.Users WHERE CitizenId = ? AND UserID <> ?
+                """, citizenId, excludeUserId).isEmpty();
     }
 
     private static Optional<Account> read(ResultSet rows) throws SQLException {

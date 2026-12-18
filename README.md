@@ -105,6 +105,7 @@ sqlcmd -S '.\SQLEXPRESS' -E -C -b -f 65001 -d ElderCareDB_V3_Simple -i scripts/a
 | `FRONTEND_URL` | URL gốc ứng dụng để SePay chuyển hướng sau thanh toán (ví dụ `http://localhost:8080/eldercare`, để trống sẽ tự lấy theo request) |
 | `SEPAY_PREFIX` | Tiền tố mã thanh toán (mặc định `EC`, tạo mã dạng `EC000042` theo `InvoiceID`) |
 | `SEPAY_BANK`, `SEPAY_ACCOUNT`, `SEPAY_WEBHOOK_API_KEY`, `SEPAY_API_TOKEN` | Tùy chọn nếu dùng thêm chế độ VietQR chuyển khoản ngân hàng trực tiếp |
+| `GEMINI_API_KEY` | Tùy chọn: khóa Gemini Vision để đọc tự động PDF scan / ảnh chụp giấy khám sức khỏe Mẫu 03 (không đặt sẽ fallback PDFBox cho PDF có text) |
 
 Thông báo được lưu trong ứng dụng. Giường được giữ riêng cho hồ sơ từ lúc nhân viên chốt giường. File PDF được tải xuống qua kiểm tra vai trò và quyền sở hữu hồ sơ.
 
@@ -181,3 +182,11 @@ Swimlane: **Staff → System → Manager → Staff (if returned) → Family**.
 5. Verified Family accounts can view published daily diaries and send multiple independent feedback entries without waiting for Staff or Manager to read earlier entries. Each entry has its own record and Manager acknowledgement; newest entries appear first. The system notifies Managers. The linked Resident account can view published diaries.
 
 `CareTasks` stores the status and report for each assigned task. `DailyResidentDiaries` stores one diary per resident/date with the states `DRAFT`, `PENDING_REVIEW`, `REVISION_REQUIRED`, `APPROVED`, and `PUBLISHED`. The diary is generated from all activities and task outcomes scheduled on that date; optional staff notes are stored with it. Family feedback entries, including their IDs and acknowledgement timestamps, are stored as JSON in the diary row, so each entry has its own history without adding a database table. The family-feedback migration copies old comments into this column and removes the old `DailyResidentDiaryFeedback` table; the feedback-record migration gives existing JSON comments independent IDs; then the one-per-day migration preserves all entries while merging legacy shift diaries. The final cleanup migration removes the unused legacy diary table when it is empty, keeping the schema within 30 tables.
+
+## Scheduled Video Call (SW05 — 5 màn hình)
+
+1. **Danh sách lịch gọi sắp tới** (`/video-calls`): hiển thị các lịch gọi đang mở, lọc theo trạng thái (`Của tôi phụ trách`, `Cần người nhận thay`, `Thiết bị sẵn sàng`, `Đang gọi`), banner nhắc nhở cuộc gọi sắp đến giờ và thông báo.
+2. **Đặt lịch gọi video mới** (`/video-calls/new`, dành cho **Người thân**): xem trực tiếp lịch bận 14 ngày tới của cư dân (công việc chăm sóc, lịch khám, uống thuốc, lịch hẹn khác và `VideoCallHours`), chọn thẳng ngày giờ gọi video (không cần chờ nhân viên đề xuất). Hệ thống kiểm tra BR55, tự động phân công 1 nhân viên đang rảnh, lưu `SCHEDULED` và gửi thông báo nhắc nhở.
+3. **Chi tiết & Điều phối thay ca nhân viên** (`/video-calls/{id}`): hiển thị bảng trạng thái rảnh/bận của nhân viên trong đúng khung giờ đó; nhân viên nếu bận có thể **Báo bận & chuyển nhân viên gọi thay** (chọn đích danh hoặc tự động chuyển sang đồng nghiệp rảnh), đồng nghiệp khác có thể bấm **Tôi nhận hỗ trợ / gọi thay**; nhân viên chuẩn bị thiết bị (sinh mã `SessionCode`) và cư dân (hoặc nhân viên hỗ trợ) xác nhận **Đồng ý / Từ chối**; gia đình có thể đổi giờ hẹn hoặc hủy trước khi chuẩn bị thiết bị.
+4. **Phòng gọi video trực tuyến** (`/video-calls/{id}/room`): nhúng **Jitsi Meet** trực tiếp qua **Jitsi IFrame External API** (`external_api.js`, cấu hình tên miền qua biến `ELDERCARE_JITSI_DOMAIN`, mặc định `meet.jit.si`), hiển thị đồng hồ đếm thời gian đồng bộ từ `StartedAt`, kiểm tra camera/micro dự phòng và biểu mẫu **Kết thúc cuộc gọi & lưu lịch sử** (`COMPLETED`).
+5. **Lịch sử & Thống kê cuộc gọi** (`/video-calls/history`): tổng hợp số lượng cuộc gọi `COMPLETED` / `CANCELLED` / `MISSED`, tổng thời lượng gọi thực tế, lọc theo kết quả và tìm kiếm theo tên cư dân, người thân, nhân viên hoặc mã phòng.

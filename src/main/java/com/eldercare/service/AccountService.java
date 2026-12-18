@@ -59,11 +59,40 @@ public final class AccountService {
         return create(name, email, phone, password, "Family", null);
     }
 
+    /** Public elderly self-registration with CCCD 12 digits; links existing unlinked ElderlyProfiles matching CCCD. */
+    public boolean registerElderly(String name, String email, String phone, String citizenId, String password)
+            throws SQLException {
+        String hash = Passwords.hash(password);
+        try {
+            return Jdbc.transaction(connection -> {
+                if (accounts.elderlyUserExistsByCitizenId(connection, citizenId)
+                        || accounts.citizenIdExists(connection, citizenId, 0)) {
+                    throw new IllegalArgumentException(Message.CCCD_TAKEN);
+                }
+                if (accounts.phoneExists(connection, phone, 0)) {
+                    throw new IllegalArgumentException(Message.PHONE_TAKEN);
+                }
+                int userId = accounts.insertWithCitizenId(
+                        connection, name, email, phone, citizenId, hash, "Elderly", null);
+                accounts.linkElderlyProfilesByCitizenId(connection, citizenId, userId);
+                return true;
+            });
+        } catch (SQLException exception) {
+            if (Jdbc.isDuplicateKey(exception)) {
+                return false;
+            }
+            throw exception;
+        }
+    }
+
     /** Creates an account with the given role. Returns false when the email is taken. */
     public boolean create(String name, String email, String phone, String password, String role, String position)
             throws SQLException {
         String hash = Passwords.hash(password);
         try (var connection = Database.connect()) {
+            if (accounts.phoneExists(connection, phone, 0)) {
+                throw new IllegalArgumentException(Message.PHONE_TAKEN);
+            }
             accounts.insert(connection, name, email, phone, hash, role, position);
             return true;
         } catch (SQLException exception) {
@@ -99,20 +128,21 @@ public final class AccountService {
     }
 
     /**
-     * Saves name, email, phone and citizen ID. Changing the email requires the current password.
+     * Saves name, email, phone and citizen ID.
      * Returns false when the account changed in the meantime.
      */
-    public boolean updateProfile(int id, String name, String email, String phone, String specialty,
-                                 String citizenId, String currentPassword)
+    public boolean updateProfile(int id, String name, String email, String phone, String specialty, String citizenId)
             throws SQLException {
         try (var connection = Database.connect()) {
             var current = accounts.credential(connection, id);
             if (current.isEmpty()) {
                 return false;
             }
-            if (!email.equalsIgnoreCase((String) current.get("email"))
-                    && !Passwords.matches(currentPassword, (String) current.get("hash"))) {
-                throw new IllegalArgumentException(Message.EMAIL_CHANGE_NEEDS_PASSWORD);
+            if (accounts.phoneExists(connection, phone, id)) {
+                throw new IllegalArgumentException(Message.PHONE_TAKEN);
+            }
+            if (accounts.citizenIdExists(connection, citizenId, id)) {
+                throw new IllegalArgumentException(Message.CCCD_TAKEN);
             }
             return accounts.updateProfile(connection, id, name, email, phone, specialty, citizenId,
                     current.get("email"), current.get("hash")) == 1;

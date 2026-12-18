@@ -36,7 +36,9 @@ import java.time.format.DateTimeParseException;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +46,7 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 
 /**
  * Care planning pages.
@@ -63,6 +66,10 @@ public final class CareServlet extends HttpServlet {
             "ALL", "OPEN", "PENDING", "IN_PROGRESS", "COMPLETED", "NOT_COMPLETED", "DEFERRED", "CANCELLED");
     /** Medicine lines on the exam form. */
     private static final int MAX_MEDICINES = 8;
+    /** "review<prescription id>": the Tiếp tục / Ngưng answer for one current medicine. */
+    private static final Pattern REVIEWED_MED = Pattern.compile("review[1-9][0-9]{0,8}");
+    /** Longest reason of an urgent exam or follow-up. */
+    static final int MAX_REASON = 500;
     private static final int MAX_FEEDBACK = 4000;
     private static final Map<String, String> FEEDBACK_CHANGES = Map.of(
             "TIMING", "Điều chỉnh thời điểm hoặc tần suất",
@@ -251,7 +258,7 @@ public final class CareServlet extends HttpServlet {
                         if (!"copyDraft".equals(request.getParameter("action"))) {
                             throw new IllegalArgumentException(Message.INVALID_ACTION);
                         }
-                        int copied = care.copyAsDraft(account, id, draft(request, true));
+                        int copied = care.copyAsDraft(account, id, draft(request, false));
                         View.redirect(request, response, "/care/plan/" + copied + "?updated=copyDraft");
                         return;
                     } catch (IllegalArgumentException | IllegalStateException exception) {
@@ -263,7 +270,8 @@ public final class CareServlet extends HttpServlet {
                 View.display(request, response, "care-history");
                 return;
             } else if ("/exams".equals(path)) {
-                permit(account.role() == Role.MANAGER);
+                // Managers book initial exams and can call a doctor now; doctors book periodic exams with themselves.
+                permit(account.role() == Role.MANAGER || account.role() == Role.DOCTOR);
                 if (post) {
                     try {
                         View.redirect(request, response, "/care/exams?done=" + schedule(request, account));
@@ -380,11 +388,10 @@ public final class CareServlet extends HttpServlet {
                     return;
                 }
                 LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
-                String shift = field(request, "shift", 12, true);
+                String shift = CareService.shiftAt(at.toLocalTime());
                 care.reassign(manager, plan, task,
                         number(request.getParameter("employee")), shift, at);
-                LocalDate workDay = "Night".equals(shift) && at.getHour() < 6
-                        ? at.toLocalDate().minusDays(1) : at.toLocalDate();
+                LocalDate workDay = at.toLocalDate();
                 View.redirect(request, response, "/care/assignments?day=" + workDay + "&saved=" + task + "#task-" + task);
                 return;
             }
@@ -400,13 +407,18 @@ public final class CareServlet extends HttpServlet {
     /** Runs the posted action and returns the page to open next, relative to /care/. */
     private String process(HttpServletRequest request, Account account, String page, int id) throws SQLException {
         if ("resident".equals(page)) {
-            return "plan/" + care.create(account, id, draft(request, true));
+            return "plan/" + care.create(account, id, draft(request, false));
         }
         if ("exam".equals(page)) {
-            care.recommend(account, id, field(request, "symptoms", 4000, false),
-                    field(request, "findings", 4000, true), field(request, "treatment", 4000, false),
-                    field(request, "recommendation", 6000, true), prescriptions(request), stops(request),
-                    request.getParameter("allergyChecked") != null);
+            if ("start".equals(request.getParameter("action"))) {
+                care.startExam(account, id);
+                return "exam/" + id;
+            }
+            care.recommend(account, id, examField(request, "symptoms", "triệu chứng", 4000, false),
+                    examField(request, "findings", "chẩn đoán", 4000, true),
+                    examField(request, "treatment", "hướng điều trị", 4000, false),
+                    examField(request, "recommendation", "khuyến nghị chăm sóc", 6000, false), prescriptions(request), stops(request),
+                    request.getParameter("allergyChecked") != null, followUp(request), review(request));
             return "exam/" + id;
         }
         if ("task".equals(page)) {
@@ -459,7 +471,7 @@ public final class CareServlet extends HttpServlet {
         String action = field(request, "action", 20, true);
         if ("editDraft".equals(action)) {
             permit(account.role() == Role.MANAGER);
-            care.editDraft(id, draft(request, true, true));
+            care.editDraft(id, draft(request, true));
             return "plan/" + id + "?updated=editDraft";
         }
         if ("deleteDraft".equals(action)) {
@@ -490,12 +502,12 @@ public final class CareServlet extends HttpServlet {
             LocalDateTime at = Validation.dateTime(field(request, "at", 16, true), Message.TASK_TIME_INVALID);
             care.assign(account, id, new CareTaskAssignment(number(request.getParameter("employee")),
                     field(request, "title", 150, true), type, field(request, "category", 30, true),
-                    field(request, "description", 4000, false), field(request, "shift", 12, true), at));
+                    field(request, "description", 4000, false), CareService.shiftAt(at.toLocalTime()), at));
             return "plan/" + id + "/tasks?updated=assign#care-tasks";
         }
         return "plan/" + care.transition(account, id, action,
                 "feedback".equals(action) ? familyFeedback(request) : null,
-                "revise".equals(action) ? draft(request, false) : null);
+                "revise".equals(action) ? draft(request, true) : null);
     }
 
     private static String familyFeedback(HttpServletRequest request) {
@@ -532,15 +544,14 @@ public final class CareServlet extends HttpServlet {
     private String schedule(HttpServletRequest request, Account account) throws SQLException {
         String action = field(request, "action", 10, true);
         switch (action) {
-            case "create" -> exams.create(account, number(request.getParameter("resident")),
-                    field(request, "type", 10, true), examTime(request), number(request.getParameter("doctor")));
+            case "create" -> exams.create(account, resident(request), examTime(request), doctor(request));
             case "update" -> {
-                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request),
-                        number(request.getParameter("doctor")))) {
+                if (!exams.reschedule(account, number(request.getParameter("exam")), examTime(request), doctor(request))) {
                     return "unchanged";
                 }
             }
             case "cancel" -> exams.cancel(account, number(request.getParameter("exam")));
+            case "urgent" -> exams.callNow(account, resident(request), doctor(request), reason(request));
             default -> throw new IllegalArgumentException(Message.EXAM_ACTION_INVALID);
         }
         return action;
@@ -548,13 +559,16 @@ public final class CareServlet extends HttpServlet {
 
     /**
      * Medicine lines from the exam form. Each line is a set of parameters ending in its row number, for example
-     * medName1, medDose1, medTimes1 ("08:00, 20:00"). Lines without a medicine name are ignored.
+     * medName1, medDose1, medTimes1 ("08:00, 20:00"). Blank lines are ignored; a line with only some
+     * fields filled in (a dose but no name, say) is rejected so nothing the doctor typed is silently lost.
      */
     private static List<PrescriptionDraft> prescriptions(HttpServletRequest request) {
         var drafts = new ArrayList<PrescriptionDraft>();
         for (int row = 1; row <= MAX_MEDICINES; row++) {
             String name = Validation.trimmed(request.getParameter("medName" + row));
-            if (name.isEmpty()) {
+            if (name.isEmpty() && Validation.trimmed(request.getParameter("medDose" + row)).isEmpty()
+                    && Validation.trimmed(request.getParameter("medStrength" + row)).isEmpty()
+                    && Validation.trimmed(request.getParameter("medNote" + row)).isEmpty()) {
                 continue;
             }
             String invalid = Message.MED_ROW_INVALID.formatted(row);
@@ -584,30 +598,74 @@ public final class CareServlet extends HttpServlet {
         return drafts;
     }
 
-    /** Current prescriptions the doctor ticked to stop. */
+    /** Current prescriptions to stop: ticked on most exams, or answered "Ngưng" on a periodic or follow-up exam. */
     private static List<Integer> stops(HttpServletRequest request) {
+        var stops = new LinkedHashSet<Integer>();
         var values = request.getParameterValues("stop");
-        return values == null ? List.of() : Arrays.stream(values).map(CareServlet::number).distinct().toList();
+        if (values != null) {
+            Arrays.stream(values).map(CareServlet::number).forEach(stops::add);
+        }
+        request.getParameterMap().forEach((name, answer) -> {
+            if (REVIEWED_MED.matcher(name).matches() && "stop".equals(answer[0])) {
+                stops.add(number(name.substring("review".length())));
+            }
+        });
+        return List.copyOf(stops);
+    }
+
+    /** A periodic or follow-up exam's answers: keep or adjust the care plan, and each current medicine answered. */
+    private static CareService.Review review(HttpServletRequest request) {
+        var medicines = new HashSet<Integer>();
+        for (String name : request.getParameterMap().keySet()) {
+            if (REVIEWED_MED.matcher(name).matches()) {
+                medicines.add(number(name.substring("review".length())));
+            }
+        }
+        return new CareService.Review(Validation.trimmed(request.getParameter("plan")), medicines);
+    }
+
+    static String reason(HttpServletRequest request) {
+        return Validation.text(request.getParameter("reason"), MAX_REASON, true, Message.EXAM_REASON_REQUIRED.formatted(MAX_REASON));
+    }
+
+    /** The optional follow-up on the exam form: all fields empty means none, otherwise all three are needed. */
+    private static CareService.FollowUp followUp(HttpServletRequest request) {
+        if (Validation.trimmed(request.getParameter("followUpDate")).isEmpty()
+                && Validation.trimmed(request.getParameter("followUpTime")).isEmpty()
+                && Validation.trimmed(request.getParameter("followUpReason")).isEmpty()) {
+            return null;
+        }
+        return new CareService.FollowUp(slot(request, "followUp"),
+                Validation.text(request.getParameter("followUpReason"), MAX_REASON, true,
+                        Message.EXAM_REASON_REQUIRED.formatted(MAX_REASON)));
+    }
+
+    /** The resident picked in an exam form; shared with the urgent call on the health page. */
+    static int resident(HttpServletRequest request) {
+        return Validation.positiveId(request.getParameter("resident"), Message.EXAM_RESIDENT_REQUIRED);
+    }
+
+    /** The doctor picked in an exam form; shared with the urgent call on the health page. */
+    static int doctor(HttpServletRequest request) {
+        return Validation.positiveId(request.getParameter("doctor"), Message.EXAM_DOCTOR_REQUIRED);
     }
 
     private static LocalDateTime examTime(HttpServletRequest request) {
-        return Validation.dateTime(field(request, "at", 16, true), Message.EXAM_TIME_INVALID);
+        return slot(request, "at");
     }
 
-    /** Plan title and description, plus dates when a new plan is created. Dates cannot be in the past. */
-    private static CarePlanDraft draft(HttpServletRequest request, boolean withDates) {
-        return draft(request, withDates, false);
+    /** The date and slot fields of exam-time.jspf, joined into one time. */
+    private static LocalDateTime slot(HttpServletRequest request, String name) {
+        String date = Validation.trimmed(request.getParameter(name + "Date"));
+        String time = Validation.trimmed(request.getParameter(name + "Time"));
+        return Validation.dateTime(date + "T" + time, Message.EXAM_TIME_INVALID);
     }
 
-    private static CarePlanDraft draft(HttpServletRequest request, boolean withDates, boolean allowExistingDates) {
-        LocalDate starts = null;
-        LocalDate ends = null;
-        if (withDates) {
-            starts = Validation.date(field(request, "starts", 10, true), Message.PLAN_DATES_INVALID);
-            ends = Validation.date(field(request, "ends", 10, true), Message.PLAN_DATES_INVALID);
-            if ((!allowExistingDates && starts.isBefore(LocalDate.now(CenterTime.ZONE))) || ends.isBefore(starts)) {
-                throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
-            }
+    private static CarePlanDraft draft(HttpServletRequest request, boolean allowExistingDates) {
+        LocalDate starts = Validation.date(field(request, "starts", 10, true), Message.PLAN_DATES_INVALID);
+        LocalDate ends = Validation.date(field(request, "ends", 10, true), Message.PLAN_DATES_INVALID);
+        if ((!allowExistingDates && starts.isBefore(LocalDate.now(CenterTime.ZONE))) || ends.isBefore(starts)) {
+            throw new IllegalArgumentException(Message.PLAN_DATES_PAST);
         }
         return new CarePlanDraft(field(request, "title", 150, true),
                 field(request, "description", 6000, true), starts, ends);
@@ -615,6 +673,12 @@ public final class CareServlet extends HttpServlet {
 
     private static String field(HttpServletRequest request, String key, int max, boolean required) {
         return Validation.text(request.getParameter(key), max, required, Message.CARE_FIELD_INVALID);
+    }
+
+    /** A text box of the exam form; the error names the box, since the form has several. */
+    private static String examField(HttpServletRequest request, String key, String label, int max, boolean required) {
+        String message = required ? Message.EXAM_TEXT_REQUIRED : Message.EXAM_TEXT_TOO_LONG;
+        return Validation.text(request.getParameter(key), max, required, message.formatted(label, max));
     }
 
     private static int number(String value) {
@@ -633,7 +697,10 @@ public final class CareServlet extends HttpServlet {
                 request.getParameter("q")));
         String status = taskStatusValue(Objects.toString(request.getParameter("listStatus"),
                 request.getParameter("status")));
+        String category = Objects.toString(request.getParameter("category"), "");
         return "/care/task/" + taskId + "?week=" + weekStart(request)
+                + ("list".equals(request.getParameter("layout")) ? "&layout=list" : "")
+                + (Constants.CARE_CATEGORIES.contains(category) ? "&category=" + category : "")
                 + (search.isEmpty() ? "" : "&q=" + URLEncoder.encode(search, StandardCharsets.UTF_8))
                 + ("ALL".equals(status) ? "" : "&status=" + URLEncoder.encode(status, StandardCharsets.UTF_8))
                 + "&updated=" + updated + "#task-report";

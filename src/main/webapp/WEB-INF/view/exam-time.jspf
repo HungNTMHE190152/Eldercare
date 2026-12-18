@@ -1,0 +1,10 @@
+<%@ page pageEncoding="UTF-8" %>
+<%-- Exam date plus a list of valid 30-minute slots in 24-hour time, instead of the browser's date-time picker
+     (which may show AM/PM and allows lunch or after-hours times).
+     Needs slotName (parameter prefix), slotWhat (label word), slotDate, slotTime and slotRequired set before the include. --%>
+<label>Ngày ${slotWhat}<input name="${slotName}Date" type="date" min="${fn:substring(now, 0, 10)}" value="<c:out value='${slotDate}'/>" ${slotRequired ? 'required' : ''}></label>
+<label>Giờ ${slotWhat}<select name="${slotName}Time" ${slotRequired ? 'required' : ''}>
+    <option value="">Chọn giờ</option>
+    <optgroup label="Buổi sáng"><c:forEach items="${ExamService.SLOTS}" var="slot"><c:if test="${slot.hour < 12}"><option ${slot.toString() == slotTime ? 'selected' : ''}>${slot}</option></c:if></c:forEach></optgroup>
+    <optgroup label="Buổi chiều (nghỉ trưa ${ExamService.LUNCH_START}–${ExamService.LUNCH_END})"><c:forEach items="${ExamService.SLOTS}" var="slot"><c:if test="${slot.hour >= 12}"><option ${slot.toString() == slotTime ? 'selected' : ''}>${slot}</option></c:if></c:forEach></optgroup>
+</select></label>

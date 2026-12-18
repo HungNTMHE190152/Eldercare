@@ -1,0 +1,8 @@
+<%@ page pageEncoding="UTF-8" %>
+<div data-shift-preview>
+    <strong>Ca làm việc</strong>
+    <output style="display:block" aria-live="polite">Tự xác định theo giờ thực hiện</output>
+    <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
+        <span hidden data-start="${shift.value}" data-end="${CareService.SHIFT_ENDS[shift.key]}">${states[shift.key]} · ${shift.value}–${CareService.SHIFT_ENDS[shift.key]}</span>
+    </c:forEach>
+</div>

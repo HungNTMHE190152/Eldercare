@@ -2,7 +2,8 @@
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <c:set var="careRoot" value="${pageContext.request.contextPath}/care"/>
-<c:set var="shifts" value="${{'Morning':'Ca sáng (06:00–14:00)','Afternoon':'Ca chiều (14:00–22:00)','Night':'Ca đêm (22:00–06:00)'}}"/>
+<%@ page import="com.eldercare.service.CareService" %>
+<c:set var="states" value="${{'Morning':'Ca sáng','Afternoon':'Ca chiều','Night':'Ca tối'}}"/>
 <c:set var="taskLabels" value="${{'PENDING':'Chờ thực hiện','IN_PROGRESS':'Đang thực hiện','CANCELLED':'Đã hủy','COMPLETED':'Đã hoàn thành','NOT_COMPLETED':'Chưa hoàn thành','DEFERRED':'Đề nghị chuyển ca'}}"/>
 <!doctype html>
 <html lang="vi">
@@ -17,7 +18,7 @@
 <main class="shell portal">
     <div class="workflow-toolbar">
         <div><p class="eyebrow">Chăm sóc</p><h1>Điều phối phân công theo ca</h1></div>
-        <a class="button button-outline" href="${careRoot}">Kế hoạch chăm sóc</a>
+        <a class="button button-outline" href="${careRoot}?view=plans">Kế hoạch chăm sóc</a>
     </div>
     <c:if test="${not empty error}"><p class="error" role="alert"><c:out value="${error}"/></p></c:if>
     <c:if test="${not empty param.saved and empty error}"><p class="notice" role="status">Đã cập nhật phân công.</p></c:if>
@@ -30,8 +31,8 @@
                 <label>Ngày bắt đầu ca<input name="day" type="date" value="${boardDay}" required></label>
                 <label>Ca làm<select name="shiftFilter">
                     <option value="">Tất cả ca</option>
-                    <c:forEach items="${shifts}" var="shift">
-                        <option value="${shift.key}" ${param.shiftFilter == shift.key ? 'selected' : ''}><c:out value="${shift.value}"/></option>
+                    <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
+                        <option value="${shift.key}" ${param.shiftFilter == shift.key ? 'selected' : ''}>${states[shift.key]} (${shift.value}–${CareService.SHIFT_ENDS[shift.key]})</option>
                     </c:forEach>
                 </select></label>
                 <label>Nhân viên<select name="staffFilter">
@@ -55,7 +56,7 @@
                         <dt>Kế hoạch</dt><dd><a href="${careRoot}/plan/${task.planId}"><c:out value="${task.planTitle}"/></a>
                             · <a href="${careRoot}/plan/${task.planId}/tasks#task-${task.id}">Phân công của kế hoạch</a></dd>
                         <dt>Ngày giờ thực hiện</dt><dd><fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></dd>
-                        <dt>Ca làm</dt><dd><c:out value="${shifts[task.shift]}" default="${task.shift}"/> · ${task.shiftStart}–${task.shiftEnd}</dd>
+                        <dt>Ca làm</dt><dd><c:out value="${states[task.shift]}" default="${task.shift}"/> · ${task.shiftStart}–${task.shiftEnd}</dd>
                         <dt>Người được giao</dt><dd><c:out value="${task.staff}"/></dd>
                         <dt>Khu vực</dt><dd><c:out value="${task.location}" default="—"/></dd>
                     </dl>
@@ -79,11 +80,7 @@
                                     </select></label>
                                     <label>Ngày giờ thực hiện<input type="datetime-local" name="at" required
                                          value="<c:out value='${editing ? param.at : task.localTime}'/>"></label>
-                                    <label>Ca làm<select name="shift" required>
-                                        <c:forEach items="${shifts}" var="shift">
-                                            <option value="${shift.key}" ${(editing ? param.shift : task.shift) == shift.key ? 'selected' : ''}><c:out value="${shift.value}"/></option>
-                                        </c:forEach>
-                                    </select></label>
+                                    <%@ include file="care-shift-output.jspf" %>
                                 </div>
                                 <button class="button" type="submit">Lưu điều phối</button>
                             </form>
@@ -106,5 +103,6 @@
         <c:if test="${visibleCount == 0}"><p>Không có công việc phù hợp cho ngày và bộ lọc đã chọn.</p></c:if>
     </section>
 </main>
+<script src="${pageContext.request.contextPath}/assets/js/care-assignment.js?v=7" defer></script>
 </body>
 </html>

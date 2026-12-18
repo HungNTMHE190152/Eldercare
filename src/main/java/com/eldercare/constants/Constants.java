@@ -12,12 +12,16 @@ public final class Constants {
     private Constants() {}
 
     // Input limits
-    public static final Pattern EMAIL = Pattern.compile("[^\\s@]+@[^\\s@]+\\.[^\\s@]+");
+    public static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
     public static final int MAX_NAME = 150;
     public static final int MAX_EMAIL = 254;
     public static final int MAX_PHONE = 20;
+    /** 2-150 letters, spaces and . ' - (a title such as "BS." is allowed), starting with a letter. */
+    public static final Pattern PERSON_NAME = Pattern.compile("\\p{L}[\\p{L}\\p{M} .'-]{1,149}");
+    /** Vietnamese number: 0 or +84, then 9 digits (mobile) or 10 digits (landline), not starting with 0. */
+    public static final Pattern PHONE = Pattern.compile("(0|\\+84)[1-9][0-9]{8,9}");
     public static final Pattern CCCD = Pattern.compile("[0-9]{12}");
-    public static final int MIN_PASSWORD = 15;
+    public static final int MIN_PASSWORD = 8;
     public static final int MAX_PASSWORD = 128;
     public static final int OTP_LENGTH = 6;
     public static final int OTP_VALID_MINUTES = 10;
@@ -38,6 +42,12 @@ public final class Constants {
     // Admissions
     public static final int BED_RESERVATION_HOURS = 72;
     public static final int VAT_PERCENT = 10;
+    public static final int MIN_ELDERLY_AGE = 50;
+    public static final int MAX_ELDERLY_AGE = 120;
+    public static final int MAX_FUTURE_ADMISSION_MONTHS = 12;
+    public static final List<String> FIXED_BUILDINGS = List.of("Tòa A", "Tòa B");
+    public static final List<Integer> FIXED_FLOORS = List.of(1, 2, 3);
+    public static final List<Integer> STAY_TERM_MONTHS = List.of(1, 2, 3, 6, 12);
     public static final Set<String> GENDERS = Set.of("Nam", "Nữ", "Khác");
     public static final Map<String, String> ADMISSION_STATUS_LABELS = Map.ofEntries(
             Map.entry("PENDING", "Chờ xác minh hồ sơ"),
@@ -54,6 +64,14 @@ public final class Constants {
             Map.entry("CANCELLED", "Đã hủy"));
     /** Statuses a manager cannot see because staff have not verified the documents yet. */
     public static final Set<String> UNVERIFIED_ADMISSIONS = Set.of("PENDING", "NEEDS_DOCUMENTS");
+    public static final Map<String, String> TRANSFER_STATUS_LABELS = Map.of(
+            "PENDING", "Chờ nhân viên chọn giường",
+            "UNDER_REVIEW", "Chờ quản lý duyệt",
+            "AWAITING_FAMILY", "Chờ gia đình / cư dân xác nhận",
+            "AWAITING_PAYMENT", "Chờ thanh toán nâng cấp",
+            "APPROVED", "Đã đổi phòng",
+            "REJECTED", "Đã từ chối",
+            "CANCELLED", "Đã hủy");
 
     // Initial payment
     public static final Set<String> PAYMENT_METHODS = Set.of("CASH", "BANK_TRANSFER");
@@ -83,4 +101,13 @@ public final class Constants {
             "DRAFT", "Chờ Staff gửi", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
             "REVISION_REQUIRED", "Cần bổ sung", "APPROVED", "Đã phê duyệt", "PUBLISHED", "Đã công bố");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
+
+    // Scheduled video calls (SW05)
+    public static final Map<String, String> VIDEO_CALL_STATUS_LABELS = Map.of(
+            "PENDING", "Chờ sắp xếp",
+            "SCHEDULED", "Đã lên lịch",
+            "IN_PROGRESS", "Đang gọi",
+            "COMPLETED", "Đã hoàn thành",
+            "CANCELLED", "Đã hủy",
+            "MISSED", "Bỏ lỡ cuộc gọi");
 }

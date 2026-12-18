@@ -106,9 +106,17 @@ public final class AdminUsersServlet extends HttpServlet {
             String email = Validation.trimmed(request.getParameter("email")).toLowerCase(Locale.ROOT);
             String phone = Validation.trimmed(request.getParameter("phone"));
             String password = Validation.raw(request.getParameter("password"));
-            if (!Constants.INTERNAL_ROLES.contains(role) || name.isEmpty() || name.length() > Constants.MAX_NAME
-                    || !Validation.isEmail(email) || phone.length() > Constants.MAX_PHONE
-                    || !Validation.isPasswordLength(password) || !password.equals(request.getParameter("confirmPassword"))) {
+            if (!Constants.INTERNAL_ROLES.contains(role)) {
+                throw new IllegalArgumentException(Message.INVALID_ACTION);
+            }
+            if (!Validation.isPersonName(name)) {
+                throw new IllegalArgumentException(Message.NAME_INVALID);
+            }
+            if (!Validation.isOptionalPhone(phone)) {
+                throw new IllegalArgumentException(Message.PHONE_INVALID);
+            }
+            if (!Validation.isEmail(email)
+                    || !Validation.isValidPassword(password) || !password.equals(request.getParameter("confirmPassword"))) {
                 throw new IllegalArgumentException(Message.ACCOUNT_FORM_INVALID.formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
             }
             boolean created = accounts.create(name, email, phone, password, role, "Staff".equals(role) ? position(request) : null);

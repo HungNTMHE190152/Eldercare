@@ -4,6 +4,7 @@ import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
 import com.eldercare.model.Account;
 import com.eldercare.service.AccountService;
+import com.eldercare.service.ExamService;
 import com.eldercare.service.HealthService;
 import com.eldercare.service.MedicationService;
 import com.eldercare.utils.Validation;
@@ -35,6 +36,7 @@ public final class HealthServlet extends HttpServlet {
 
     private final AccountService accounts = new AccountService();
     private final HealthService health = new HealthService();
+    private final ExamService exams = new ExamService();
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException, ServletException {
@@ -92,6 +94,12 @@ public final class HealthServlet extends HttpServlet {
                         return;
                     }
                     try {
+                        if ("urgent".equals(request.getParameter("action"))) {
+                            exams.callNow(account, CareServlet.resident(request), CareServlet.doctor(request),
+                                    CareServlet.reason(request));
+                            View.redirect(request, response, "/care/health?called=1");
+                            return;
+                        }
                         int[] saved = process(request, account);
                         View.redirect(request, response, "/care/health?saved=" + saved[0] + "&alerts=" + saved[1]);
                         return;
@@ -103,7 +111,7 @@ public final class HealthServlet extends HttpServlet {
                             request.setAttribute("error", exception.getMessage());
                             request.setAttribute("errors", exception.errors());
                         }
-                    } catch (IllegalArgumentException exception) {
+                    } catch (IllegalArgumentException | IllegalStateException exception) {
                         response.setStatus(400);
                         request.setAttribute("error", exception.getMessage());
                     }
@@ -112,6 +120,7 @@ public final class HealthServlet extends HttpServlet {
                 }
             }
             health.page().forEach(request::setAttribute);
+            request.setAttribute("doctors", exams.doctors());
             request.setAttribute("csrf", csrf);
             request.setAttribute("account", account);
             request.setAttribute("now", LocalDateTime.now(com.eldercare.constants.CenterTime.ZONE).truncatedTo(ChronoUnit.MINUTES).toString());
