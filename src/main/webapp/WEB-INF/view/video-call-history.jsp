@@ -96,13 +96,24 @@
                                     <br><small><strong>Thực tế: <c:out value="${entry.actualDurationText}"/></strong></small>
                                 </c:if>
                             </td>
-                            <td><c:out value="${entry.staff}" default="—"/></td>
+                            <td>
+                                <c:choose>
+                                    <c:when test="${entry.directCallback}">Gọi trực tiếp</c:when>
+                                    <c:otherwise><c:out value="${entry.staff}" default="—"/></c:otherwise>
+                                </c:choose>
+                            </td>
                             <td><c:out value="${entry.elderlyConsentLabel}"/></td>
                             <td>
                                 <span class="workflow-status ${entry.status == 'COMPLETED' ? '' : 'vc-status-danger'}">
                                     <c:out value="${entry.statusLabel}"/>
                                 </span>
                                 <br><a class="quiet-link" href="${root}/${entry.id}"><small>Xem nhật ký →</small></a>
+                                <c:if test="${entry.canDirectCallback and (role == 'FAMILY' or role == 'ELDERLY')}">
+                                    <form method="post" action="${root}/${entry.id}" style="margin-top:.4rem">
+                                        <input type="hidden" name="csrf" value="${csrf}">
+                                        <button class="button button-small" name="action" value="recall" type="submit">Gọi lại trực tiếp</button>
+                                    </form>
+                                </c:if>
                             </td>
                         </tr>
                     </c:forEach>
