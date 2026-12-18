@@ -191,6 +191,7 @@ public final class CareService {
             for (var reading : readings) {
                 var flags = HealthThresholds.flags(reading);
                 reading.put("flags", flags);
+                reading.put("flagLabels", HealthThresholds.labels(reading));
                 abnormal += flags.size();
                 trimNumbers(reading);
             }
@@ -205,6 +206,7 @@ public final class CareService {
                 var latest = care.health(connection, resident);
                 for (var item : latest) {
                     item.put("flags", HealthThresholds.flags(item));
+                    item.put("flagLabels", HealthThresholds.labels(item));
                     trimNumbers(item);
                 }
                 data.put("baselineReadings", latest);
@@ -443,6 +445,7 @@ public final class CareService {
         var health = care.health(connection, id);
         for (var reading : health) {
             reading.put("flags", HealthThresholds.flags(reading));
+            reading.put("flagLabels", HealthThresholds.labels(reading));
             trimNumbers(reading);
         }
         return new LinkedHashMap<>(Map.of("resident", resident, "health", health,

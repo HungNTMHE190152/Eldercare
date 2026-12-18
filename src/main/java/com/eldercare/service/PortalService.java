@@ -162,7 +162,7 @@ public final class PortalService {
             int waiting = list(page.get("toReceive")).size();
             cards.add(new Card("Thuốc chờ nhận từ gia đình", waiting, "thuốc",
                     "Bác sĩ đã kê đơn, gia đình sẽ mang thuốc đến. Kiểm tra kỹ khi nhận.",
-                    "Không có thuốc nào chờ nhận.", "/medications", false));
+                    "Không có thuốc nào chờ nhận.", "/medications?tab=receive", false));
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE);
             int soon = (int) list(exams.board().get("exams")).stream()
                     .map(exam -> at(exam.get("scheduled")))

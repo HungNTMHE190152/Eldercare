@@ -48,17 +48,16 @@ public final class HealthService {
     /**
      * Measurement columns in file order: key, column name, minimum and maximum. The limits are the extremes reported in
      * living people, not normal ranges: they only catch typing mistakes, so a dangerous reading is saved and alerted
-     * (HealthThresholds), never refused. Heart: escape rhythm about 15, atrial flutter about 300. Pressure: shock about
-     * 40, a hypertensive emergency over 350. Temperature: severe hypothermia with vital signs down to 24 °C, heatstroke
-     * survived at 46.5 °C. Glucose: recovery after 13 mg/dL, hyperosmolar state survived at 2420 mg/dL.
+     * (HealthThresholds), never refused. Heart: elderly clinical range 30–140 bpm. Pressure: elderly clinical range
+     * 70–200 / 40–120 mmHg. Temperature: clinical thermometer range 32–43 °C. Glucose: recovery after 13 mg/dL, hyperosmolar state survived at 2420 mg/dL.
      */
     private static final List<Field> FIELDS = List.of(
-            new Field("heart", "Nhịp tim", "lần/phút", 15, 300),
-            new Field("systolic", "Huyết áp tâm thu", "mmHg", 40, 350),
-            new Field("diastolic", "Huyết áp tâm trương", "mmHg", 20, 250),
-            new Field("spo", "SpO2", "%", 50, 100),
-            new Field("temperature", "Nhiệt độ", "°C", 24, 47),
-            new Field("glucose", "Đường huyết", "mg/dL", 10, 2700));
+            new Field("heart", "Nhịp tim", "lần/phút", 30, 140),
+            new Field("systolic", "Huyết áp tâm thu", "mmHg", 70, 200),
+            new Field("diastolic", "Huyết áp tâm trương", "mmHg", 40, 120),
+            new Field("spo", "SpO2", "%", 85, 100),
+            new Field("temperature", "Nhiệt độ", "°C", 32, 43),
+            new Field("glucose", "Đường huyết", "mg/dL", 40, 400));
     public static final List<String> HEADER = List.of("Mã cư dân", "Họ tên", "Thời điểm đo (dd/MM/yyyy HH:mm)",
             "Nhịp tim (lần/phút)", "Huyết áp tâm thu (mmHg)", "Huyết áp tâm trương (mmHg)", "SpO2 (%)",
             "Nhiệt độ (°C)", "Đường huyết (mg/dL)");
@@ -101,6 +100,7 @@ public final class HealthService {
             var recent = health.recent(connection);
             for (var reading : recent) {
                 reading.put("flags", HealthThresholds.flags(reading));
+                reading.put("flagLabels", HealthThresholds.labels(reading));
                 reading.replaceAll((key, value) -> value instanceof BigDecimal number
                         ? number.stripTrailingZeros().toPlainString() : value);
             }
