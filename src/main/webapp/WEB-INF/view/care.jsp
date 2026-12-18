@@ -1,5 +1,5 @@
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" session="false" %>
-<%@ page import="com.eldercare.service.CareService, com.eldercare.service.MedicationService" %>
+<%@ page import="com.eldercare.service.CareService, com.eldercare.service.ExamService, com.eldercare.service.MedicationService, com.eldercare.constants.Message" %>
 <%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
@@ -36,7 +36,7 @@
 <main class="shell portal ${role == 'STAFF' and careView == 'tasks' ? 'staff-week-page' : ''}">
     <div class="workflow-toolbar workflow-toolbar-compact">
         <div>
-            <p class="eyebrow">${role == 'DOCTOR' ? 'Bác sĩ' : role == 'STAFF' ? 'Nhân viên chăm sóc' : role == 'MANAGER' ? 'Quản lý' : role == 'ELDERLY' ? 'Người già' : 'Người thân'}</p>
+            <c:if test="${role != 'DOCTOR'}"><p class="eyebrow">${role == 'STAFF' ? 'Nhân viên chăm sóc' : role == 'MANAGER' ? 'Quản lý' : role == 'ELDERLY' ? 'Người già' : 'Người thân'}</p></c:if>
             <h1><c:out value="${pageTitle}"/></h1>
         </div>
         <c:choose>
@@ -184,94 +184,7 @@
             </section>
         </c:when>
         <c:when test="${not empty exam}">
-            <c:set var="typeLabels" value="${{'INITIAL':'Khám ban đầu', 'PERIODIC':'Khám định kỳ', 'ADDITIONAL':'Khám bổ sung'}}"/>
-            <section class="workflow-card workflow-action">
-                <h2><c:out value="${exam.elderly}"/></h2>
-                <p>${typeLabels[exam.type]} · Lịch hẹn <fmt:formatDate value="${exam.scheduled}" pattern="dd/MM/yyyy HH:mm"/>
-                    <c:if test="${exam.status == 'COMPLETED'}"> · <span class="workflow-status">Đã khám</span></c:if></p>
-                <dl class="workflow-facts">
-                    <dt>Tuổi</dt><dd>${exam.age} tuổi · <c:out value="${exam.gender}"/></dd>
-                    <dt>Tiền sử bệnh</dt><dd><c:out value="${exam.history}" default="—"/></dd>
-                    <dt>Dị ứng</dt><dd><c:out value="${exam.allergies}" default="—"/></dd>
-                </dl>
-            </section>
-            <section class="workflow-card workflow-action">
-                <h2>Chỉ số sức khỏe ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám</h2>
-                <c:choose>
-                    <c:when test="${empty readings}"><p class="notice">Chưa có chỉ số nào trong ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ trước giờ khám.</p></c:when>
-                    <c:otherwise>
-                        <c:choose>
-                            <c:when test="${abnormalCount > 0}"><p class="error" role="status">Có ${abnormalCount} chỉ số vượt ngưỡng cảnh báo.</p></c:when>
-                            <c:otherwise><p class="notice">Các chỉ số trong ngưỡng bình thường.</p></c:otherwise>
-                        </c:choose>
-                        <div class="workflow-table-wrap"><table class="workflow-table">
-                            <thead><tr><th scope="col">Thời điểm</th><th scope="col">Nhịp tim (lần/phút)</th><th scope="col">Huyết áp (mmHg)</th><th scope="col">SpO2 (%)</th><th scope="col">Nhiệt độ (°C)</th><th scope="col">Đường huyết (mg/dL)</th></tr></thead>
-                            <tbody><c:forEach items="${readings}" var="reading"><tr>
-                                <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM/yyyy HH:mm"/></th>
-                                <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/></td>
-                                <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/></td>
-                                <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/></td>
-                                <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/></td>
-                                <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/></td>
-                            </tr></c:forEach></tbody>
-                        </table></div>
-                        <p>Ngưỡng cảnh báo: nhịp tim &lt;50 hoặc &gt;120; huyết áp tâm thu &lt;90 hoặc ≥180; tâm trương ≥110; SpO2 &lt;92; nhiệt độ &lt;35.5 hoặc ≥38.0; đường huyết &lt;70 hoặc &gt;250.</p>
-                    </c:otherwise>
-                </c:choose>
-            </section>
-            <c:if test="${not empty previous}">
-                <section class="workflow-card workflow-action">
-                    <h2>Lần khám trước</h2>
-                    <dl class="workflow-facts">
-                        <dt>Ngày khám</dt><dd><fmt:formatDate value="${previous.examined}" pattern="dd/MM/yyyy HH:mm"/> · ${typeLabels[previous.type]} · <c:out value="${previous.doctor}" default="—"/></dd>
-                        <dt>Chẩn đoán</dt><dd><c:out value="${previous.findings}" default="—"/></dd>
-                        <dt>Khuyến nghị</dt><dd><c:out value="${previous.recommendation}" default="—"/></dd>
-                    </dl>
-                </section>
-            </c:if>
-            <c:choose>
-                <c:when test="${exam.status == 'SCHEDULED'}">
-                    <form method="post" class="workflow-card workflow-action workflow-action-form">
-                        <h2>Kết quả khám</h2>
-                        <input type="hidden" name="csrf" value="${csrf}">
-                        <div class="workflow-fields">
-                            <label>Triệu chứng<textarea name="symptoms" maxlength="4000"><c:out value="${param.symptoms}"/></textarea></label>
-                            <label>Chẩn đoán<textarea name="findings" maxlength="4000" required><c:out value="${param.findings}"/></textarea></label>
-                            <label class="workflow-wide">Hướng điều trị<textarea name="treatment" maxlength="4000"><c:out value="${param.treatment}"/></textarea></label>
-                            <label class="workflow-wide">Khuyến nghị chăm sóc<textarea name="recommendation" rows="6" maxlength="6000" required><c:out value="${param.recommendation}"/></textarea></label>
-                        </div>
-                        <%@ include file="care-prescription.jspf" %>
-                        <button class="button" type="submit">Hoàn tất khám và gửi kết quả</button>
-                    </form>
-                </c:when>
-                <c:otherwise>
-                    <section class="workflow-card workflow-action">
-                        <h2>Kết quả khám</h2>
-                        <dl class="workflow-facts">
-                            <dt>Ngày khám</dt><dd><fmt:formatDate value="${exam.examined}" pattern="dd/MM/yyyy HH:mm"/></dd>
-                            <dt>Triệu chứng</dt><dd><c:out value="${exam.symptoms}" default="—"/></dd>
-                            <dt>Chẩn đoán</dt><dd><c:out value="${exam.findings}" default="—"/></dd>
-                            <dt>Hướng điều trị</dt><dd><c:out value="${exam.treatment}" default="—"/></dd>
-                            <dt>Khuyến nghị chăm sóc</dt><dd><c:out value="${exam.recommendation}" default="—"/></dd>
-                        </dl>
-                    </section>
-                    <section class="workflow-card workflow-action">
-                        <h2>Đơn thuốc</h2>
-                        <c:choose>
-                            <c:when test="${empty examMeds}"><p>Không kê thuốc.</p></c:when>
-                            <c:otherwise><div class="workflow-table-wrap"><table class="workflow-table">
-                                <thead><tr><th scope="col">Thuốc</th><th scope="col">Cách dùng</th><th scope="col">Hướng dẫn</th><th scope="col">Trạng thái</th></tr></thead>
-                                <tbody><c:forEach items="${examMeds}" var="med"><tr>
-                                    <th scope="row"><c:out value="${med.name}"/> <c:out value="${med.strength}"/></th>
-                                    <td><c:out value="${med.line}"/></td>
-                                    <td><c:out value="${med.instructions}" default="—"/></td>
-                                    <td><span class="workflow-status"><c:out value="${medStatuses[med.status]}"/></span></td>
-                                </tr></c:forEach></tbody>
-                            </table></div></c:otherwise>
-                        </c:choose>
-                    </section>
-                </c:otherwise>
-            </c:choose>
+            <%@ include file="care-exam-detail.jspf" %>
         </c:when>
         <c:when test="${taskPage}">
             <%@ include file="care-plan-assignment.jspf" %>
@@ -390,25 +303,33 @@
         </c:when>
         <c:when test="${role == 'DOCTOR'}">
             <section class="workflow-card workflow-action">
-                <h2>Chờ khám (${pending.size()})</h2>
+                <div class="care-card-head">
+                    <h2>Chờ khám (${pending.size()})</h2>
+                    <%@ include file="name-search.jspf" %>
+                </div>
                 <c:choose>
                     <c:when test="${empty pending}"><p>Không có lịch khám nào đang chờ bạn.</p></c:when>
                     <c:otherwise>
                         <div class="workflow-table-wrap"><table class="workflow-table">
                             <thead><tr><th scope="col">Giờ hẹn</th><th scope="col">Người cao tuổi</th><th scope="col">Phòng</th>
                                 <th scope="col">Loại khám</th><th scope="col">Chỉ số ${CareService.READINGS_BEFORE_EXAM_HOURS} giờ</th><th scope="col">Thao tác</th></tr></thead>
-                            <tbody><c:forEach items="${pending}" var="item"><tr>
+                            <tbody><c:forEach items="${pending}" var="item"><tr data-name="<c:out value='${item.elderly}'/>">
                                 <th scope="row"><fmt:formatDate value="${item.scheduled}" pattern="dd/MM HH:mm"/>
-                                    <c:if test="${item.today}"> <span class="workflow-status">Hôm nay</span></c:if></th>
+                                    <c:if test="${item.today}"> <span class="workflow-status">Hôm nay</span></c:if>
+                                    <c:choose>
+                                        <c:when test="${item.unfinished}"> <span class="workflow-status status-danger">Chưa ghi kết quả</span></c:when>
+                                        <c:when test="${not empty item.started}"> <span class="workflow-status status-warn">Đang khám</span></c:when>
+                                    </c:choose></th>
                                 <td><c:out value="${item.elderly}"/></td>
                                 <td><c:out value="${item.room}" default="—"/></td>
-                                <td>${item.type == 'INITIAL' ? 'Khám ban đầu' : item.type == 'PERIODIC' ? 'Khám định kỳ' : 'Khám bổ sung'}</td>
+                                <td><span class="${item.type == 'ADDITIONAL' ? 'workflow-status status-alert' : ''}">${ExamService.TYPES[item.type]}</span>
+                                    <c:if test="${not empty item.reason}"><br><small><c:out value="${item.reason}"/></small></c:if></td>
                                 <td><c:choose>
                                     <c:when test="${item.abnormal > 0}"><span class="workflow-status status-alert">${item.abnormal} chỉ số bất thường</span></c:when>
                                     <c:when test="${item.readings == 0}">Chưa có chỉ số</c:when>
                                     <c:otherwise>Bình thường</c:otherwise>
                                 </c:choose></td>
-                                <td><a class="button" href="${root}/exam/${item.id}">Khám</a></td>
+                                <td><a class="button" href="${root}/exam/${item.id}">${empty item.started ? 'Khám' : 'Tiếp tục'}</a></td>
                             </tr></c:forEach></tbody>
                         </table></div>
                     </c:otherwise>
@@ -422,10 +343,10 @@
                         <div class="workflow-table-wrap"><table class="workflow-table">
                             <thead><tr><th scope="col">Ngày khám</th><th scope="col">Người cao tuổi</th><th scope="col">Loại khám</th>
                                 <th scope="col">Chẩn đoán</th><th scope="col">Thao tác</th></tr></thead>
-                            <tbody><c:forEach items="${done}" var="item"><tr>
+                            <tbody><c:forEach items="${done}" var="item"><tr data-name="<c:out value='${item.elderly}'/>">
                                 <th scope="row"><fmt:formatDate value="${empty item.examined ? item.scheduled : item.examined}" pattern="dd/MM/yyyy"/></th>
                                 <td><c:out value="${item.elderly}"/></td>
-                                <td>${item.type == 'INITIAL' ? 'Khám ban đầu' : item.type == 'PERIODIC' ? 'Khám định kỳ' : 'Khám bổ sung'}</td>
+                                <td>${ExamService.TYPES[item.type]}</td>
                                 <td><c:out value="${item.findings}" default="—"/></td>
                                 <td><a href="${root}/exam/${item.id}">Xem</a></td>
                             </tr></c:forEach></tbody>
@@ -843,5 +764,6 @@
 <c:if test="${role == 'MANAGER'}">
     <script defer src="${pageContext.request.contextPath}/assets/js/care-draft-timetable.js?v=2"></script>
 </c:if>
+<%@ include file="adm-pdf-modal.jspf" %>
 </body>
 </html>

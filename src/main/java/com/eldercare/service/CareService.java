@@ -488,7 +488,7 @@ public final class CareService {
 
     // ---- Doctor ----
 
-    /** The doctor starts one of their pending exams, from its booked time on. */
+    /** Initial exams can start when the resident arrives, even before the booked time. */
     public void startExam(Account doctor, int exam) throws SQLException {
         transaction(connection -> {
             var row = required(care.findExam(connection, exam, doctor.id()));
@@ -497,7 +497,7 @@ public final class CareService {
             }
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE).withSecond(0).withNano(0);
             LocalDateTime booked = ((Timestamp) row.get("scheduled")).toLocalDateTime();
-            if (now.isBefore(booked)) {
+            if (!"INITIAL".equals(row.get("type")) && now.isBefore(booked)) {
                 throw new IllegalArgumentException(Message.EXAM_TOO_EARLY.formatted(booked.format(EXAM_TIME)));
             }
             check(care.startExam(connection, exam, doctor.id(), now), Message.EXAM_TAKEN);
@@ -516,14 +516,12 @@ public final class CareService {
                           boolean allergyChecked, FollowUp followUp, Review review) throws SQLException {
         transaction(connection -> {
             var row = required(care.findExam(connection, exam, doctor.id()));
-            // Periodic and follow-up results are only taken after "Bắt đầu khám"; the initial exam keeps its own flow.
-            if (!"INITIAL".equals(row.get("type")) && "SCHEDULED".equals(row.get("status"))
-                    && row.get("started") == null) {
+            if ("SCHEDULED".equals(row.get("status")) && row.get("started") == null) {
                 throw new IllegalStateException(Message.EXAM_NOT_STARTED);
             }
             int resident = (Integer) row.get("resident");
-            // Doctors do not book exams: each exam books the next one, unless one is already booked.
-            if (followUp == null && exams.nextExam(connection, resident, exam).isEmpty()) {
+            if (!"INITIAL".equals(row.get("type")) && followUp == null
+                    && exams.nextExam(connection, resident, exam).isEmpty()) {
                 throw new IllegalArgumentException(Message.EXAM_NEXT_REQUIRED);
             }
             boolean reviewing = REVIEW_TYPES.contains(row.get("type"));

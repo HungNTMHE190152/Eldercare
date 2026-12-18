@@ -154,21 +154,20 @@
                         <div class="exam-prescription" id="exam-prescription">
                             <%@ include file="care-prescription.jspf" %>
                         </div>
-                        <%-- Each exam books the next one, so this is required unless the resident already has one booked;
-                             the date defaults to one cycle from today. --%>
                         <c:set var="nextBooked" value="${not empty nextExam}"/>
-                        <details class="med-section fold" ${not nextBooked or not empty param.followUpDate ? 'open' : ''}>
-                            <summary>Hẹn tái khám <span class="fold-note">${nextBooked ? 'Không bắt buộc' : 'Bắt buộc'}</span></summary>
+                        <c:set var="slotRequired" value="${exam.type != 'INITIAL' and not nextBooked}"/>
+                        <details class="med-section fold" ${slotRequired or not empty param.followUpDate or not empty param.followUpTime or not empty param.followUpReason ? 'open' : ''}>
+                            <summary>Hẹn tái khám <span class="fold-note">${not slotRequired ? 'Không bắt buộc' : 'Bắt buộc'}</span></summary>
                             <c:choose>
                                 <c:when test="${nextBooked}"><p class="med-intro">Đã có lịch khám tiếp theo: <fmt:formatDate value="${nextExam.scheduled}" pattern="dd/MM/yyyy HH:mm"/> · <c:out value="${nextExam.doctor}"/>.
                                     Muốn gặp lại sớm hơn (ví dụ sau khám gấp), hãy chọn ngày giờ mới: lịch đó sẽ được dời và giao cho bạn.</p></c:when>
                                 <c:otherwise><p class="med-intro">Hẹn lần khám tiếp theo với chính bạn; quản lý, điều dưỡng và gia đình sẽ được báo.</p></c:otherwise>
                             </c:choose>
                             <div class="workflow-fields">
-                            <c:set var="slotName" value="followUp"/><c:set var="slotWhat" value="tái khám"/><c:set var="slotRequired" value="${not nextBooked}"/>
-                            <c:set var="slotDate" value="${not empty param.followUpDate or nextBooked ? param.followUpDate : nextDate}"/><c:set var="slotTime" value="${param.followUpTime}"/>
+                            <c:set var="slotName" value="followUp"/><c:set var="slotWhat" value="tái khám"/>
+                            <c:set var="slotDate" value="${not empty param.followUpDate or not slotRequired ? param.followUpDate : nextDate}"/><c:set var="slotTime" value="${param.followUpTime}"/>
                             <%@ include file="exam-time.jspf" %>
-                            <label>Lý do tái khám<input name="followUpReason" maxlength="500" ${nextBooked ? '' : 'required'} placeholder="Ví dụ: kiểm tra lại huyết áp sau 1 tuần dùng thuốc" value="<c:out value='${not empty param.followUpReason or nextBooked ? param.followUpReason : "Khám sức khỏe định kỳ"}'/>"></label>
+                            <label>Lý do tái khám<input name="followUpReason" maxlength="500" ${slotRequired ? 'required' : ''} placeholder="Ví dụ: kiểm tra lại huyết áp sau 1 tuần dùng thuốc" value="<c:out value='${not empty param.followUpReason or not slotRequired ? param.followUpReason : "Khám sức khỏe định kỳ"}'/>"></label>
                             </div>
                         </details>
                         <div class="exam-submit"><button class="button" type="submit">Hoàn tất khám và gửi kết quả</button></div>
