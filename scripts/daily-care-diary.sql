@@ -146,7 +146,7 @@ IF COL_LENGTH('dbo.DailyResidentDiaries', 'StaffEditedAt') IS NULL
     ALTER TABLE dbo.DailyResidentDiaries ADD StaffEditedAt DATETIME2 NULL;
 GO
 
-/* Make sure tasks created before this migration also have their one-per-resident/day draft. */
+/* Ensure planned activities have one full-day diary per resident and date. */
 INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,Status)
 SELECT DISTINCT p.ElderlyID,CAST(t.ScheduledTime AS date),'DRAFT'
 FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID

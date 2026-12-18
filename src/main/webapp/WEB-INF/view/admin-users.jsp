@@ -23,7 +23,7 @@
             <form class="workflow-action-form" method="post">
                 <input type="hidden" name="csrf" value="${csrf}">
                 <div class="workflow-fields">
-                    <label>Họ và tên<input name="name" autocomplete="off" minlength="2" maxlength="150" pattern="\p{L}[\p{L}\p{M} .'\-]+" value="<c:out value='${param.name}'/>" required></label>
+                    <label>Họ và tên<input name="name" autocomplete="off" maxlength="150" value="<c:out value='${param.name}'/>" required></label>
                     <label>Email<input name="email" type="email" autocomplete="off" maxlength="254" value="<c:out value='${param.email}'/>" required></label>
                     <label>Vai trò<select name="role" required>
                         <c:forEach items="${internalRoles}" var="role"><option value="${role}" ${param.role == role ? 'selected' : ''}><c:out value="${roleLabels[role]}"/></option></c:forEach>
@@ -31,37 +31,14 @@
                     <label>Chức vụ <small>Dành cho vai trò Nhân viên</small><select name="position">
                         <c:forEach items="${positions}" var="position"><option value="${position}" ${param.position == position ? 'selected' : ''}><c:out value="${positionLabels[position]}"/></option></c:forEach>
                     </select></label>
-                    <label>Số điện thoại <small>Không bắt buộc — 0 hoặc +84</small><input name="phone" type="tel" maxlength="13" pattern="(0|\+84)[1-9][0-9]{8,9}" value="<c:out value='${param.phone}'/>"></label>
+                    <label>Số điện thoại <small>Không bắt buộc</small><input name="phone" type="tel" maxlength="20" value="<c:out value='${param.phone}'/>"></label>
                     <div class="workflow-wide workflow-fields">
-                        <label>Mật khẩu <small>Ít nhất 8 ký tự, 1 chữ hoa, 1 ký tự đặc biệt</small><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-                        <label>Nhập lại mật khẩu<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+                        <label>Mật khẩu <small>15 đến 128 ký tự</small><input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
+                        <label>Nhập lại mật khẩu<input name="confirmPassword" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
                     </div>
                 </div>
                 <button class="button" name="action" value="create">Tạo tài khoản</button>
             </form>
-        </section>
-        <section class="workflow-card workflow-action">
-            <h2>Cấp tài khoản cư dân</h2>
-            <c:choose>
-                <c:when test="${empty unlinkedResidents}"><p>Chưa có cư dân mới vào ở cần cấp tài khoản.</p></c:when>
-                <c:otherwise>
-                    <form class="workflow-action-form" method="post">
-                        <input type="hidden" name="csrf" value="${csrf}">
-                        <div class="workflow-fields">
-                            <label>Hồ sơ cư dân<select name="id" required>
-                                <option value="">Chọn cư dân</option>
-                                <c:forEach items="${unlinkedResidents}" var="resident">
-                                    <option value="${resident.id}" ${param.id == resident.id.toString() ? 'selected' : ''}><c:out value="${resident.name}"/> · #${resident.id}</option>
-                                </c:forEach>
-                            </select></label>
-                            <label>Email đăng nhập<input name="email" type="email" maxlength="254" autocomplete="off" required></label>
-                            <label>Mật khẩu <small>Ít nhất 8 ký tự, 1 chữ hoa, 1 ký tự đặc biệt</small><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-                            <label>Nhập lại mật khẩu<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
-                        </div>
-                        <button class="button" name="action" value="createResident">Tạo tài khoản cư dân</button>
-                    </form>
-                </c:otherwise>
-            </c:choose>
         </section>
         <section class="workflow-action">
             <div class="workflow-toolbar">

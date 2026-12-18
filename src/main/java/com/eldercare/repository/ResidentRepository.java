@@ -162,12 +162,31 @@ public final class ResidentRepository {
     public Map<String, Object> request(Account actor, int id) throws SQLException {
         try (var c = Database.connect()) {
             var request = required(one(c, REQUESTS + " AND q.RequestID=?", id));
-            var stay = staySummary(c, actor, (Integer)request.get("root"));
+            int root = (Integer) request.get("root");
+            var stay = actor.isAdmissionsOperator()
+                    ? staySummary(c, actor, root) : visibleStay(c, actor, root);
             request.put("stay", stay);
             request.put("roomType", AdmissionService.formatRoomTypeVi((String)request.get("roomType")));
-            if (actor.role() == Role.STAFF && "APPROVED".equals(request.get("status"))
-                    && "DISCHARGE".equals(request.get("type"))) {
-                request.put("balances", stay.get("balances"));
+            if (actor.role() == Role.STAFF && "APPROVED".equals(request.get("status"))) {
+                if ("TRANSFER".equals(request.get("type"))) {
+                    request.put("beds", rows(c, """
+                            SELECT b.BedID AS id,CONCAT(f.BuildingName,N' · Tầng ',f.FloorNumber,
+                                   N' · Phòng ',rm.RoomNumber,N' · Giường ',b.BedNumber) AS label
+                            FROM dbo.Beds b JOIN dbo.Rooms rm ON rm.RoomID=b.RoomID
+                            JOIN dbo.FacilityLocations f ON f.FloorID=rm.FloorID
+                            WHERE b.Status='AVAILABLE' AND rm.Status='AVAILABLE' AND f.Status='ACTIVE' AND rm.RoomTypeID=?
+                              AND NOT EXISTS (SELECT 1 FROM dbo.ResidencyRecords r WHERE r.BedID=b.BedID AND r.Status IN ('ACTIVE','RESERVED'))
+                              AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                              CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                              WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                                AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                                AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                                AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))
+                            ORDER BY f.BuildingName,f.FloorNumber,rm.RoomNumber,b.BedNumber
+                            """, request.get("roomTypeId")));
+                } else if ("DISCHARGE".equals(request.get("type"))) {
+                    request.put("balances", stay.get("balances"));
+                }
             }
             return request;
         }
@@ -285,6 +304,38 @@ public final class ResidentRepository {
         update(c, "UPDATE dbo.Contracts SET EndDate=? WHERE ContractID=?", newEnd, stay.get("contractId"));
         update(c, "UPDATE dbo.ResidencyRecords SET PlannedEndDate=? WHERE ResidencyID=?", newEnd, stay.get("stayId"));
         StayLifecycle.billCycles(c,(int)stay.get("id"),today);
+    }
+
+    private static void transfer(Connection c, Map<String, Object> stay, Map<String, Object> request, int staff,
+                                 Integer bed, LocalDateTime now) throws SQLException {
+        if (bed == null || !now.toLocalDate().isBefore(date(stay.get("ends")))) {
+            throw new IllegalStateException("Chọn giường mới trong thời hạn hợp đồng.");
+        }
+        if (update(c, """
+                UPDATE b SET Status='OCCUPIED' FROM dbo.Beds b
+                JOIN dbo.Rooms rm ON rm.RoomID=b.RoomID JOIN dbo.FacilityLocations f ON f.FloorID=rm.FloorID
+                WHERE b.BedID=? AND b.Status='AVAILABLE' AND rm.Status='AVAILABLE' AND f.Status='ACTIVE' AND rm.RoomTypeID=?
+                  AND NOT EXISTS (SELECT 1 FROM dbo.ResidencyRecords r WHERE r.BedID=b.BedID AND r.Status IN ('ACTIVE','RESERVED'))
+                  AND NOT EXISTS (SELECT 1 FROM dbo.Notifications issue
+                                  CROSS APPLY (SELECT CASE WHEN ISJSON(issue.Content)=1 THEN issue.Content ELSE N'{}' END AS safeContent) safe
+                                  WHERE issue.NotificationType='EQUIPMENT_ISSUE'
+                                    AND JSON_VALUE(safe.safeContent,'$.resourceType')='BED'
+                                    AND TRY_CONVERT(int,JSON_VALUE(safe.safeContent,'$.resourceId'))=b.BedID
+                                    AND JSON_VALUE(safe.safeContent,'$.issueStatus') IN ('PENDING','IN_PROGRESS','WAITING_INSPECTION'))
+                """, bed, request.get("roomTypeId")) != 1) {
+            throw new IllegalStateException("Giường đã chọn không còn trống hoặc không đúng loại phòng đã duyệt.");
+        }
+        closeStay(c, stay, "TRANSFERRED", "Chuyển phòng theo yêu cầu #" + request.get("id"), now);
+        int next = insert(c, """
+                INSERT INTO dbo.ResidencyRecords (ElderlyID,RequestID,BedID,AssignedBy,StartDate,PlannedEndDate,CheckedInAt,Status)
+                OUTPUT inserted.ResidencyID VALUES (?,?,?,?,?,?,?,'ACTIVE')
+                """, stay.get("elderlyId"), request.get("id"), bed, staff, now, stay.get("ends"), now);
+        update(c, "UPDATE dbo.Contracts SET ResidencyID=? WHERE ContractID=?", next, stay.get("contractId"));
+        update(c, "UPDATE dbo.AdmissionRequests SET RequestedBedID=? WHERE RequestID=?", bed, request.get("id"));
+        update(c, """
+                INSERT INTO dbo.RequestServices (RequestID,ServiceID,AgreedMonthlyPrice)
+                SELECT ?,ServiceID,AgreedMonthlyPrice FROM dbo.RequestServices WHERE RequestID=?
+                """, request.get("id"), stay.get("id"));
     }
 
     private static void discharge(Connection c, Map<String, Object> stay, String note, boolean confirmed, LocalDateTime now)

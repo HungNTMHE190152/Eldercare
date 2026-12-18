@@ -134,7 +134,7 @@ Lệnh dùng Windows Authentication của người đang mở terminal. Đăng n
 4. **Quản lý** phân từng công việc theo ca, thời điểm và chức vụ. Khu vực lấy theo phòng hiện tại của cư dân. Hệ thống kiểm tra tài khoản, kỳ lưu trú, khung giờ, khu vực, ca chồng lấn và công việc cùng thời điểm. Với ca đêm, công việc sau nửa đêm thuộc ca bắt đầu ngày hôm trước.
 5. **Staff – Chăm sóc** hoặc **Staff – Điều dưỡng** nhận thông báo trong hệ thống và xem phân công ở **Công việc chăm sóc được giao**. Admin tạo các tài khoản với chức vụ tương ứng.
 
-## Equipment Management
+## Cơ sở vật chất và thiết bị
 
 Chạy migration trên database hiện tại để hỗ trợ phân bổ thiết bị theo tầng.
 
@@ -142,8 +142,9 @@ Chạy migration trên database hiện tại để hỗ trợ phân bổ thiết
 sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/equipment-management.sql
 ```
 
-- **Manager** mở **Thiết bị** để thêm, cập nhật và phân bổ thiết bị theo tầng hoặc phòng.
-- **Staff** có thể xem danh mục và chi tiết thiết bị.
+- **Manager** mở **Cơ sở vật chất** để bổ sung giường (hệ thống tạo tầng/phòng nếu chưa có), rồi mở **Thiết bị** để đăng ký, phân bổ theo tầng/phòng và cập nhật trạng thái.
+- **Staff** mở **Thiết bị → Báo hỏng thiết bị/giường**, chọn tài sản và mô tả tình trạng. Thiết bị hỏng được tạm ngưng; giường có báo cáo mở không được phân bổ mới.
+- **Manager** mở **Thiết bị → Báo cáo cần xử lý**, ghi nhận trạng thái thiết bị sau kiểm tra hoặc xác nhận giường đã sửa. Báo cáo được lưu trong `Notifications` hiện có; không thêm bảng.
 
 ## Resident Management
 
@@ -161,24 +162,26 @@ sqlcmd -S 'THEHUNG\MSSQLSERVER01' -E -C -b -d ElderCareDB_V3_Simple -i scripts/r
 
 ## Daily Care and Resident Diary
 
-Run the diary migrations before opening this workflow. The final script removes the unused legacy `DailyDiaries` table only when it is empty and has no incoming foreign keys; it leaves `PasswordResetTokens` and all rows in `DailyResidentDiaries` unchanged. In the current schema this brings the user-table count from 31 to 30.
+Run the diary migrations before opening this workflow. The migration consolidates older shift diaries into one record per resident and date, preserving task reports and family feedback. It does not add a table or change `PasswordResetTokens`. The final script removes the unused legacy `DailyDiaries` table only when it is empty and has no incoming foreign keys; in the current schema this brings the table count from 31 to 30.
 
 ```powershell
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-care-diary.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/care-task-report-status.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-family-feedback.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-feedback-records.sql
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/daily-diary-one-per-day.sql
 sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -d ElderCareDB_V3_Simple -i scripts/consolidate-daily-diaries.sql
 ```
 
 Swimlane: **Staff → System → Manager → Staff (if returned) → Family**.
 
-1. The Manager assigns each dated care task to a caregiver or nurse. Tasks in the medication category must be nursing tasks assigned to a Nurse. The task card includes the resident's care needs, health history, allergies, and instructions.
-2. When due, Staff starts the task and submits a separate report with the scheduled and actual times, result, status, notes, and incident flag. A completed task needs a result; an unsuccessful task is recorded with its status and report without a separate failure-reason field. The Manager's single task-tracking page shows the assigned Staff member and every task status, including completed and not completed. The system also reminds Staff about overdue tasks without reports.
-3. Separately, the caregivers assigned to that resident write the resident's daily diary from their observations and submit it to the Manager by 23:59 on the diary date. Diary submission does not wait for task reports and task reports do not fill or edit the diary.
-4. The Manager reviews the diary, returns it with a correction note or approves it, then publishes it as a separate action. Staff edits the diary if it is returned.
-5. Verified Family accounts can view published diaries and submit or update feedback. The system notifies Managers, who can read the feedback on the diary. The linked Resident account can view published diaries.
+1. The system uses the resident's detailed care plan and the Staff member's daily task list as the source of activities. A medication activity is handled by a Nurse. The task view includes the resident's care needs, health history, allergies, and instructions.
+2. When due, Staff starts each task and submits its actual time, result/status, notes, and incident flag. If an activity cannot be completed, Staff records the reason in its report. The Manager's task dashboard shows the assigned Staff member and each task's progress; overdue tasks without reports trigger reminders, and medication tasks repeat the reminder every five minutes until Staff reports the outcome.
+3. The system creates one diary per resident and date. It includes every planned activity across all shifts, with scheduled/actual times, results, and reasons from Staff task reports; Staff does not re-enter those details. Staff may add an optional handwritten note, then submit the daily diary to Manager after every activity that day has a report.
+4. The Manager reviews the diary, returns it with a correction note or approves it, then publishes it as a separate action. If returned, Staff corrects the relevant task report or note and resubmits the diary.
+5. Verified Family accounts can view published daily diaries and send multiple independent feedback entries without waiting for Staff or Manager to read earlier entries. Each entry has its own record and Manager acknowledgement; newest entries appear first. The system notifies Managers. The linked Resident account can view published diaries.
 
-`CareTasks` stores the status and report for each assigned task. `DailyResidentDiaries` stores one diary per resident/date with the states `DRAFT`, `PENDING_REVIEW`, `REVISION_REQUIRED`, `APPROVED`, and `PUBLISHED`. Daily task outcomes stay in `CareTasks`; they are not repeated as a diary field. Verified family comments are stored as JSON in the diary row so every family member can comment without adding another database table. The family-feedback migration copies existing comments into that column and removes the old `DailyResidentDiaryFeedback` table; run it after `daily-care-diary.sql` to keep the schema within 30 tables.
+`CareTasks` stores the status and report for each assigned task. `DailyResidentDiaries` stores one diary per resident/date with the states `DRAFT`, `PENDING_REVIEW`, `REVISION_REQUIRED`, `APPROVED`, and `PUBLISHED`. The diary is generated from all activities and task outcomes scheduled on that date; optional staff notes are stored with it. Family feedback entries, including their IDs and acknowledgement timestamps, are stored as JSON in the diary row, so each entry has its own history without adding a database table. The family-feedback migration copies old comments into this column and removes the old `DailyResidentDiaryFeedback` table; the feedback-record migration gives existing JSON comments independent IDs; then the one-per-day migration preserves all entries while merging legacy shift diaries. The final cleanup migration removes the unused legacy diary table when it is empty, keeping the schema within 30 tables.
 
 ## Scheduled Video Call (SW05 — 5 màn hình)
 

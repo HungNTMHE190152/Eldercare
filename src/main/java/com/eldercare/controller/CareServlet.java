@@ -134,7 +134,7 @@ public final class CareServlet extends HttpServlet {
                 }
                 String requestedView = Objects.toString(request.getParameter("view"), "");
                 Set<String> allowedViews = switch (account.role()) {
-                    case MANAGER -> Set.of("overview", "residents", "plans", "task-dashboard", "tasks", "diaries");
+                    case MANAGER -> Set.of("overview", "residents", "plans", "task-dashboard", "diaries");
                     case STAFF -> Set.of("tasks", "diaries");
                     case DOCTOR -> Set.of("exams");
                     case FAMILY -> Set.of("plans", "diaries");
@@ -149,7 +149,12 @@ public final class CareServlet extends HttpServlet {
                     case ELDERLY -> "diaries";
                     default -> "";
                 };
-                request.setAttribute("careView", allowedViews.contains(requestedView) ? requestedView : defaultView);
+                String selectedView = allowedViews.contains(requestedView) ? requestedView : defaultView;
+                // Keep old Manager links/bookmarks working after task tracking moves into its dashboard.
+                if (account.role() == Role.MANAGER && "tasks".equals(requestedView)) {
+                    selectedView = "task-dashboard";
+                }
+                request.setAttribute("careView", selectedView);
                 Map<String, Object> listing = care.list(account);
                 listing.forEach(request::setAttribute);
                 if (account.role() == Role.MANAGER && "task-dashboard".equals(request.getAttribute("careView"))) {
@@ -159,7 +164,7 @@ public final class CareServlet extends HttpServlet {
                     case MANAGER -> switch ((String) request.getAttribute("careView")) {
                         case "residents" -> "residents";
                         case "plans" -> "plans";
-                        case "tasks" -> "managerTasks";
+                        case "task-dashboard" -> "managerTasks";
                         case "diaries" -> "dailyDiaries";
                         default -> null;
                     };
@@ -171,7 +176,9 @@ public final class CareServlet extends HttpServlet {
                 };
                 if (listName != null) {
                     Object rows = listing.get(listName);
-                    if ("tasks".equals(request.getAttribute("careView"))) {
+                    if ("tasks".equals(request.getAttribute("careView"))
+                            || account.role() == Role.MANAGER
+                                    && "task-dashboard".equals(request.getAttribute("careView"))) {
                         String taskStatus = Objects.toString(request.getParameter("status"), "ALL")
                                 .strip().toUpperCase(Locale.ROOT);
                         if (!TASK_FILTER_STATUSES.contains(taskStatus)) {
@@ -314,6 +321,9 @@ public final class CareServlet extends HttpServlet {
                         String destination = process(request, account, page, id);
                         String target = destination != null ? "/care/" + destination
                                 : "diary".equals(page) ? "/care/diary/" + id
+                                    + ("saveNotes".equals(request.getParameter("action")) ? "?updated=notesSaved"
+                                        : "submit".equals(request.getParameter("action")) && account.isCareWorker()
+                                            ? "?updated=submitted" : "")
                                 : "task".equals(page) && account.role() == Role.STAFF
                                     ? staffTaskTarget(request, id, taskSuccessStatus(request))
                                     : "task".equals(page) ? "/care?view=tasks" : "/care";
@@ -443,12 +453,15 @@ public final class CareServlet extends HttpServlet {
         }
         if ("diary".equals(page)) {
             String action = field(request, "action", 20, true);
-            if ("resubmitGenerated".equals(action)) {
-                care.resubmitGeneratedDiary(account, id);
+            if ("saveNotes".equals(action)) {
+                care.saveDailyDiaryNotes(account, id, field(request, "staffNotes", 4000, false));
+            } else if ("submit".equals(action)) {
+                care.submitDailyDiary(account, id, field(request, "staffNotes", 4000, false));
             } else if ("feedback".equals(action)) {
                 care.submitDailyDiaryFeedback(account, id, field(request, "feedback", 4000, true));
             } else if ("acknowledgeFeedback".equals(action)) {
-                care.acknowledgeDailyDiaryFeedback(account, id, number(request.getParameter("familyId")));
+                care.acknowledgeDailyDiaryFeedback(account, id, number(request.getParameter("familyId")),
+                        field(request, "feedbackId", 36, true));
             } else {
                 String notes = field(request, "reviewNotes", 1000, "return".equals(action));
                 care.reviewDailyDiary(account, id, action, notes);

@@ -38,7 +38,7 @@
         <form class="staff-week-filters" method="get" action="${root}">
             <input type="hidden" name="view" value="tasks"><input type="hidden" name="layout" value="${weekLayout}">
             <label>Chọn ngày trong tuần<input type="date" name="week" value="${staffWeekStart}"></label>
-            <label>Cư dân hoặc công việc<input type="search" name="q" maxlength="100" value="${fn:escapeXml(taskFilterSearch)}" placeholder="Nhập tên hoặc công việc"></label>
+            <label>Người già hoặc công việc<input type="search" name="q" maxlength="100" value="${fn:escapeXml(taskFilterSearch)}" placeholder="Nhập tên hoặc công việc"></label>
             <label>Nhóm chăm sóc<select name="category">
                 <option value="ALL">Tất cả nhóm</option>
                 <c:forEach items="${categoryLabels}" var="group">
@@ -48,7 +48,7 @@
             <label>Trạng thái<select name="status">
                 <option value="ALL">Tất cả trạng thái</option>
                 <c:forEach items="${taskLabels}" var="state">
-                    <option value="${state.key}" ${taskFilterStatus == state.key ? 'selected' : ''}><c:out value="${state.key == 'CANCELLED' ? 'Cư dân từ chối / hủy' : state.value}"/></option>
+                    <option value="${state.key}" ${taskFilterStatus == state.key ? 'selected' : ''}><c:out value="${state.key == 'CANCELLED' ? 'Người già từ chối / hủy' : state.value}"/></option>
                 </c:forEach>
             </select></label>
             <button class="button" type="submit">Xem lịch</button>

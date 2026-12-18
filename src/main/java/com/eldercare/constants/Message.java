@@ -32,7 +32,6 @@ public final class Message {
     public static final String EMAIL_TAKEN = "Email này đã được sử dụng.";
     public static final String PHONE_TAKEN = "Số điện thoại này đã được sử dụng cho tài khoản khác.";
     public static final String CCCD_TAKEN = "Số CCCD này đã được sử dụng cho tài khoản khác.";
-    public static final String RESIDENT_ACCOUNT_CREATED = "Đã tạo và liên kết tài khoản Cư dân.";
     public static final String ACCOUNT_CREATED_PREFIX = "Đã tạo tài khoản ";
     public static final String STAFF_UNAVAILABLE = "Tài khoản nhân viên không còn khả dụng.";
     public static final String POSITION_UPDATED = "Đã cập nhật chức vụ nhân viên.";
@@ -41,7 +40,6 @@ public final class Message {
     public static final String ACCOUNT_LOCKED = "Đã khóa tài khoản.";
     public static final String INVALID_ACCOUNT = "Không tìm thấy tài khoản này. Vui lòng tải lại danh sách.";
     public static final String INVALID_POSITION = "Vui lòng chọn chức vụ nhân viên hợp lệ.";
-    public static final String RESIDENT_NOT_LINKABLE = "Cư dân đã có tài khoản hoặc chưa có hồ sơ lưu trú đang hoạt động.";
 
     // Profile
     public static final String PROFILE_UNAVAILABLE = "Hồ sơ tạm thời không khả dụng.";
@@ -224,6 +222,7 @@ public final class Message {
     public static final String TASK_ALREADY_REPORTED = "Báo cáo công việc đã được gửi hoặc công việc không còn chờ thực hiện.";
     public static final String TASK_START_INVALID = "Chỉ nhân viên được phân công mới có thể bắt đầu công việc đang chờ.";
     public static final String TASK_REPORT_REQUIRED = "Hãy ghi tình hình thực tế, đặc biệt khi công việc chưa hoàn thành, cư dân từ chối hoặc cần chuyển sang ca sau.";
+    public static final String TASK_ACTUAL_TIME_INVALID = "Thời gian thực hiện phải từ lúc dự kiến công việc đến hiện tại.";
     public static final String TASK_REMINDER_UNAVAILABLE = "Công việc đã có báo cáo hoặc không còn chờ xử lý nên không thể gửi nhắc nhở.";
     public static final String TASK_CATEGORY_INVALID = "Chọn nhóm chăm sóc hợp lệ.";
     public static final String MEDICATION_NEEDS_NURSE = "Công việc sử dụng thuốc phải giao cho Điều dưỡng theo chỉ định của Bác sĩ.";
@@ -232,10 +231,10 @@ public final class Message {
     public static final String DIARY_REVISION_NOT_UPDATED = "Cần chỉnh sửa ít nhất một báo cáo công việc theo yêu cầu của Manager trước khi tạo lại nhật ký.";
     public static final String DIARY_ENTRY_REQUIRED = "Nhật ký được hệ thống tạo tự động từ kế hoạch và báo cáo công việc.";
     public static final String DIARY_FEEDBACK_REQUIRED = "Nhập góp ý cho nhật ký, tối đa 4000 ký tự.";
-    public static final String DIARY_FEEDBACK_WAITING_MANAGER = "Góp ý đang chờ Manager tiếp nhận trước khi bạn gửi phản hồi tiếp theo.";
-    public static final String DIARY_FEEDBACK_NOT_PENDING = "Không tìm thấy góp ý đang chờ tiếp nhận của người thân.";
-    public static final String DIARY_FEEDBACK_TOO_LONG = "Tổng nội dung góp ý tối đa 4000 ký tự. Hãy rút gọn phần trao đổi tiếp theo.";
-    public static final String DIARY_TASKS_PENDING = "Cần có báo cáo cho tất cả công việc trong ngày trước khi gửi nhật ký cho Manager.";
+    public static final String DIARY_FEEDBACK_NOT_PENDING = "Không tìm thấy ý kiến đang chờ tiếp nhận của người thân.";
+    public static final String DIARY_FEEDBACK_NOT_PUBLISHED = "Nhật ký chưa được công bố hoặc đã thay đổi; không thể gửi góp ý.";
+    public static final String DIARY_TASKS_PENDING = "Cần có báo cáo cho tất cả hoạt động trong ngày trước khi gửi nhật ký cho Manager.";
+    public static final String DIARY_DAY_ALREADY_SUBMITTED = "Nhật ký ngày này đã gửi Manager; không thể bổ sung hoặc đổi lịch công việc.";
     public static final String DIARY_ALREADY_SUBMITTED = "Ngày này đã gửi hoặc công bố nhật ký, không thể thêm công việc mới.";
     public static final String DIARY_NO_MANAGER = "Chưa có tài khoản quản lý đang hoạt động để duyệt nhật ký.";
 

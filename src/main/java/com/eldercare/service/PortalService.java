@@ -118,9 +118,6 @@ public final class PortalService {
 
     private void administrator(List<Card> cards) throws SQLException {
         int locked = (int) accounts.managedUsers("").stream().filter(user -> "LOCKED".equals(user.status())).count();
-        cards.add(new Card("Cư dân chưa có tài khoản", accounts.unlinkedResidents().size(), "cư dân",
-                "Cư dân mới vào ở cần được cấp tài khoản đăng nhập.",
-                "Mọi cư dân đều đã có tài khoản.", "/admin/users", false));
         cards.add(new Card("Tài khoản đang khóa", locked, "tài khoản", "Kiểm tra và mở khóa khi cần.",
                 "Không có tài khoản nào bị khóa.", "/admin/users", false));
     }

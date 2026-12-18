@@ -24,11 +24,6 @@ public final class AccountRepository {
             FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
             WHERE u.Status = N'ACTIVE'
             """;
-    private static final String UNLINKED_RESIDENT = """
-            WHERE e.UserID IS NULL AND e.Status = 'ACTIVE'
-              AND EXISTS (SELECT 1 FROM dbo.ResidencyRecords r WHERE r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE')
-            """;
-
     /** Active account with this email and its password hash. The account is null if its role is unknown. */
     public Optional<AccountCredential> findCredentialByEmail(Connection connection, String email) throws SQLException {
         String query = "SELECT u.UserID, u.FullName, r.RoleName, u.Position, u.PasswordHash " + ACTIVE_USERS + " AND u.Email = ?";
@@ -98,32 +93,6 @@ public final class AccountRepository {
                 UPDATE dbo.ElderlyProfiles SET UserID = ?
                 WHERE CitizenId = ? AND UserID IS NULL
                 """, userId, citizenId);
-    }
-
-    public List<Map<String, Object>> unlinkedResidents(Connection connection) throws SQLException {
-        return Jdbc.rows(connection, """
-                SELECT e.ElderlyID AS id, e.FullName AS name FROM dbo.ElderlyProfiles e
-                """ + UNLINKED_RESIDENT + " ORDER BY e.FullName, e.ElderlyID");
-    }
-
-    /** Locks an active resident without a login. Returns an empty map when there is none. */
-    public Map<String, Object> lockUnlinkedResident(Connection connection, int resident) throws SQLException {
-        return Jdbc.one(connection, """
-                SELECT e.FullName AS name FROM dbo.ElderlyProfiles e WITH (UPDLOCK,HOLDLOCK)
-                """ + UNLINKED_RESIDENT + " AND e.ElderlyID = ?", resident);
-    }
-
-    public int insertResidentUser(Connection connection, Object name, String email, String phone, String passwordHash)
-            throws SQLException {
-        return Jdbc.insert(connection, """
-                INSERT INTO dbo.Users (RoleID, FullName, Email, Phone, PasswordHash)
-                OUTPUT inserted.UserID
-                SELECT RoleID, ?, ?, ?, ? FROM dbo.Roles WHERE RoleName = 'Elderly'
-                """, name, email, DataProtection.encrypt(phone), passwordHash);
-    }
-
-    public void linkResident(Connection connection, int resident, int user) throws SQLException {
-        Jdbc.update(connection, "UPDATE dbo.ElderlyProfiles SET UserID = ? WHERE ElderlyID = ?", user, resident);
     }
 
     public List<ManagedUser> search(Connection connection, String search) throws SQLException {

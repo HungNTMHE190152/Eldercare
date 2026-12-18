@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Administrator page: create internal and resident accounts, change staff positions, lock and unlock accounts.
+ * Administrator page: create internal accounts, change staff positions, lock and unlock accounts.
  */
 @WebServlet("/admin/users")
 public final class AdminUsersServlet extends HttpServlet {
@@ -90,7 +90,6 @@ public final class AdminUsersServlet extends HttpServlet {
             request.setAttribute("positionLabels", Constants.POSITION_LABELS);
             request.setAttribute("roleLabels", Constants.ROLE_LABELS);
             request.setAttribute("internalRoles", Constants.INTERNAL_ROLES);
-            request.setAttribute("unlinkedResidents", accounts.unlinkedResidents());
             View.display(request, response, "admin-users");
         } catch (SQLException exception) {
             log("Account administration failed", exception);
@@ -101,17 +100,16 @@ public final class AdminUsersServlet extends HttpServlet {
     /** Runs the posted action and returns the success notice. */
     private String change(HttpServletRequest request) throws SQLException {
         String action = Validation.trimmed(request.getParameter("action"));
-        if ("create".equals(action) || "createResident".equals(action)) {
-            boolean resident = "createResident".equals(action);
+        if ("create".equals(action)) {
             String role = Validation.trimmed(request.getParameter("role"));
             String name = Validation.trimmed(request.getParameter("name"));
             String email = Validation.trimmed(request.getParameter("email")).toLowerCase(Locale.ROOT);
             String phone = Validation.trimmed(request.getParameter("phone"));
             String password = Validation.raw(request.getParameter("password"));
-            if (!resident && !Constants.INTERNAL_ROLES.contains(role)) {
+            if (!Constants.INTERNAL_ROLES.contains(role)) {
                 throw new IllegalArgumentException(Message.INVALID_ACTION);
             }
-            if (!resident && !Validation.isPersonName(name)) {
+            if (!Validation.isPersonName(name)) {
                 throw new IllegalArgumentException(Message.NAME_INVALID);
             }
             if (!Validation.isOptionalPhone(phone)) {
@@ -121,13 +119,11 @@ public final class AdminUsersServlet extends HttpServlet {
                     || !Validation.isValidPassword(password) || !password.equals(request.getParameter("confirmPassword"))) {
                 throw new IllegalArgumentException(Message.ACCOUNT_FORM_INVALID.formatted(Constants.MIN_PASSWORD, Constants.MAX_PASSWORD));
             }
-            boolean created = resident ? accounts.createResident(userId(request), email, phone, password)
-                    : accounts.create(name, email, phone, password, role, "Staff".equals(role) ? position(request) : null);
+            boolean created = accounts.create(name, email, phone, password, role, "Staff".equals(role) ? position(request) : null);
             if (!created) {
                 throw new IllegalArgumentException(Message.EMAIL_TAKEN);
             }
-            return resident ? Message.RESIDENT_ACCOUNT_CREATED
-                    : Message.ACCOUNT_CREATED_PREFIX + Constants.ROLE_LABELS.get(role) + ".";
+            return Message.ACCOUNT_CREATED_PREFIX + Constants.ROLE_LABELS.get(role) + ".";
         }
         if (!Set.of("position", "lock", "unlock").contains(action)) {
             throw new IllegalArgumentException(Message.INVALID_ACTION);

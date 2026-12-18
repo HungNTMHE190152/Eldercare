@@ -42,9 +42,9 @@ import static com.eldercare.utils.Jdbc.transaction;
  * Doctor recommends -> Manager creates DRAFT --send--> WAITING_FEEDBACK
  *   family: feedback --> REVISION_REQUIRED --revise--> new version WAITING_FEEDBACK
  *   family: accept   --> FAMILY_ACCEPTED --confirm--> CONFIRMED --first task assigned--> ACTIVE
- *   staff reports planned tasks --> system generates the daily diary --> PENDING_REVIEW
- *       --> APPROVED --> PUBLISHED to Family
- *       manager returns --> REVISION_REQUIRED --> Staff corrects task reports and regenerates the diary
+ *   Staff reports every planned task for the date and adds an optional note --> submits one generated daily diary
+ *       --> PENDING_REVIEW --> APPROVED --> PUBLISHED to Family
+ *       manager returns --> REVISION_REQUIRED --> Staff updates task reports/note and resubmits
  * </pre>
  */
 public final class CareService {
@@ -72,12 +72,19 @@ public final class CareService {
                 case MANAGER -> Map.of("plans", care.allPlans(connection), "residents", care.activeResidents(connection),
                         "managerTasks", care.managerTasks(connection),
                         "dailyDiaries", addDiaryDeadlineState(care.dailyDiariesForManager(connection)));
-                case FAMILY -> Map.of("plans", care.familyPlans(connection, account.id()),
-                        "dailyDiaries", care.familyDailyDiaries(connection, account.id()));
+                case FAMILY -> {
+                    var diaries = care.familyDailyDiaries(connection, account.id());
+                    refreshDiarySummaries(connection, diaries);
+                    yield Map.of("plans", care.familyPlans(connection, account.id()), "dailyDiaries", diaries);
+                }
                 case DOCTOR -> doctorList(connection, account.id());
                 case STAFF -> Map.of("tasks", care.staffTasks(connection, account.id()),
                         "dailyDiaries", addDiaryDeadlineState(care.dailyDiariesForStaff(connection, account.id())));
-                case ELDERLY -> Map.of("dailyDiaries", care.residentDailyDiaries(connection, account.id()));
+                case ELDERLY -> {
+                    var diaries = care.residentDailyDiaries(connection, account.id());
+                    refreshDiarySummaries(connection, diaries);
+                    yield Map.of("dailyDiaries", diaries);
+                }
                 default -> throw new SecurityException();
             };
         }
@@ -227,12 +234,12 @@ public final class CareService {
         if (actor.role() == Role.FAMILY) {
             try (var connection = Database.connect()) {
                 var diary = required(care.familyDailyDiary(connection, id, actor.id()));
+                var taskReports = diaryTaskRows(connection, id);
+                refreshDiarySummary(diary, taskReports);
                 var data = new LinkedHashMap<String, Object>();
                 data.put("dailyDiary", diary);
-                data.put("taskReports", diaryTaskRows(connection, id));
-                var feedback = care.familyDiaryFeedback(connection, id, actor.id());
-                data.put("familyDiaryFeedback", feedback);
-                data.put("canContinueFeedback", feedback.isEmpty() || feedback.get("acknowledgedAt") != null);
+                data.put("taskReports", taskReports);
+                data.put("familyDiaryFeedbacks", care.familyDiaryFeedbacks(connection, id, actor.id()));
                 return data;
             }
         }
@@ -243,12 +250,13 @@ public final class CareService {
             var diary = required(care.dailyDiary(connection, id));
             String status = (String) diary.get("status");
             if (actor.isCareWorker() && (!care.staffHasTaskForDiary(connection, id, actor.id())
-                    || !List.of("DRAFT", "REVISION_REQUIRED").contains(status))) {
+                    || !List.of("DRAFT", "PENDING_REVIEW", "REVISION_REQUIRED").contains(status))) {
                 throw new SecurityException();
             }
+            var taskReports = diaryTaskRows(connection, id);
+            refreshDiarySummary(diary, taskReports);
             var data = new LinkedHashMap<String, Object>();
             data.put("dailyDiary", diary);
-            var taskReports = diaryTaskRows(connection, id);
             for (var task : taskReports) {
                 task.put("canEditReport", actor.isCareWorker()
                         && "REVISION_REQUIRED".equals(status)
@@ -256,9 +264,11 @@ public final class CareService {
                         && task.get("reportedAt") != null);
             }
             data.put("taskReports", taskReports);
-            data.put("allTasksReported", care.diaryTasksReported(connection, id));
-            data.put("hasTaskReportChanges", care.diaryTaskReportUpdatedSinceRevision(connection, id));
-            data.put("canResubmitGeneratedDiary", actor.isCareWorker() && "REVISION_REQUIRED".equals(status));
+            var pendingDiaryTasks = pendingDiaryTasks(taskReports);
+            data.put("pendingDiaryTasks", pendingDiaryTasks);
+            data.put("allTasksReported", pendingDiaryTasks.isEmpty());
+            data.put("canSubmitDiary", actor.isCareWorker()
+                    && List.of("DRAFT", "REVISION_REQUIRED").contains(status));
             data.put("diaryLate", isDiaryLate(diary));
             data.put("diaryDeadline", diaryDeadline(diary));
             if (actor.role() == Role.MANAGER) {
@@ -275,15 +285,12 @@ public final class CareService {
         }
         transaction(connection -> {
             var diary = required(care.familyDailyDiary(connection, diaryId, family.id()));
-            var previous = care.familyDiaryFeedback(connection, diaryId, family.id());
-            if (!previous.isEmpty() && previous.get("acknowledgedAt") != null) {
-                String existingText = Objects.toString(previous.get("feedback"), "");
-                if (existingText.length() + feedback.strip().length() + 30 > 4000) {
-                    throw new IllegalArgumentException(Message.DIARY_FEEDBACK_TOO_LONG);
-                }
+            String feedbackText = feedback.strip();
+            if (feedbackText.isBlank() || feedbackText.length() > 4000) {
+                throw new IllegalArgumentException(Message.DIARY_FEEDBACK_REQUIRED);
             }
-            check(care.saveFamilyDiaryFeedback(connection, diaryId, family.id(), feedback.strip()),
-                    Message.DIARY_FEEDBACK_WAITING_MANAGER);
+            check(care.saveFamilyDiaryFeedback(connection, diaryId, family.id(), feedbackText),
+                    Message.DIARY_FEEDBACK_NOT_PUBLISHED);
             care.notifyDiaryManagers(connection, Message.NOTICE_DAILY_DIARY_FEEDBACK,
                     family.fullName() + " đã góp ý nhật ký ngày " + diary.get("diaryDate")
                             + " của " + diary.get("elderly") + ".");
@@ -291,23 +298,24 @@ public final class CareService {
         });
     }
 
-    /** Manager acknowledges a Family comment so that Family can continue the discussion. */
-    public void acknowledgeDailyDiaryFeedback(Account manager, int diaryId, int familyId) throws SQLException {
+    /** Manager acknowledges one individual Family feedback entry and notifies its author. */
+    public void acknowledgeDailyDiaryFeedback(Account manager, int diaryId, int familyId, String feedbackId)
+            throws SQLException {
         if (manager.role() != Role.MANAGER) {
             throw new SecurityException();
         }
         transaction(connection -> {
             var diary = required(care.dailyDiary(connection, diaryId));
-            check(care.acknowledgeFamilyDiaryFeedback(connection, diaryId, familyId),
+            check(care.acknowledgeFamilyDiaryFeedback(connection, diaryId, familyId, feedbackId),
                     Message.DIARY_FEEDBACK_NOT_PENDING);
             care.notifyDiaryUser(connection, familyId, "Quản lý đã tiếp nhận góp ý nhật ký",
-                    "Bạn có thể gửi thêm ý kiến cho nhật ký ngày " + diary.get("diaryDate") + " của "
-                            + diary.get("elderly") + ".");
+                    "Ý kiến của bạn về nhật ký ngày " + diary.get("diaryDate") + " của "
+                            + diary.get("elderly") + " đã được tiếp nhận.");
             return null;
         });
     }
 
-    /** Manager's separate task dashboard; this summarizes approved-plan tasks without creating assignments. */
+    /** Manager's task dashboard; this summarizes approved-plan tasks without creating assignments. */
     public Map<String, Object> taskDashboard(Account manager) throws SQLException {
         if (manager.role() != Role.MANAGER) {
             throw new SecurityException();
@@ -317,7 +325,6 @@ public final class CareService {
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE);
             int pending = 0, inProgress = 0, completed = 0, notCompleted = 0;
             int deferred = 0, cancelled = 0, overdue = 0, medicationPending = 0, medicationOverdue = 0;
-            var followUp = new ArrayList<Map<String, Object>>();
             for (var task : tasks) {
                 String status = Objects.toString(task.get("status"), "");
                 boolean open = "PENDING".equals(status) || "IN_PROGRESS".equals(status);
@@ -337,19 +344,12 @@ public final class CareService {
                     medicationPending++;
                     if (late) medicationOverdue++;
                 }
-                if (late || "NOT_COMPLETED".equals(status) || "DEFERRED".equals(status)
-                        || "CANCELLED".equals(status) && task.get("reportedAt") != null) {
-                    task.put("overdue", late);
-                    task.put("medicationPriority", "MEDICATION".equals(task.get("category")));
-                    followUp.add(task);
-                }
             }
             return Map.ofEntries(Map.entry("taskTotal", tasks.size()), Map.entry("taskPending", pending),
                     Map.entry("taskInProgress", inProgress), Map.entry("taskCompleted", completed),
                     Map.entry("taskNotCompleted", notCompleted), Map.entry("taskDeferred", deferred),
                     Map.entry("taskCancelled", cancelled), Map.entry("taskOverdue", overdue),
-                    Map.entry("medicationPending", medicationPending), Map.entry("medicationOverdue", medicationOverdue),
-                    Map.entry("taskFollowUp", followUp));
+                    Map.entry("medicationPending", medicationPending), Map.entry("medicationOverdue", medicationOverdue));
         }
     }
 
@@ -358,7 +358,7 @@ public final class CareService {
         for (var row : rows) {
             String status = Objects.toString(row.get("status"), "");
             row.put("statusLabel", "CANCELLED".equals(status) && row.get("reportedAt") != null
-                    ? "Cư dân từ chối / hủy"
+                    ? "Người già từ chối / hủy"
                     : Constants.CARE_TASK_STATUS_LABELS.getOrDefault(status, status));
             row.put("categoryLabel", Constants.CARE_CATEGORY_LABELS.getOrDefault(
                     Objects.toString(row.get("category"), ""), "Khác"));
@@ -367,22 +367,49 @@ public final class CareService {
         return rows;
     }
 
+    /** Keeps the activity table and category summaries on screen based on the same current task reports. */
+    private void refreshDiarySummaries(Connection connection, List<Map<String, Object>> diaries) throws SQLException {
+        for (var diary : diaries) {
+            refreshDiarySummary(diary, diaryTaskRows(connection, (Integer) diary.get("id")));
+        }
+    }
+
+    private void refreshDiarySummary(Map<String, Object> diary, List<Map<String, Object>> taskRows) {
+        var summary = generatedDiarySummary(taskRows, null);
+        diary.put("meals", summary.get("MEAL"));
+        diary.put("personalCare", summary.get("PERSONAL_CARE"));
+        diary.put("mobility", summary.get("MOBILITY"));
+        diary.put("exercise", summary.get("EXERCISE"));
+        diary.put("recreation", summary.get("RECREATION"));
+        diary.put("rest", summary.get("REST"));
+        diary.put("medication", summary.get("MEDICATION"));
+        diary.put("health", summary.get("HEALTH"));
+        diary.put("mental", summary.get("MENTAL"));
+        diary.put("other", summary.get("OTHER"));
+        diary.put("incidents", summary.get("INCIDENTS"));
+        diary.put("taskSummary", diaryTaskSummary(taskRows));
+    }
+
+    /** Uses every activity row for the date to decide whether the daily diary can be submitted. */
+    private static List<Map<String, Object>> pendingDiaryTasks(List<Map<String, Object>> taskRows) {
+        return taskRows.stream().filter(task -> task.get("reportedAt") == null).toList();
+    }
+
     private String diaryTaskSummary(List<Map<String, Object>> taskRows) {
         var lines = new ArrayList<String>();
         for (var task : taskRows) {
             lines.add(diaryTaskLine(task, true));
         }
-        return lines.isEmpty() ? "Trong ngày không có công việc chăm sóc theo kế hoạch." : String.join("\n", lines);
+        return lines.isEmpty() ? "Trong ngày không có hoạt động chăm sóc theo kế hoạch." : String.join("\n", lines);
     }
 
-    private static Map<String, String> generatedDiarySummary(List<Map<String, Object>> tasks) {
+    private static Map<String, String> generatedDiarySummary(List<Map<String, Object>> tasks, String staffNotes) {
         var categoryFields = Map.of(
                 "MEAL", "MEAL", "PERSONAL_CARE", "PERSONAL_CARE", "MOBILITY", "MOBILITY",
                 "EXERCISE", "EXERCISE", "RECREATION", "RECREATION", "REST", "REST",
                 "MEDICATION", "MEDICATION", "HEALTH", "HEALTH", "MENTAL", "MENTAL", "OTHER", "OTHER");
         var grouped = new LinkedHashMap<String, StringBuilder>();
         var incidents = new ArrayList<String>();
-        var notes = new ArrayList<String>();
         for (var task : tasks) {
             String field = categoryFields.getOrDefault(Objects.toString(task.get("category"), ""), "OTHER");
             grouped.computeIfAbsent(field, ignored -> new StringBuilder());
@@ -393,9 +420,6 @@ public final class CareService {
             if (Boolean.TRUE.equals(task.get("incident"))) {
                 incidents.add(diaryTaskLine(task, false));
             }
-            if (task.get("notes") != null && !task.get("notes").toString().isBlank()) {
-                notes.add(Objects.toString(task.get("title"), "Công việc") + ": " + task.get("notes"));
-            }
         }
         var summary = new LinkedHashMap<String, String>();
         for (String field : List.of("MEAL", "PERSONAL_CARE", "MOBILITY", "EXERCISE", "RECREATION",
@@ -404,7 +428,7 @@ public final class CareService {
             summary.put(field, value == null ? null : value.toString());
         }
         summary.put("INCIDENTS", incidents.isEmpty() ? "Không ghi nhận sự cố trong các task." : String.join("\n", incidents));
-        summary.put("NOTES", notes.isEmpty() ? "Không có ghi chú bổ sung từ Staff." : String.join("\n", notes));
+        summary.put("NOTES", staffNotes == null || staffNotes.isBlank() ? null : staffNotes.strip());
         return summary;
     }
 
@@ -618,7 +642,7 @@ public final class CareService {
             String state = (String) plan.get("status");
             int resident = (Integer) plan.get("resident");
             if (!care.isActiveResident(connection, resident)) {
-                throw new IllegalStateException("Cư dân đã kết thúc lưu trú.");
+                throw new IllegalStateException("Người già đã kết thúc lưu trú.");
             }
             if (actor.role() == Role.FAMILY) {
                 var familyPlan = required(care.findFamilyPlan(connection, id, actor.id()));
@@ -717,9 +741,9 @@ public final class CareService {
     public void reportTask(Account staff, int taskId, String outcome, LocalDateTime actualTime,
                            String result, String notes, boolean incident) throws SQLException {
         requireCareWorker(staff);
-        validateReport(outcome, actualTime, result);
         transaction(connection -> {
             var task = required(care.lockTask(connection, taskId, staff.id()));
+            validateReport(outcome, actualTime, result);
             if (!"IN_PROGRESS".equals(task.get("status")) || task.get("reportedAt") != null) {
                 throw new IllegalStateException(Message.TASK_ALREADY_REPORTED);
             }
@@ -732,12 +756,11 @@ public final class CareService {
             LocalDate day = dateValue(task.get("scheduled"));
             int resident = (Integer) task.get("resident");
             care.ensureDiaryDraft(connection, resident, day);
-            submitGeneratedDiaryIfReady(connection, resident, day, "DRAFT");
             if (!"COMPLETED".equals(outcome)) {
                 String status = switch (outcome) {
                     case "NOT_COMPLETED" -> "chưa hoàn thành";
                     case "DEFERRED" -> "đề nghị chuyển sang ca sau";
-                    case "CANCELLED" -> "được cư dân từ chối hoặc hủy";
+                    case "CANCELLED" -> "được người già từ chối hoặc hủy";
                     default -> "cần được xem xét";
                 };
                 care.notifyCareManagers(connection, "Cập nhật công việc chăm sóc",
@@ -752,9 +775,9 @@ public final class CareService {
     public void reviseTaskReport(Account staff, int taskId, int diaryId, String outcome, LocalDateTime actualTime,
                                  String result, String notes, boolean incident) throws SQLException {
         requireCareWorker(staff);
-        validateReport(outcome, actualTime, result);
         transaction(connection -> {
             var task = required(care.lockTask(connection, taskId, staff.id()));
+            validateReport(outcome, actualTime, result);
             if (task.get("reportedAt") == null || !"REVISION_REQUIRED".equals(task.get("diaryStatus"))) {
                 throw new IllegalStateException(Message.DIARY_WRONG_STEP);
             }
@@ -768,7 +791,7 @@ public final class CareService {
         });
     }
 
-    /** Sends one manual completion reminder for an unreported task to its assigned Staff member. */
+    /** Sends a manual completion reminder for an open task to its assigned Staff member. */
     public void remindTask(Account manager, int taskId) throws SQLException {
         if (manager.role() != Role.MANAGER) {
             throw new SecurityException();
@@ -779,56 +802,58 @@ public final class CareService {
                 throw new IllegalStateException(Message.TASK_REMINDER_UNAVAILABLE);
             }
             care.notifyEmployee(connection, (Integer) task.get("employee"), Message.NOTICE_TASK_REMINDER,
-                    "Quản lý nhắc bạn hoàn thành công việc '" + task.get("title")
-                            + "'. Vui lòng thực hiện theo lịch và gửi báo cáo sau khi xử lý.");
+                    managerReminderMessage(task));
             return null;
         });
     }
 
-    /** Staff resubmits a diary regenerated from corrected task reports. */
-    public void resubmitGeneratedDiary(Account staff, int diaryId) throws SQLException {
+    /** Saves an optional handwritten note while the daily diary is still being completed. */
+    public void saveDailyDiaryNotes(Account staff, int diaryId, String staffNotes) throws SQLException {
         requireCareWorker(staff);
+        if (staffNotes != null && staffNotes.length() > 4000) {
+            throw new IllegalArgumentException(Message.CARE_FIELD_INVALID);
+        }
         transaction(connection -> {
             var diary = required(care.lockDailyDiary(connection, diaryId));
             String status = (String) diary.get("status");
-            if (!"REVISION_REQUIRED".equals(status)) {
+            if (!List.of("DRAFT", "REVISION_REQUIRED").contains(status)) {
                 throw new IllegalStateException(Message.DIARY_WRONG_STEP);
             }
             if (!care.staffHasTaskForDiary(connection, diaryId, staff.id())) {
                 throw new SecurityException();
             }
-            if (!care.diaryTasksReported(connection, diaryId)) {
-                throw new IllegalStateException(Message.DIARY_TASKS_PENDING);
-            }
-            if (!care.diaryTaskReportUpdatedSinceRevision(connection, diaryId)) {
-                throw new IllegalStateException(Message.DIARY_REVISION_NOT_UPDATED);
-            }
-            var taskRows = diaryTaskRows(connection, diaryId);
-            var summary = generatedDiarySummary(taskRows);
-            check(care.submitGeneratedDailyDiary(connection, diaryId, status, summary, diaryTaskSummary(taskRows)),
-                    Message.DIARY_WRONG_STEP);
-            care.notifyDiaryManagers(connection, Message.NOTICE_DAILY_DIARY_REVIEW,
-                    "Nhật ký sinh hoạt ngày " + diary.get("diaryDate")
-                            + " đã được tạo lại từ báo cáo task và gửi duyệt.");
+            check(care.saveDiaryNotes(connection, diaryId, status, staffNotes), Message.DIARY_WRONG_STEP);
             return null;
         });
     }
 
-    private void submitGeneratedDiaryIfReady(Connection connection, int resident, LocalDate day, String expectedStatus)
-            throws SQLException {
-        var diary = care.lockDiaryForDate(connection, resident, day);
-        if (diary.isEmpty() || !expectedStatus.equals(diary.get("status"))
-                || !care.diaryTasksReported(connection, (Integer) diary.get("id"))) {
-            return;
+    /** Staff submits the automatically assembled diary for one resident and date, with an optional note. */
+    public void submitDailyDiary(Account staff, int diaryId, String staffNotes) throws SQLException {
+        requireCareWorker(staff);
+        if (staffNotes != null && staffNotes.length() > 4000) {
+            throw new IllegalArgumentException(Message.CARE_FIELD_INVALID);
         }
-        int diaryId = (Integer) diary.get("id");
-        var taskRows = diaryTaskRows(connection, diaryId);
-        if (taskRows.isEmpty()) return;
-        var summary = generatedDiarySummary(taskRows);
-        check(care.submitGeneratedDailyDiary(connection, diaryId, expectedStatus, summary, diaryTaskSummary(taskRows)),
-                Message.DIARY_WRONG_STEP);
-        care.notifyDiaryManagers(connection, Message.NOTICE_DAILY_DIARY_REVIEW,
-                "Nhật ký ngày " + day + " đã được hệ thống tổng hợp từ các task và gửi Manager duyệt.");
+        transaction(connection -> {
+            var diary = required(care.lockDailyDiary(connection, diaryId));
+            String status = (String) diary.get("status");
+            if (!List.of("DRAFT", "REVISION_REQUIRED").contains(status)) {
+                throw new IllegalStateException(Message.DIARY_WRONG_STEP);
+            }
+            if (!care.staffHasTaskForDiary(connection, diaryId, staff.id())) {
+                throw new SecurityException();
+            }
+            var taskRows = diaryTaskRows(connection, diaryId);
+            if (!pendingDiaryTasks(taskRows).isEmpty()) {
+                throw new IllegalStateException(Message.DIARY_TASKS_PENDING);
+            }
+            var summary = generatedDiarySummary(taskRows, staffNotes);
+            check(care.submitGeneratedDailyDiary(connection, diaryId, status, summary, diaryTaskSummary(taskRows)),
+                    Message.DIARY_WRONG_STEP);
+            care.notifyDiaryManagers(connection, Message.NOTICE_DAILY_DIARY_REVIEW,
+                    "Nhật ký ngày " + diary.get("diaryDate")
+                            + " đã được Staff gửi Manager duyệt.");
+            return null;
+        });
     }
 
     /** Manager reviews the aggregate, approves it, then publishes the approved daily diary to Family. */
@@ -870,19 +895,41 @@ public final class CareService {
         });
     }
 
-    /** One reminder per overdue, unreported task. */
+    /** One reminder for overdue tasks; overdue medication tasks repeat every five minutes until reported. */
     public void sendOverdueTaskReminders() throws SQLException {
         transaction(connection -> {
             for (var task : care.dueTasksForReminder(connection)) {
                 int id = (Integer) task.get("id");
                 if (care.markReminderSent(connection, id) == 1) {
                     care.notifyEmployee(connection, (Integer) task.get("employee"), Message.NOTICE_TASK_REMINDER,
-                            "Công việc '" + task.get("title") + "' của " + task.get("elderly")
-                                    + " đã đến hạn nhưng chưa có báo cáo.");
+                            automaticReminderMessage(task));
                 }
             }
             return null;
         });
+    }
+
+    private static String managerReminderMessage(Map<String, Object> task) {
+        String title = Objects.toString(task.get("title"), "");
+        if ("MEDICATION".equals(task.get("category"))) {
+            return "ƯU TIÊN THUỐC: Quản lý nhắc bạn xử lý công việc '" + title
+                    + "' theo y lệnh và gửi báo cáo ngay. Nếu người già từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
+                    + " Hệ thống tiếp tục nhắc mỗi 5 phút đến khi có báo cáo.";
+        }
+        return "Quản lý nhắc bạn hoàn thành công việc '" + title
+                + "'. Vui lòng thực hiện theo lịch và gửi báo cáo sau khi xử lý.";
+    }
+
+    private static String automaticReminderMessage(Map<String, Object> task) {
+        String title = Objects.toString(task.get("title"), "");
+        String resident = Objects.toString(task.get("elderly"), "người già");
+        if ("MEDICATION".equals(task.get("category"))) {
+            return "ƯU TIÊN THUỐC: Công việc '" + title + "' của " + resident
+                    + " đã đến hạn nhưng chưa có báo cáo. Vui lòng đối chiếu y lệnh, xử lý ngay và gửi báo cáo."
+                    + " Nếu người già từ chối hoặc bỏ lỡ liều, ghi nhận đúng tình trạng; không tự ý bù liều."
+                    + " Hệ thống sẽ nhắc lại sau mỗi 5 phút đến khi có báo cáo.";
+        }
+        return "Công việc '" + title + "' của " + resident + " đã đến hạn nhưng chưa có báo cáo.";
     }
 
     static void validatePerformedTime(Map<String, Object> task, LocalDateTime actualTime) {
@@ -916,7 +963,8 @@ public final class CareService {
     }
 
     private static java.sql.Timestamp diaryDeadline(Map<String, Object> diary) {
-        return java.sql.Timestamp.valueOf(dateValue(diary.get("diaryDate")).atTime(23, 59));
+        LocalDate day = dateValue(diary.get("diaryDate"));
+        return java.sql.Timestamp.valueOf(day.atTime(23, 59));
     }
 
     /** A late diary remains submittable so the Manager can still receive and review it. */
@@ -925,14 +973,14 @@ public final class CareService {
         if (day == null) {
             return false;
         }
-        LocalDateTime nextDay = day.plusDays(1).atStartOfDay();
+        LocalDateTime deadline = day.atTime(23, 59);
         Object submittedAt = diary.get("submittedAt");
-        if (submittedAt != null && !dateTimeValue(submittedAt).isBefore(nextDay)) {
-            return true;
+        if (submittedAt != null) {
+            return dateTimeValue(submittedAt).isAfter(deadline);
         }
         String status = Objects.toString(diary.get("status"), "");
         return ("DRAFT".equals(status) || "REVISION_REQUIRED".equals(status))
-                && !LocalDateTime.now(CenterTime.ZONE).isBefore(nextDay);
+                && !LocalDateTime.now(CenterTime.ZONE).isBefore(deadline);
     }
 
     private static String lateDiaryLabel(Map<String, Object> diary) {
@@ -970,8 +1018,6 @@ public final class CareService {
             boolean cancel = title == null;
             if (cancel) {
                 care.cancelTask(connection, plan, task);
-                submitGeneratedDiaryIfReady(connection, (Integer) current.get("resident"),
-                        dateValue(assignment.get("scheduled")), "DRAFT");
             } else {
                 care.updateTask(connection, plan, task, title, description);
             }
@@ -1052,10 +1098,6 @@ public final class CareService {
                 care.notifyEmployee(connection, task.employee(), Message.NOTICE_NEW_TASK, task.title());
             } else {
                 check(care.moveTask(connection, id, taskId, task, shift), "Công việc vừa thay đổi. Vui lòng tải lại.");
-                LocalDate original = dateValue(previous.get("scheduled"));
-                if (!original.equals(day)) {
-                    submitGeneratedDiaryIfReady(connection, residentId, original, "DRAFT");
-                }
                 if (previous.get("employee") instanceof Integer oldEmployee && oldEmployee != task.employee()) {
                     care.notifyEmployee(connection, oldEmployee, "Công việc đã chuyển cho nhân viên khác", task.title());
                 }

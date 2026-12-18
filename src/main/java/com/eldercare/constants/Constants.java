@@ -36,7 +36,7 @@ public final class Constants {
             "Receptionist", "Tiếp nhận", "Cashier", "Thu ngân", "Caregiver", "Chăm sóc", "Nurse", "Điều dưỡng");
     public static final Map<String, String> ROLE_LABELS = Map.of(
             "Administrator", "Quản trị viên", "Manager", "Quản lý", "Staff", "Nhân viên",
-            "Doctor", "Bác sĩ", "Family", "Người thân", "Elderly", "Cư dân");
+            "Doctor", "Bác sĩ", "Family", "Người thân", "Elderly", "Người già");
     public static final List<String> INTERNAL_ROLES = List.of("Staff", "Manager", "Doctor");
 
     // Admissions
@@ -98,7 +98,7 @@ public final class Constants {
             Map.entry("MEDICATION", "Sử dụng thuốc"), Map.entry("HEALTH", "Tình trạng sức khỏe"),
             Map.entry("MENTAL", "Tình trạng tinh thần"), Map.entry("OTHER", "Khác"));
     public static final Map<String, String> DAILY_DIARY_STATUS_LABELS = Map.of(
-            "DRAFT", "Đang tổng hợp", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
+            "DRAFT", "Chờ Staff gửi", "PENDING_REVIEW", "Chờ quản lý kiểm tra",
             "REVISION_REQUIRED", "Cần bổ sung", "APPROVED", "Đã phê duyệt", "PUBLISHED", "Đã công bố");
     public static final Set<String> TASK_TYPES = Set.of("DAILY_CARE", "NURSING");
 

@@ -89,7 +89,7 @@
             var name = plain(input.value);
             var hit = name.length >= 3 && allergies.find(function (a) { return name.indexOf(a) >= 0 || a.indexOf(name) >= 0; });
             warn.hidden = !hit;
-            warn.textContent = hit ? 'Cảnh báo: thuốc này có thể trùng với dị ứng "' + hit + '" của cư dân.' : '';
+            warn.textContent = hit ? 'Cảnh báo: thuốc này có thể trùng với dị ứng "' + hit + '" của người già.' : '';
         };
         input.addEventListener('input', check);
         check();

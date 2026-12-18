@@ -84,6 +84,7 @@ public final class CareRepository {
     private static final String DAILY_DIARY_FEEDBACK_JSON = """
             CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
             WITH (
+                FeedbackID NVARCHAR(36) '$.FeedbackID',
                 FamilyUserID INT '$.FamilyUserID',
                 FeedbackText NVARCHAR(4000) '$.FeedbackText',
                 SubmittedAt DATETIME2 '$.SubmittedAt',
@@ -114,18 +115,20 @@ public final class CareRepository {
                 LEFT JOIN dbo.FacilityLocations l ON l.FloorID=s.FloorID
                 WHERE p.Status='ACTIVE' AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
                 ORDER BY CASE WHEN t.CareCategory='MEDICATION' AND t.Status IN ('PENDING','IN_PROGRESS') THEN 0 ELSE 1 END,
+                         t.ScheduledTime DESC,
                          CASE WHEN t.Status IN ('PENDING','IN_PROGRESS') THEN 0 ELSE 1 END,t.TaskID DESC
                 """);
     }
 
-    /** Atomically claims the one manager reminder for a task that has not been reported yet. */
+    /** Sends a Manager-requested reminder for any open, assigned task, even if it was reminded before. */
     public Map<String, Object> markManagerTaskReminderSent(Connection connection, int task) throws SQLException {
         return one(connection, """
                 UPDATE t SET ReminderSentAt=SYSDATETIME()
-                OUTPUT inserted.AssignedEmployeeID AS employee,inserted.TaskName AS title
+                OUTPUT inserted.AssignedEmployeeID AS employee,inserted.TaskName AS title,
+                       inserted.CareCategory AS category
                 FROM dbo.CareTasks t JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
                 WHERE t.TaskID=? AND p.Status='ACTIVE' AND t.Status IN ('PENDING','IN_PROGRESS')
-                  AND t.ReportedAt IS NULL AND t.AssignedEmployeeID IS NOT NULL AND t.ReminderSentAt IS NULL
+                  AND t.ReportedAt IS NULL AND t.AssignedEmployeeID IS NOT NULL
                 """, task);
     }
 
@@ -167,18 +170,19 @@ public final class CareRepository {
                 """);
     }
 
-    /** Draft and returned diaries for days on which this staff member has an active assignment. */
+    /** Draft, submitted, and returned daily diaries for dates on which this staff member has an assignment. */
     public List<Map<String, Object>> dailyDiariesForStaff(Connection connection, int staff) throws SQLException {
         return rows(connection, """
                 SELECT d.DiaryID AS id,d.DiaryDate AS diaryDate,d.Status AS status,
                        d.ManagerReviewNotes AS reviewNotes,d.SubmittedAt AS submittedAt,
                        d.RevisionRequestedAt AS revisionRequestedAt,e.FullName AS elderly
                 FROM dbo.DailyResidentDiaries d JOIN dbo.ElderlyProfiles e ON e.ElderlyID=d.ElderlyID
-                WHERE d.Status IN ('DRAFT','REVISION_REQUIRED') AND EXISTS (
+                WHERE d.Status IN ('DRAFT','PENDING_REVIEW','REVISION_REQUIRED') AND EXISTS (
                     SELECT 1 FROM dbo.CarePlans p JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                     WHERE p.ElderlyID=d.ElderlyID
                       AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
-                      AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.AssignedEmployeeID=?
+                      AND CAST(t.ScheduledTime AS date)=d.DiaryDate
+                      AND t.AssignedEmployeeID=?
                       AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL))
                 ORDER BY d.DiaryDate DESC,e.FullName
                 """, staff);
@@ -203,116 +207,84 @@ public final class CareRepository {
                 """, diary, family);
     }
 
-    public Map<String, Object> familyDiaryFeedback(Connection connection, int diary, int family) throws SQLException {
-        return one(connection, """
-                SELECT f.FeedbackText AS feedback,f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,
-                       f.AcknowledgedAt AS acknowledgedAt
+    public List<Map<String, Object>> familyDiaryFeedbacks(Connection connection, int diary, int family)
+            throws SQLException {
+        return rows(connection, """
+                SELECT f.FeedbackID AS feedbackId,f.FamilyUserID AS familyId,f.FeedbackText AS feedback,
+                       f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,f.AcknowledgedAt AS acknowledgedAt
                 FROM dbo.DailyResidentDiaries d
                 """ + DAILY_DIARY_FEEDBACK_JSON + """
                 WHERE d.DiaryID=? AND f.FamilyUserID=?
+                ORDER BY f.SubmittedAt DESC,f.FeedbackID DESC
                 """, diary, family);
     }
 
     public List<Map<String, Object>> familyDiaryFeedbacks(Connection connection, int diary) throws SQLException {
         return rows(connection, """
-                SELECT f.FamilyUserID AS familyId,f.FeedbackText AS feedback,f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,
-                       f.AcknowledgedAt AS acknowledgedAt,
+                SELECT f.FeedbackID AS feedbackId,f.FamilyUserID AS familyId,f.FeedbackText AS feedback,
+                       f.SubmittedAt AS submittedAt,f.UpdatedAt AS updatedAt,f.AcknowledgedAt AS acknowledgedAt,
                        u.FullName AS familyName
                 FROM dbo.DailyResidentDiaries d
                 """ + DAILY_DIARY_FEEDBACK_JSON + """
                 JOIN dbo.Users u ON u.UserID=f.FamilyUserID
-                WHERE d.DiaryID=? ORDER BY COALESCE(f.UpdatedAt,f.SubmittedAt) DESC,f.FamilyUserID DESC
+                WHERE d.DiaryID=? ORDER BY f.SubmittedAt DESC,f.FeedbackID DESC
                 """, diary);
     }
 
     public int saveFamilyDiaryFeedback(Connection connection, int diary, int family, String feedback)
             throws SQLException {
-        var result = one(connection, """
-                SET NOCOUNT ON;
-                DECLARE @Feedback TABLE (
-                    FamilyUserID INT NOT NULL PRIMARY KEY,
-                    FeedbackText NVARCHAR(4000) NOT NULL,
-                    SubmittedAt DATETIME2 NOT NULL,
-                    UpdatedAt DATETIME2 NULL,
-                    AcknowledgedAt DATETIME2 NULL
-                );
-                INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt)
-                SELECT f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
-                FROM dbo.DailyResidentDiaries d WITH (UPDLOCK,HOLDLOCK)
-                CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
-                WITH (FamilyUserID INT '$.FamilyUserID',FeedbackText NVARCHAR(4000) '$.FeedbackText',
-                      SubmittedAt DATETIME2 '$.SubmittedAt',UpdatedAt DATETIME2 '$.UpdatedAt',
-                      AcknowledgedAt DATETIME2 '$.AcknowledgedAt') f
-                WHERE d.DiaryID=?;
-
-                DECLARE @CanSave BIT=0;
-                IF NOT EXISTS (SELECT 1 FROM @Feedback WHERE FamilyUserID=?)
-                BEGIN
-                    INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt)
-                    VALUES (?,?,SYSDATETIME(),NULL);
-                    SET @CanSave=1;
-                END
-                ELSE IF EXISTS (SELECT 1 FROM @Feedback WHERE FamilyUserID=? AND AcknowledgedAt IS NOT NULL)
-                BEGIN
-                    UPDATE @Feedback
-                    SET FeedbackText=CONCAT(FeedbackText,CHAR(13),CHAR(10),CHAR(13),CHAR(10),N'Phản hồi bổ sung: ',?),
-                        UpdatedAt=SYSDATETIME(),AcknowledgedAt=NULL
-                    WHERE FamilyUserID=? AND AcknowledgedAt IS NOT NULL;
-                    SET @CanSave=1;
-                END
-
-                DECLARE @Changed TABLE (DiaryID INT NOT NULL);
-                UPDATE d
-                SET FamilyFeedbackJson=COALESCE((
-                    SELECT FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt
-                    FROM @Feedback ORDER BY FamilyUserID FOR JSON PATH
-                ),N'[]')
-                OUTPUT inserted.DiaryID INTO @Changed
-                FROM dbo.DailyResidentDiaries d
-                WHERE d.DiaryID=? AND d.Status='PUBLISHED' AND @CanSave=1;
-
-                SELECT COUNT(*) AS affected FROM @Changed;
-                """, diary, family, family, feedback, family, feedback, family, diary);
-        return ((Number) result.get("affected")).intValue();
+        return update(connection, """
+                UPDATE dbo.DailyResidentDiaries
+                SET FamilyFeedbackJson=JSON_MODIFY(
+                    COALESCE(FamilyFeedbackJson,N'[]'),'append $',
+                    JSON_QUERY((SELECT CONVERT(NVARCHAR(36),NEWID()) AS FeedbackID,? AS FamilyUserID,
+                                       ? AS FeedbackText,SYSDATETIME() AS SubmittedAt
+                                FOR JSON PATH,WITHOUT_ARRAY_WRAPPER)))
+                WHERE DiaryID=? AND Status='PUBLISHED'
+                """, family, feedback, diary);
     }
 
-    public int acknowledgeFamilyDiaryFeedback(Connection connection, int diary, int family) throws SQLException {
+    public int acknowledgeFamilyDiaryFeedback(Connection connection, int diary, int family, String feedbackId)
+            throws SQLException {
         var result = one(connection, """
                 SET NOCOUNT ON;
                 DECLARE @Feedback TABLE (
-                    FamilyUserID INT NOT NULL PRIMARY KEY,
+                    FeedbackID NVARCHAR(36) NOT NULL PRIMARY KEY,
+                    FamilyUserID INT NOT NULL,
                     FeedbackText NVARCHAR(4000) NOT NULL,
                     SubmittedAt DATETIME2 NOT NULL,
                     UpdatedAt DATETIME2 NULL,
                     AcknowledgedAt DATETIME2 NULL
                 );
-                INSERT INTO @Feedback (FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt)
-                SELECT f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
+                INSERT INTO @Feedback (FeedbackID,FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt)
+                SELECT f.FeedbackID,f.FamilyUserID,f.FeedbackText,f.SubmittedAt,f.UpdatedAt,f.AcknowledgedAt
                 FROM dbo.DailyResidentDiaries d WITH (UPDLOCK,HOLDLOCK)
                 CROSS APPLY OPENJSON(COALESCE(d.FamilyFeedbackJson,N'[]'))
                 WITH (FamilyUserID INT '$.FamilyUserID',FeedbackText NVARCHAR(4000) '$.FeedbackText',
+                      FeedbackID NVARCHAR(36) '$.FeedbackID',
                       SubmittedAt DATETIME2 '$.SubmittedAt',UpdatedAt DATETIME2 '$.UpdatedAt',
                       AcknowledgedAt DATETIME2 '$.AcknowledgedAt') f
                 WHERE d.DiaryID=? AND d.Status='PUBLISHED';
 
-                DECLARE @Acknowledged TABLE (FamilyUserID INT NOT NULL PRIMARY KEY);
+                DECLARE @Acknowledged TABLE (FeedbackID NVARCHAR(36) NOT NULL PRIMARY KEY);
                 UPDATE @Feedback SET AcknowledgedAt=SYSDATETIME()
-                OUTPUT inserted.FamilyUserID INTO @Acknowledged
-                WHERE FamilyUserID=? AND AcknowledgedAt IS NULL;
+                OUTPUT inserted.FeedbackID INTO @Acknowledged
+                WHERE FeedbackID=? AND FamilyUserID=? AND AcknowledgedAt IS NULL;
 
                 DECLARE @Changed TABLE (DiaryID INT NOT NULL);
                 UPDATE d
                 SET FamilyFeedbackJson=COALESCE((
-                    SELECT FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt
-                    FROM @Feedback ORDER BY FamilyUserID FOR JSON PATH
+                    SELECT FeedbackID,FamilyUserID,FeedbackText,SubmittedAt,UpdatedAt,AcknowledgedAt
+                    FROM @Feedback ORDER BY SubmittedAt DESC,FeedbackID DESC
+                    FOR JSON PATH,INCLUDE_NULL_VALUES
                 ),N'[]')
                 OUTPUT inserted.DiaryID INTO @Changed
                 FROM dbo.DailyResidentDiaries d
                 WHERE d.DiaryID=? AND d.Status='PUBLISHED'
-                  AND EXISTS (SELECT 1 FROM @Acknowledged a WHERE a.FamilyUserID=?);
+                  AND EXISTS (SELECT 1 FROM @Acknowledged);
 
                 SELECT COUNT(*) AS affected FROM @Changed;
-                """, diary, family, diary, family, family);
+                """, diary, feedbackId, family, diary);
         return ((Number) result.get("affected")).intValue();
     }
 
@@ -339,7 +311,7 @@ public final class CareRepository {
                 LEFT JOIN dbo.Users u ON u.UserID=t.AssignedEmployeeID
                 WHERE d.DiaryID=? AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
                   AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
-                ORDER BY CASE WHEN t.CareCategory='MEDICATION' THEN 0 ELSE 1 END,t.ScheduledTime,t.TaskID
+                ORDER BY t.ScheduledTime,t.TaskID
                 """, diary);
     }
 
@@ -710,9 +682,10 @@ public final class CareRepository {
         return one(connection, """
                 SELECT t.Status AS status,t.CareCategory AS category,t.ScheduledTime AS scheduled,t.StartedAt AS startedAt,
                        p.ElderlyID AS resident,e.FullName AS elderly,t.TaskName AS title,t.ReportedAt AS reportedAt,
-                       diary.Status AS diaryStatus,diary.ManagerReviewNotes AS diaryReviewNotes
+                       s.ShiftName AS shift,diary.Status AS diaryStatus,diary.ManagerReviewNotes AS diaryReviewNotes
                 FROM dbo.CareTasks t WITH (UPDLOCK,HOLDLOCK)
                 JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID
+                JOIN dbo.ShiftAssignments s ON s.AssignmentID=t.AssignmentID
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID=p.ElderlyID
                 OUTER APPLY (
                     SELECT TOP (1) d.Status,d.ManagerReviewNotes
@@ -757,7 +730,8 @@ public final class CareRepository {
         return update(connection, """
                 IF NOT EXISTS (SELECT 1 FROM dbo.DailyResidentDiaries WITH (UPDLOCK,HOLDLOCK)
                                WHERE ElderlyID=? AND DiaryDate=?)
-                    INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,Status) VALUES (?,?,'DRAFT')
+                    INSERT INTO dbo.DailyResidentDiaries (ElderlyID,DiaryDate,Status)
+                    VALUES (?,?,'DRAFT')
                 """, resident, day, resident, day);
     }
 
@@ -771,7 +745,8 @@ public final class CareRepository {
     public Map<String, Object> lockDiaryForDate(Connection connection, int resident, LocalDate day) throws SQLException {
         return one(connection, """
                 SELECT DiaryID AS id,Status AS status,RevisionRequestedAt AS revisionRequestedAt
-                FROM dbo.DailyResidentDiaries WITH (UPDLOCK,HOLDLOCK) WHERE ElderlyID=? AND DiaryDate=?
+                FROM dbo.DailyResidentDiaries WITH (UPDLOCK,HOLDLOCK)
+                WHERE ElderlyID=? AND DiaryDate=?
                 """, resident, day);
     }
 
@@ -793,7 +768,7 @@ public final class CareRepository {
                 SET MealsSummary=?,PersonalCareSummary=?,MobilitySummary=?,ExerciseSummary=?,RecreationSummary=?,
                     RestSummary=?,MedicationSummary=?,HealthSummary=?,MentalSummary=?,OtherSummary=?,
                     IncompleteTasksSummary=?,IncidentsSummary=?,StaffNotesSummary=?,Status='PENDING_REVIEW',
-                    SubmittedAt=SYSDATETIME(),StaffEditedAt=NULL,ManagerReviewNotes=NULL
+                    SubmittedAt=SYSDATETIME(),StaffEditedAt=SYSDATETIME(),ManagerReviewNotes=NULL
                 WHERE DiaryID=? AND Status=?
                 """, summary.get("MEAL"), summary.get("PERSONAL_CARE"), summary.get("MOBILITY"),
                 summary.get("EXERCISE"), summary.get("RECREATION"), summary.get("REST"),
@@ -801,25 +776,12 @@ public final class CareRepository {
                 summary.get("INCIDENTS"), summary.get("NOTES"), diary, expectedStatus);
     }
 
-    public boolean diaryTasksReported(Connection connection, int diary) throws SQLException {
-        return one(connection, """
-                SELECT TOP (1) t.TaskID AS id
-                FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
-                JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID AND CAST(t.ScheduledTime AS date)=d.DiaryDate
-                WHERE d.DiaryID=? AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL) AND t.ReportedAt IS NULL
-                  AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
-                """, diary).isEmpty();
-    }
-
-    public boolean diaryTaskReportUpdatedSinceRevision(Connection connection, int diary) throws SQLException {
-        return !one(connection, """
-                SELECT TOP (1) t.TaskID AS id
-                FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
-                JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
-                  AND CAST(t.ScheduledTime AS date)=d.DiaryDate
-                WHERE d.DiaryID=? AND d.Status='REVISION_REQUIRED'
-                  AND t.ReportedAt>d.RevisionRequestedAt
-                """, diary).isEmpty();
+    public int saveDiaryNotes(Connection connection, int diary, String expectedStatus, String notes) throws SQLException {
+        return update(connection, """
+                UPDATE dbo.DailyResidentDiaries
+                SET StaffNotesSummary=?,StaffEditedAt=SYSDATETIME()
+                WHERE DiaryID=? AND Status=?
+                """, notes == null || notes.isBlank() ? null : notes.strip(), diary, expectedStatus);
     }
 
     public boolean staffHasTaskForDiary(Connection connection, int diary, int staff) throws SQLException {
@@ -828,9 +790,9 @@ public final class CareRepository {
                 JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
                 JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID
                   AND CAST(t.ScheduledTime AS date)=d.DiaryDate AND t.AssignedEmployeeID=?
-                  AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
+                WHERE (d.Status<>'DRAFT' OR p.Status='ACTIVE')
                   AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL)
-                WHERE d.DiaryID=?
+                  AND d.DiaryID=?
                 """, staff, diary).isEmpty();
     }
 
@@ -859,20 +821,27 @@ public final class CareRepository {
 
     public List<Map<String, Object>> dueTasksForReminder(Connection connection) throws SQLException {
         return rows(connection, """
-                SELECT t.TaskID AS id,t.AssignedEmployeeID AS employee,t.TaskName AS title,e.FullName AS elderly
+                SELECT t.TaskID AS id,t.AssignedEmployeeID AS employee,t.TaskName AS title,
+                       t.CareCategory AS category,e.FullName AS elderly
                 FROM dbo.CareTasks t WITH (UPDLOCK,READPAST,ROWLOCK)
                 JOIN dbo.CarePlans p ON p.CarePlanID=t.CarePlanID AND p.Status='ACTIVE'
                 JOIN dbo.ElderlyProfiles e ON e.ElderlyID=p.ElderlyID
                 WHERE t.Status IN ('PENDING','IN_PROGRESS') AND t.ReportedAt IS NULL
-                  AND t.ReminderSentAt IS NULL AND t.AssignedEmployeeID IS NOT NULL
+                  AND t.AssignedEmployeeID IS NOT NULL
                   AND t.ScheduledTime<=GETDATE()
+                  AND (t.ReminderSentAt IS NULL OR
+                       (t.CareCategory='MEDICATION' AND t.ReminderSentAt<=DATEADD(MINUTE,-5,GETDATE())))
+                ORDER BY CASE WHEN t.CareCategory='MEDICATION' THEN 0 ELSE 1 END,t.ScheduledTime,t.TaskID
                 """);
     }
 
     public int markReminderSent(Connection connection, int task) throws SQLException {
         return update(connection, """
                 UPDATE dbo.CareTasks SET ReminderSentAt=SYSDATETIME()
-                WHERE TaskID=? AND ReminderSentAt IS NULL AND ReportedAt IS NULL
+                WHERE TaskID=? AND Status IN ('PENDING','IN_PROGRESS') AND ReportedAt IS NULL
+                  AND AssignedEmployeeID IS NOT NULL
+                  AND (ReminderSentAt IS NULL OR
+                       (CareCategory='MEDICATION' AND ReminderSentAt<=DATEADD(MINUTE,-5,GETDATE())))
                 """, task);
     }
 

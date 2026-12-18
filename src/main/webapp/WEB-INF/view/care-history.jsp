@@ -109,7 +109,7 @@
                     <c:set var="copyError" value="${not empty error and version.id == plan.id}"/>
                     <details class="history-panel workflow-action" ${copyError ? 'open' : ''}>
                         <summary>Dùng phiên bản này để tạo bản nháp</summary>
-                        <p>Chọn kỳ áp dụng chưa có kế hoạch khác của cư dân. Bản nháp sẽ dùng tên và nội dung bên dưới.</p>
+                        <p>Chọn kỳ áp dụng chưa có kế hoạch khác của người già. Bản nháp sẽ dùng tên và nội dung bên dưới.</p>
                         <form class="workflow-action-form" method="post" action="${careRoot}/plan/${version.id}/history">
                             <input type="hidden" name="csrf" value="${csrf}">
                             <label>Tên kế hoạch<input name="title" maxlength="150" required

@@ -20,7 +20,7 @@
 body { margin: 0; }
 img { display: block; width: 100%; }
 h1, h2, h3, p, figure { margin: 0; }
-h1, h2 { font-family: var(--serif); font-weight: 400; letter-spacing: -.045em; line-height: 1.12; }
+h1, h2 { font-family: var(--serif); font-weight: 400; letter-spacing: normal; line-height: 1.12; }
 h2 { font-size: clamp(2.15rem, 4.1vw, 3.65rem); }
 h3 { line-height: 1.35; }
 a { color: inherit; text-underline-offset: .22em; }
@@ -156,7 +156,34 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .care-dashboard-card:hover { transform: translateY(-2px); border-color: #8fa692; }
 .care-dashboard-card strong { color: var(--green); font: 700 2rem/1.15 var(--serif); }
 .care-dashboard-card small { color: var(--muted); font-size: .88rem; }
+.manager-task-dashboard { display: grid; gap: 1.1rem; }
+.manager-task-dashboard-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding-bottom: .25rem; }
+.manager-task-dashboard-heading > div { display: grid; gap: .2rem; }
+.manager-task-dashboard-heading h2 { font-size: clamp(1.55rem, 2.5vw, 2rem); }
+.manager-task-dashboard-heading > div > p:last-child { color: var(--muted); }
+.manager-task-total { display: grid; justify-items: center; min-width: 7.5rem; padding: .6rem .9rem; border-radius: .85rem; background: var(--green); color: var(--white); line-height: 1.25; }
+.manager-task-total strong { font: 700 1.55rem/1.2 var(--serif); }
+.manager-task-total small { font-size: .75rem; }
+.manager-task-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+.manager-task-stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .1rem .7rem; min-width: 0; padding: .85rem 1rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--white); text-decoration: none; transition: border-color .18s ease, transform .18s ease; }
+.manager-task-stat:hover { transform: translateY(-2px); border-color: #8fa692; }
+.manager-task-stat > span { font-size: .9rem; font-weight: 750; }
+.manager-task-stat > strong { grid-column: 2; grid-row: 1 / span 2; color: var(--green); font: 700 1.8rem/1 var(--serif); }
+.manager-task-stat > small { color: var(--muted); font-size: .78rem; }
+.manager-task-stat-attention { background: #fffaf0; }
+.manager-task-priorities { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; }
+.manager-task-priorities a { display: flex; align-items: center; justify-content: space-between; gap: .7rem; min-width: 0; padding: .75rem .95rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--sage); font-size: .88rem; font-weight: 700; text-decoration: none; }
+.manager-task-priorities a:hover { border-color: #8fa692; }
+.manager-task-priorities a.is-priority { border-color: #e1b7a9; background: #faeae3; color: #79251d; }
+.manager-task-priorities strong { flex: none; font: 700 1.35rem/1 var(--serif); }
+.manager-task-medication-note { margin-top: 0; }
+.manager-task-list .workflow-section-heading { margin-bottom: .8rem; }
+.manager-task-list .workflow-section-heading > div { display: grid; gap: .2rem; }
+.manager-task-list .workflow-section-heading h2 { font-size: clamp(1.55rem, 2.5vw, 2rem); }
+.manager-task-list .workflow-section-heading p { color: var(--muted); }
 .workflow-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; margin: 1.5rem 0 1rem; }
+.workflow-toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.workflow-list { display: grid; gap: 1rem; }
 .workflow-toolbar h1 { font-size: clamp(2.2rem, 5vw, 4rem); overflow-wrap: anywhere; }
 .workflow-toolbar h2 { font-size: clamp(1.55rem, 3vw, 2.4rem); }
 .workflow-status { display: inline-block; border-radius: 99rem; background: var(--sage); color: var(--green); padding: .32rem .7rem; font-size: .83rem; font-weight: 750; }
@@ -350,22 +377,35 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .care-task-list { display: grid; gap: .65rem; list-style: none; margin: .85rem 0 0; padding: 0; }
 .care-task-list > li { min-width: 0; }
 .care-task-item { padding: 0; overflow: hidden; }
+.care-task-details { margin: 0; }
 .care-task-summary { display: grid; grid-template-columns: minmax(0, 1fr) 10rem 9rem; align-items: center; gap: .6rem 1rem; padding: .9rem 1.1rem; cursor: pointer; list-style: none; }
 .care-task-summary::-webkit-details-marker { display: none; }
 .care-task-summary::marker { content: ""; }
 .care-task-summary::after { justify-self: end; color: var(--green); font-size: .84rem; font-weight: 700; content: "Xem chi tiết ↓"; }
-.care-task-item[open] > .care-task-summary::after { content: "Thu gọn ↑"; }
+.care-task-details[open] > .care-task-summary::after { content: "Thu gọn ↑"; }
 .care-task-summary-main { display: grid; gap: .2rem; min-width: 0; }
 .care-task-summary-main strong { overflow-wrap: anywhere; }
 .care-task-summary-main small { color: var(--muted); }
 .care-task-summary .workflow-status { justify-self: center; text-align: center; }
 .care-task-content { display: grid; gap: .7rem; padding: .9rem 1.1rem 1.1rem; border-top: 1px solid var(--line); }
 .care-task-content > :first-child { margin-top: 0; }
+.care-task-reminder-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .65rem 1rem; padding: .7rem 1.1rem; border-top: 1px solid var(--line); background: var(--sage); }
+.care-task-reminder-bar > span { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .75rem; }
+.care-task-reminder-bar small { color: var(--muted); }
+.care-task-reminder-bar form { margin: 0; }
 .workflow-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; }
 .workflow-section-heading h2, .workflow-section-heading p { margin: 0; }
 .diary-task-report { display: grid; gap: .8rem; margin-block: 1rem; }
 .diary-task-report h3 { margin: 0; }
 .diary-task-snapshot { max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
+.task-report-actions { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+.task-report-actions .task-incident-field { display: inline-flex; align-items: center; gap: .55rem; justify-self: start; width: fit-content; margin: 0; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--sage); cursor: pointer; }
+.task-report-actions .task-incident-field input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--green); }
+.task-report-actions > .button { flex: none; }
+.equipment-issue-actions { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: .8rem; }
+.workflow-action-form .equipment-safety-confirm { display: inline-flex; align-items: center; gap: .55rem; width: fit-content; margin: 0; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--sage); cursor: pointer; }
+.workflow-action-form .equipment-safety-confirm input[type="checkbox"] { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--green); }
+.equipment-issue-actions > .button { flex: none; }
 .workflow-task-filter .workflow-checkbox { grid-column: 1 / -1; display: flex; align-items: center; gap: .55rem; }
 .workflow-task-filter .workflow-checkbox input { width: auto; }
 .workflow-task-filter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(11rem, 15rem) auto; align-items: end; gap: .75rem 1rem; margin-block: 1rem; }
@@ -469,6 +509,7 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
     .hero h1 { font-size: clamp(2.5rem, 6vw, 3.8rem); }
     .header-inner nav { order: 1; width: 100%; border-top: 1px solid var(--line); padding-top: .7rem; }
     .header-inner { flex-wrap: wrap; padding-block: .75rem; gap: .65rem; }
+    .manager-task-stats, .manager-task-priorities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 620px) {
     .shell { width: calc(100% - 2rem); }
@@ -480,7 +521,12 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
     .hero-image { max-width: 29rem; width: 100%; margin-inline: auto; }
     .auth-visual { display: none; }
     .workflow-columns, .workflow-fields, .workflow-options, .care-dashboard { grid-template-columns: 1fr; }
+    .manager-task-dashboard-heading { align-items: flex-start; }
+    .manager-task-total { min-width: 6.25rem; }
     .care-task-summary { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+    .task-report-actions { align-items: stretch; flex-direction: column; }
+    .task-report-actions > .button { align-self: flex-start; }
+    .equipment-issue-actions { align-items: flex-start; flex-direction: column; }
     .care-task-summary-main { grid-column: 1 / -1; }
     .care-task-summary .workflow-status { justify-self: start; }
     .workflow-task-filter { grid-template-columns: 1fr; }
@@ -527,7 +573,7 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .adm-main h1, .adm-main h2, .adm-main h3, .adm-main legend {
     font-family: var(--adm-font);
     font-weight: 700;
-    letter-spacing: -0.018em;
+    letter-spacing: normal;
     line-height: 1.25;
     color: var(--adm-ink);
 }

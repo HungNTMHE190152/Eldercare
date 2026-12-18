@@ -7,11 +7,13 @@
 <c:set var="reservedCount" value="0"/>
 <c:set var="occupiedCount" value="0"/>
 <c:set var="maintCount" value="0"/>
+<c:set var="repairCount" value="0"/>
 <c:forEach items="${beds}" var="b">
-    <c:if test="${b.status == 'AVAILABLE'}"><c:set var="availCount" value="${availCount + 1}"/></c:if>
+    <c:if test="${b.status == 'AVAILABLE' and not b.maintenanceReported}"><c:set var="availCount" value="${availCount + 1}"/></c:if>
     <c:if test="${b.status == 'RESERVED'}"><c:set var="reservedCount" value="${reservedCount + 1}"/></c:if>
     <c:if test="${b.status == 'OCCUPIED'}"><c:set var="occupiedCount" value="${occupiedCount + 1}"/></c:if>
     <c:if test="${b.status == 'MAINTENANCE'}"><c:set var="maintCount" value="${maintCount + 1}"/></c:if>
+    <c:if test="${b.maintenanceReported}"><c:set var="repairCount" value="${repairCount + 1}"/></c:if>
 </c:forEach>
 <!doctype html>
 <html lang="vi">
@@ -31,6 +33,7 @@
                 <p class="adm-page-sub">Quản lý cấu trúc Tòa nhà · Tầng · Phòng · Giường và điều chỉnh đơn giá từng hạng phòng.</p>
             </div>
             <div class="adm-head-actions">
+                <a class="button button-outline" href="${pageContext.request.contextPath}/equipment">Quản lý thiết bị</a>
                 <button type="button" class="button" id="open-add-bed-modal">
                     <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                     Thêm phòng / giường
@@ -152,7 +155,7 @@
                             <div class="adm-inv-filters">
                                 <div class="adm-search-box">
                                     <svg class="adm-icon adm-icon--sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-                                    <input type="search" id="inv-q" placeholder="Tìm phòng, giường, tên cư dân..." aria-label="Tìm nhanh phòng giường">
+                                    <input type="search" id="inv-q" placeholder="Tìm phòng, giường, tên người già..." aria-label="Tìm nhanh phòng giường">
                                 </div>
                                 <select class="adm-filter-select" id="inv-building" aria-label="Lọc theo tòa nhà">
                                     <option value="">Tất cả tòa nhà</option>
@@ -175,8 +178,9 @@
                                     <option value="">Tất cả trạng thái</option>
                                     <option value="AVAILABLE">Còn giường trống</option>
                                     <option value="RESERVED">Đang giữ chỗ</option>
-                                    <option value="OCCUPIED">Đang có người ở</option>
+                                    <option value="OCCUPIED">Đang sử dụng</option>
                                     <option value="MAINTENANCE">Đang bảo trì</option>
+                                    <option value="WAITING_REPAIR">Chờ sửa chữa</option>
                                 </select>
                                 <button type="button" class="button button-outline" id="inv-reset">Đặt lại</button>
                             </div>
@@ -188,6 +192,9 @@
                                     <button type="button" class="adm-legend-btn" data-status-pill="RESERVED"><span class="adm-dot adm-dot--reserved"></span>Đang giữ chỗ (${reservedCount})</button>
                                     <c:if test="${maintCount > 0}">
                                         <button type="button" class="adm-legend-btn" data-status-pill="MAINTENANCE">Bảo trì (${maintCount})</button>
+                                    </c:if>
+                                    <c:if test="${repairCount > 0}">
+                                        <button type="button" class="adm-legend-btn" data-status-pill="WAITING_REPAIR">Chờ sửa chữa (${repairCount})</button>
                                     </c:if>
                                 </div>
                                 <div class="adm-filter-meta" style="margin:0; padding-top:0; gap:.6rem;">
@@ -255,7 +262,7 @@
                                                             <c:set var="rmStatuses" value="|"/>
                                                             <c:set var="rmSearchText" value="${fn:toLowerCase(rm.building)} ${rm.floor} ${fn:toLowerCase(rm.room)} ${fn:toLowerCase(rm.roomTierLine)} ${fn:toLowerCase(rm.roomBedLine)}"/>
                                                             <c:forEach items="${rm.beds}" var="rb">
-                                                                <c:set var="rmStatuses" value="${rmStatuses}${rb.status}|"/>
+                                                                <c:set var="rmStatuses" value="${rmStatuses}${rb.maintenanceReported and (rb.status == 'OCCUPIED' or rb.status == 'RESERVED') ? rb.status : rb.maintenanceReported ? 'WAITING_REPAIR' : rb.status}|${rb.maintenanceReported ? 'WAITING_REPAIR|' : ''}"/>
                                                                 <c:set var="rmSearchText" value="${rmSearchText} ${fn:toLowerCase(rb.bed)} ${fn:toLowerCase(rb.bedCode)} ${fn:toLowerCase(rb.occupantName)}"/>
                                                             </c:forEach>
                                                             <div class="adm-scale-room ${rmClass}"
@@ -273,7 +280,7 @@
                                                                 </div>
                                                                 <div class="inv-bed-grid">
                                                                     <c:forEach items="${rm.beds}" var="rb">
-                                                                        <c:set var="bedState" value="${rb.status == 'AVAILABLE' ? (not empty rb.heldTransferId ? 'proposed' : 'available') : rb.status == 'OCCUPIED' ? 'occupied' : rb.status == 'RESERVED' ? 'reserved' : 'maintenance'}"/>
+                                                                        <c:set var="bedState" value="${rb.status == 'OCCUPIED' ? 'occupied' : rb.status == 'RESERVED' ? 'reserved' : rb.maintenanceReported ? 'maintenance' : rb.status == 'AVAILABLE' ? (not empty rb.heldTransferId ? 'proposed' : 'available') : 'maintenance'}"/>
                                                                         <c:set var="bedLink" value="${bedState == 'proposed' ? '/admissions/transfers' : (bedState == 'occupied' or bedState == 'reserved') ? '/admissions/' : ''}"/>
                                                                         <c:choose>
                                                                             <c:when test="${not empty bedLink}">
@@ -316,17 +323,18 @@
                                         <th scope="col">Giường</th>
                                         <th scope="col">Loại phòng</th>
                                         <th scope="col">Trạng thái</th>
-                                        <th scope="col">Cư dân đang ở / giữ chỗ</th>
+                                        <th scope="col">Người già đang ở / giữ chỗ</th>
                                         <th scope="col">Quản lý</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <c:forEach items="${beds}" var="bed">
-                                        <c:set var="btone" value="${bed.status == 'AVAILABLE' ? 'success' : bed.status == 'RESERVED' ? 'amber' : bed.status == 'OCCUPIED' ? 'teal' : 'neutral'}"/>
+                                        <c:set var="btone" value="${bed.maintenanceReported ? 'amber' : bed.status == 'AVAILABLE' ? 'success' : bed.status == 'RESERVED' ? 'amber' : bed.status == 'OCCUPIED' ? 'teal' : 'neutral'}"/>
                                         <tr data-inv-row
                                             data-building="${fn:escapeXml(bed.building)}"
                                             data-tier="${fn:escapeXml(bed.quality)}"
                                             data-status="${fn:escapeXml(bed.status)}"
+                                            data-maintenance-reported="${bed.maintenanceReported}"
                                             data-search="${fn:escapeXml(fn:toLowerCase(bed.building))} ${bed.floor} ${fn:escapeXml(fn:toLowerCase(bed.room))} ${fn:escapeXml(fn:toLowerCase(bed.bed))} ${fn:escapeXml(fn:toLowerCase(bed.bedCode))} ${fn:escapeXml(fn:toLowerCase(bed.roomTypeVi))} ${fn:escapeXml(fn:toLowerCase(bed.occupantName))}">
                                             <td><code class="adm-bed-id-code"><c:out value="${bed.bedCode}"/></code></td>
                                             <td>
@@ -340,7 +348,11 @@
                                             </td>
                                             <td>
                                                 <span class="status-badge status-badge--${btone}">
-                                                    ${bed.status == 'AVAILABLE' ? (not empty bed.heldTransferId ? 'Đề xuất đổi' : 'Còn trống') : bed.status == 'RESERVED' ? 'Đang giữ chỗ' : bed.status == 'OCCUPIED' ? 'Đang sử dụng' : bed.status == 'MAINTENANCE' ? 'Bảo trì' : bed.status}
+                                                    <c:choose>
+                                                        <c:when test="${bed.maintenanceReported}">${bed.status == 'OCCUPIED' ? 'Đang sử dụng · Chờ sửa chữa' : bed.status == 'RESERVED' ? 'Đang giữ chỗ · Chờ sửa chữa' : 'Chờ sửa chữa'}</c:when>
+                                                        <c:otherwise>${bed.status == 'AVAILABLE' ? (not empty bed.heldTransferId ? 'Đề xuất đổi' : 'Còn trống') : bed.status == 'RESERVED' ? 'Đang giữ chỗ' : bed.status == 'OCCUPIED' ? 'Đang sử dụng' : bed.status == 'MAINTENANCE' ? 'Bảo trì' : bed.status}
+                                                        </c:otherwise>
+                                                    </c:choose>
                                                 </span>
                                             </td>
                                             <td>
@@ -360,6 +372,14 @@
                                 </tbody>
                             </table>
                         </div>
+                        <nav class="pagination" id="inv-pagination" aria-label="Phân trang phòng và giường" hidden>
+                            <p id="inv-page-summary"></p>
+                            <div class="pagination-controls">
+                                <button type="button" class="button button-outline button-compact" id="inv-previous">← Trước</button>
+                                <span class="pagination-current" id="inv-page-number" aria-live="polite"></span>
+                                <button type="button" class="button button-outline button-compact" id="inv-next">Tiếp →</button>
+                            </div>
+                        </nav>
                         <div class="adm-empty-card" id="inv-empty" style="display:none; margin-top:0;">Không có phòng hoặc giường nào khớp với bộ lọc hiện tại.</div>
                     </c:otherwise>
                 </c:choose>
@@ -678,6 +698,11 @@
             var resetBtn = document.getElementById('inv-reset');
             var countEl = document.getElementById('inv-count');
             var emptyEl = document.getElementById('inv-empty');
+            var pager = document.getElementById('inv-pagination');
+            var pageSummary = document.getElementById('inv-page-summary');
+            var pageNumber = document.getElementById('inv-page-number');
+            var previousBtn = document.getElementById('inv-previous');
+            var nextBtn = document.getElementById('inv-next');
             var toggleAllBtn = document.getElementById('scale-toggle-all');
             var scaleGrid = document.getElementById('inv-scale-grid');
             var tableWrap = document.getElementById('inv-table-wrap');
@@ -686,7 +711,9 @@
             var buildingCards = Array.prototype.slice.call(document.querySelectorAll('[data-scale-building]'));
             var scaleRooms = Array.prototype.slice.call(document.querySelectorAll('[data-scale-room]'));
             var rows = Array.prototype.slice.call(document.querySelectorAll('[data-inv-row]'));
-            if (!rows.length && !scaleRooms.length) { return; }
+            var page = 1;
+            var pageSize = 10;
+            var filteredRows = rows;
 
             viewBtns.forEach(function (vBtn) {
                 vBtn.addEventListener('click', function () {
@@ -695,20 +722,21 @@
                     if (scaleGrid) { scaleGrid.style.display = mode === 'map' ? '' : 'none'; }
                     if (tableWrap) { tableWrap.style.display = mode === 'table' ? '' : 'none'; }
                     if (toggleAllBtn) { toggleAllBtn.style.display = mode === 'map' ? '' : 'none'; }
+                    applyFilter();
                 });
             });
 
             statusPills.forEach(function (pill) {
                 pill.addEventListener('click', function () {
                     if (sSel) { sSel.value = pill.getAttribute('data-status-pill') || ''; }
-                    applyFilter();
+                    updateFilter();
                 });
             });
 
             if (toggleAllBtn && buildingCards.length) {
                 toggleAllBtn.addEventListener('click', function () {
-                    var anyClosed = buildingCards.some(function (c) { return !c.open; });
-                    buildingCards.forEach(function (c) { c.open = anyClosed; });
+                    var anyClosed = buildingCards.some(function (card) { return !card.open; });
+                    buildingCards.forEach(function (card) { card.open = anyClosed; });
                     toggleAllBtn.textContent = anyClosed ? 'Thu gọn tòa' : 'Mở tất cả tòa';
                 });
             }
@@ -724,15 +752,16 @@
                     pill.classList.toggle('is-active', (pill.getAttribute('data-status-pill') || '') === s);
                 });
 
-                var shown = 0;
-                rows.forEach(function (tr) {
-                    var ok = (!b || tr.getAttribute('data-building') === b)
+                filteredRows = rows.filter(function (tr) {
+                    return (!b || tr.getAttribute('data-building') === b)
                         && (!t || tr.getAttribute('data-tier') === t)
-                        && (!s || tr.getAttribute('data-status') === s)
+                        && (!s || tr.getAttribute('data-status') === s || (s === 'WAITING_REPAIR' && tr.getAttribute('data-maintenance-reported') === 'true'))
                         && (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1);
-                    tr.style.display = ok ? '' : 'none';
-                    if (ok) { shown++; }
                 });
+                var pages = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+                page = Math.min(page, pages);
+                rows.forEach(function (tr) { tr.style.display = 'none'; });
+                filteredRows.slice((page - 1) * pageSize, page * pageSize).forEach(function (tr) { tr.style.display = ''; });
 
                 var shownRooms = 0;
                 scaleRooms.forEach(function (card) {
@@ -745,44 +774,60 @@
                     if (ok) { shownRooms++; }
                 });
 
-                buildingCards.forEach(function (bldCard) {
-                    var bldName = bldCard.getAttribute('data-scale-building') || '';
-                    var bldMatchesDropdown = !b || bldName === b;
-                    var floors = Array.prototype.slice.call(bldCard.querySelectorAll('[data-scale-floor]'));
-                    var visibleInBld = 0;
-                    floors.forEach(function (flRow) {
-                        var roomsInFloor = Array.prototype.slice.call(flRow.querySelectorAll('[data-scale-room]'));
-                        var hasVisibleRoom = roomsInFloor.some(function (r) { return r.style.display !== 'none'; });
-                        var showEmptyFloor = !q && !t && !s && bldMatchesDropdown && roomsInFloor.length === 0;
+                buildingCards.forEach(function (building) {
+                    var buildingName = building.getAttribute('data-scale-building') || '';
+                    var matchesBuilding = !b || buildingName === b;
+                    var floors = Array.prototype.slice.call(building.querySelectorAll('[data-scale-floor]'));
+                    var visibleFloors = 0;
+                    floors.forEach(function (floor) {
+                        var rooms = Array.prototype.slice.call(floor.querySelectorAll('[data-scale-room]'));
+                        var hasVisibleRoom = rooms.some(function (room) { return room.style.display !== 'none'; });
+                        var showEmptyFloor = !q && !t && !s && matchesBuilding && rooms.length === 0;
                         var showFloor = hasVisibleRoom || showEmptyFloor;
-                        flRow.style.display = showFloor ? '' : 'none';
-                        if (showFloor) { visibleInBld++; }
+                        floor.style.display = showFloor ? '' : 'none';
+                        if (showFloor) { visibleFloors++; }
                     });
-                    bldCard.style.display = (visibleInBld > 0 && bldMatchesDropdown) ? '' : 'none';
-                    if (filtering && visibleInBld > 0 && bldMatchesDropdown) { bldCard.open = true; }
+                    building.style.display = visibleFloors > 0 && matchesBuilding ? '' : 'none';
+                    if (filtering && visibleFloors > 0 && matchesBuilding) { building.open = true; }
                 });
 
                 if (countEl) {
-                    countEl.innerHTML = 'Hiển thị <strong>' + shownRooms + '</strong> phòng · <strong>' + shown + '</strong> / ' + rows.length + ' giường';
+                    countEl.innerHTML = 'Hiển thị <strong>' + shownRooms + '</strong> phòng · <strong>' + filteredRows.length + '</strong> / ' + rows.length + ' giường';
                 }
                 if (emptyEl) {
-                    emptyEl.style.display = (shown === 0 && shownRooms === 0) ? 'block' : 'none';
+                    emptyEl.style.display = filteredRows.length === 0 || (scaleRooms.length > 0 && shownRooms === 0) ? 'block' : 'none';
+                }
+                if (pager) {
+                    pager.hidden = filteredRows.length <= pageSize;
+                    var tableVisible = tableWrap && tableWrap.style.display !== 'none';
+                    pager.style.display = !pager.hidden && tableVisible ? '' : 'none';
+                    if (pageSummary) { pageSummary.textContent = 'Hiển thị ' + ((page - 1) * pageSize + 1) + '–' + Math.min(page * pageSize, filteredRows.length) + ' trong ' + filteredRows.length + ' giường'; }
+                    if (pageNumber) { pageNumber.textContent = page + ' / ' + pages; }
+                    if (previousBtn) { previousBtn.disabled = page <= 1; }
+                    if (nextBtn) { nextBtn.disabled = page >= pages; }
                 }
             }
 
-            if (qInput) { qInput.addEventListener('input', applyFilter); }
-            if (bSel) { bSel.addEventListener('change', applyFilter); }
-            if (tSel) { tSel.addEventListener('change', applyFilter); }
-            if (sSel) { sSel.addEventListener('change', applyFilter); }
+            function updateFilter() {
+                page = 1;
+                applyFilter();
+            }
+            if (qInput) { qInput.addEventListener('input', updateFilter); }
+            if (bSel) { bSel.addEventListener('change', updateFilter); }
+            if (tSel) { tSel.addEventListener('change', updateFilter); }
+            if (sSel) { sSel.addEventListener('change', updateFilter); }
             if (resetBtn) {
                 resetBtn.addEventListener('click', function () {
                     if (qInput) { qInput.value = ''; }
                     if (bSel) { bSel.value = ''; }
                     if (tSel) { tSel.value = ''; }
                     if (sSel) { sSel.value = ''; }
-                    applyFilter();
+                    updateFilter();
                 });
             }
+            document.getElementById('inv-previous').addEventListener('click', function () { page--; applyFilter(); });
+            document.getElementById('inv-next').addEventListener('click', function () { page++; applyFilter(); });
+            applyFilter();
         })();
     </script>
 </body>

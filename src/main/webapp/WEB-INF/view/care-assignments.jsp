@@ -51,7 +51,7 @@
                 <c:set var="visibleCount" value="${visibleCount + 1}"/>
                 <article class="workflow-card workflow-action" id="task-${task.id}">
                     <h3><c:out value="${task.title}"/> · <c:out value="${task.elderly}"/></h3>
-                    <p><span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Cư dân từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span></p>
+                    <p><span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Người già từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span></p>
                     <dl class="workflow-facts">
                         <dt>Kế hoạch</dt><dd><a href="${careRoot}/plan/${task.planId}"><c:out value="${task.planTitle}"/></a>
                             · <a href="${careRoot}/plan/${task.planId}/tasks#task-${task.id}">Phân công của kế hoạch</a></dd>
