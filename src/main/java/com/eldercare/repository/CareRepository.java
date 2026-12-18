@@ -750,6 +750,17 @@ public final class CareRepository {
                 """, resident, day);
     }
 
+    /** True when every task of the diary's day has a staff report. */
+    public boolean diaryTasksReported(Connection connection, int diary) throws SQLException {
+        return one(connection, """
+                SELECT TOP (1) t.TaskID AS id
+                FROM dbo.DailyResidentDiaries d JOIN dbo.CarePlans p ON p.ElderlyID=d.ElderlyID
+                JOIN dbo.CareTasks t ON t.CarePlanID=p.CarePlanID AND CAST(t.ScheduledTime AS date)=d.DiaryDate
+                WHERE d.DiaryID=? AND (t.Status<>'CANCELLED' OR t.ReportedAt IS NOT NULL) AND t.ReportedAt IS NULL
+                  AND (d.Status<>'DRAFT' OR p.Status='ACTIVE')
+                """, diary).isEmpty();
+    }
+
     public Map<String, Object> lockDailyDiary(Connection connection, int diary) throws SQLException {
         return one(connection, """
                 SELECT d.DiaryID AS id,d.ElderlyID AS resident,d.DiaryDate AS diaryDate,d.Status AS status,
