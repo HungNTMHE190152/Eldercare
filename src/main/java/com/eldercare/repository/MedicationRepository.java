@@ -316,6 +316,21 @@ public final class MedicationRepository {
         return autoMissed;
     }
 
+    /** Undelivered CONFIRMED prescriptions whose last day is {@code today}, to check if all dose times already passed. */
+    public List<Map<String, Object>> confirmedEndingOn(Connection connection, LocalDate today) throws SQLException {
+        return rows(connection, """
+                SELECT PrescriptionID AS id, StartDate AS starts, EndDate AS ends, Frequency AS times
+                FROM dbo.Prescriptions
+                WHERE Status = 'CONFIRMED' AND EndDate = ?
+                """, today);
+    }
+
+    /** Marks a CONFIRMED prescription as EXPIRED when no future dose slots remain. */
+    public void expirePrescription(Connection connection, int prescription) throws SQLException {
+        update(connection, "UPDATE dbo.Prescriptions SET Status = 'EXPIRED' WHERE PrescriptionID = ? AND Status = 'CONFIRMED'",
+                prescription);
+    }
+
     /**
      * Active nurses whose shift covers this time, on the resident's floor or with no floor set. A shift is WorkDate +
      * StartTime to EndTime, ending the next day when EndTime is earlier (the night shift).

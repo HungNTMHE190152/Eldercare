@@ -67,7 +67,7 @@
                 </fieldset>
                 <label for="fullName">Họ và tên</label>
                 <input id="fullName" name="fullName" autocomplete="name" minlength="2" maxlength="150" pattern="\p{L}[\p{L}\p{M} .'\-]+" placeholder="Ví dụ: Nguyễn Văn An" value="<c:out value='${fullName}' />" required>
-                <div id="cccd-group" style="${accountType == 'Elderly' ? '' : 'display:none;'}">
+                <div id="cccd-group" ${accountType == 'Elderly' ? '' : 'hidden'}>
                     <label for="citizenId">Số CCCD <small>(12 chữ số — để liên kết hồ sơ cư dân)</small></label>
                     <input id="citizenId" name="citizenId" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="Ví dụ: 001046012345" value="<c:out value='${citizenId}' />" ${accountType == 'Elderly' ? 'required' : ''}>
                 </div>
@@ -144,7 +144,7 @@
                 function syncRole() {
                     var checked = document.querySelector('input[name="accountType"]:checked');
                     var isElderly = checked && checked.value === 'Elderly';
-                    cccdGroup.style.display = isElderly ? '' : 'none';
+                    cccdGroup.hidden = !isElderly;
                     cccdInput.required = isElderly;
                     cccdInput.disabled = !isElderly;
                 }

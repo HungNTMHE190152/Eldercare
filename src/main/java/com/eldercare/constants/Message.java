@@ -314,7 +314,7 @@ public final class Message {
     public static final String MED_NOT_WAITING = "Đơn thuốc đã kết thúc, hoặc câu hỏi trước vẫn đang chờ bác sĩ trả lời.";
     public static final String MED_NO_QUESTION = "Đơn thuốc này không có câu hỏi nào đang chờ trả lời.";
     public static final String MED_NOT_RECEIVABLE = "Đơn thuốc này không còn chờ nhận thuốc.";
-    public static final String MED_EXPIRED = "Đơn thuốc đã quá ngày kết thúc, không thể nhận thuốc.";
+    public static final String MED_EXPIRED = "Đơn thuốc đã hết hạn (đã qua ngày kết thúc hoặc qua hết giờ uống), không thể nhận thuốc.";
     public static final String MED_NO_FUTURE_DOSES = "Tất cả giờ uống còn lại của đơn thuốc này đã qua, không thể tạo lịch uống mới. Hãy từ chối hoặc liên hệ bác sĩ kê đơn mới.";
     public static final String MED_SUPPLIER_INVALID = "Người giao thuốc phải là người thân đã xác minh của cư dân.";
     public static final String MED_CHECKS_REQUIRED = "Chỉ nhận thuốc khi đã kiểm tra đủ: đúng tên, đúng hàm lượng, đủ cho cả đợt, bao bì nguyên vẹn và còn hạn. Nếu không đạt, hãy từ chối và ghi lý do.";
