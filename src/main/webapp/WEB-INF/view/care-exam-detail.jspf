@@ -221,11 +221,11 @@
                                 <thead><tr><th scope="col">Thời điểm</th><th scope="col">Nhịp tim (lần/phút)</th><th scope="col">Huyết áp (mmHg)</th><th scope="col">SpO2 (%)</th><th scope="col">Nhiệt độ (°C)</th><th scope="col">Đường huyết (mg/dL)</th></tr></thead>
                                 <tbody><c:forEach items="${baselineReadings}" var="reading"><tr>
                                     <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM/yyyy HH:mm"/></th>
-                                    <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/></td>
-                                    <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/></td>
-                                    <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/></td>
-                                    <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/></td>
-                                    <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/></td>
+                                    <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/><c:if test="${not empty reading.flagLabels.heart}"><small><c:out value="${reading.flagLabels.heart}"/></small></c:if></td>
+                                    <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/><c:if test="${not empty reading.flagLabels.pressure}"><small><c:out value="${reading.flagLabels.pressure}"/></small></c:if></td>
+                                    <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/><c:if test="${not empty reading.flagLabels.spo}"><small><c:out value="${reading.flagLabels.spo}"/></small></c:if></td>
+                                    <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/><c:if test="${not empty reading.flagLabels.temperature}"><small><c:out value="${reading.flagLabels.temperature}"/></small></c:if></td>
+                                    <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/><c:if test="${not empty reading.flagLabels.glucose}"><small><c:out value="${reading.flagLabels.glucose}"/></small></c:if></td>
                                 </tr></c:forEach></tbody>
                             </table></div>
                         </c:if>
@@ -239,14 +239,14 @@
                             <thead><tr><th scope="col">Thời điểm</th><th scope="col">Nhịp tim (lần/phút)</th><th scope="col">Huyết áp (mmHg)</th><th scope="col">SpO2 (%)</th><th scope="col">Nhiệt độ (°C)</th><th scope="col">Đường huyết (mg/dL)</th></tr></thead>
                             <tbody><c:forEach items="${readings}" var="reading"><tr>
                                 <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM/yyyy HH:mm"/></th>
-                                <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/></td>
-                                <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/></td>
-                                <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/></td>
-                                <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/></td>
-                                <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/></td>
+                                <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="-"/><c:if test="${not empty reading.flagLabels.heart}"><small><c:out value="${reading.flagLabels.heart}"/></small></c:if></td>
+                                <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="-"/> / <c:out value="${reading.diastolic}" default="-"/><c:if test="${not empty reading.flagLabels.pressure}"><small><c:out value="${reading.flagLabels.pressure}"/></small></c:if></td>
+                                <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="-"/><c:if test="${not empty reading.flagLabels.spo}"><small><c:out value="${reading.flagLabels.spo}"/></small></c:if></td>
+                                <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="-"/><c:if test="${not empty reading.flagLabels.temperature}"><small><c:out value="${reading.flagLabels.temperature}"/></small></c:if></td>
+                                <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="-"/><c:if test="${not empty reading.flagLabels.glucose}"><small><c:out value="${reading.flagLabels.glucose}"/></small></c:if></td>
                             </tr></c:forEach></tbody>
                         </table></div>
-                        <p>Ngưỡng cảnh báo: nhịp tim &lt;50 hoặc &gt;120; huyết áp tâm thu &lt;90 hoặc ≥180; tâm trương ≥110; SpO2 &lt;92; nhiệt độ &lt;35.5 hoặc ≥38.0; đường huyết &lt;70 hoặc &gt;250.</p>
+                        <p>Ngưỡng cảnh báo: nhịp tim &lt;60 hoặc &gt;100; huyết áp tâm thu &lt;90 hoặc ≥140; tâm trương &lt;60 hoặc ≥90; SpO2 &lt;95; nhiệt độ &lt;36.0 hoặc &gt;37.5; đường huyết &lt;70 hoặc ≥200.</p>
                     </c:otherwise>
                 </c:choose>
             </section>

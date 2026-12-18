@@ -315,11 +315,13 @@ public final class Message {
     public static final String MED_NOT_WAITING = "Đơn thuốc đã kết thúc, hoặc câu hỏi trước vẫn đang chờ bác sĩ trả lời.";
     public static final String MED_NO_QUESTION = "Đơn thuốc này không có câu hỏi nào đang chờ trả lời.";
     public static final String MED_NOT_RECEIVABLE = "Đơn thuốc này không còn chờ nhận thuốc.";
+    public static final String MED_EXPIRED = "Đơn thuốc đã quá ngày kết thúc, không thể nhận thuốc.";
+    public static final String MED_NO_FUTURE_DOSES = "Tất cả giờ uống còn lại của đơn thuốc này đã qua, không thể tạo lịch uống mới. Hãy từ chối hoặc liên hệ bác sĩ kê đơn mới.";
     public static final String MED_SUPPLIER_INVALID = "Người giao thuốc phải là người thân đã xác minh của cư dân.";
     public static final String MED_CHECKS_REQUIRED = "Chỉ nhận thuốc khi đã kiểm tra đủ: đúng tên, đúng hàm lượng, đủ cho cả đợt, bao bì nguyên vẹn và còn hạn. Nếu không đạt, hãy từ chối và ghi lý do.";
     public static final String MED_REASON_REQUIRED = "Hãy ghi lý do.";
     public static final String MED_DOSE_DONE = "Lượt dùng thuốc này đã được ghi nhận.";
-    public static final String MED_DOSE_TOO_EARLY = "Chỉ ghi nhận lượt dùng thuốc trong vòng %d giờ trước giờ uống.";
+    public static final String MED_DOSE_TOO_EARLY = "Chỉ ghi nhận lượt dùng thuốc trong vòng %d phút trước giờ uống.";
     public static final String MED_UNAVAILABLE = "Tạm thời không thể tải dữ liệu thuốc. Vui lòng thử lại.";
     public static final String NOTICE_DOSE_DUE = "Nhắc cho uống thuốc";
     public static final String NOTICE_DOSE_DUE_BODY = "Đến giờ uống thuốc %s: %s%s, %s%s, %s %s. Hãy cho uống và ghi lại tại mục Thuốc.";
@@ -335,6 +337,11 @@ public final class Message {
     public static final String NOTICE_MED_RECEIVED_BODY = "%s đã nhận thuốc %s của %s do %s giao. Thuốc sẽ được cho uống theo lịch của đơn.";
     public static final String NOTICE_MED_REFUSED = "Cư dân từ chối dùng thuốc nhiều lần";
     public static final String NOTICE_MED_REFUSED_BODY = "%s đã từ chối %d lượt liên tiếp thuốc %s. Lý do gần nhất: \"%s\"";
+    public static final String NOTICE_MED_MISSED = "Cư dân bỏ lỡ thuốc nhiều lần";
+    public static final String NOTICE_MED_MISSED_BODY = "%s đã bỏ lỡ %d lượt liên tiếp thuốc %s. Ghi chú gần nhất: \"%s\"";
+    public static final String NOTICE_MED_NOT_TAKEN = "Cư dân không dùng thuốc nhiều lượt liên tiếp";
+    public static final String NOTICE_MED_NOT_TAKEN_BODY = "%s đã không dùng thuốc %d lượt liên tiếp (từ chối/bỏ lỡ) thuốc %s. Ghi chú gần nhất: \"%s\"";
+    public static final String MED_AUTO_MISSED_NOTE = "Tự động chuyển Bỏ lỡ sau 2 giờ quá hạn";
     // Health measurements
     public static final String HEALTH_FILE_TYPE = "Chỉ nhận tệp Excel (.xlsx) hoặc CSV theo mẫu.";
     public static final String HEALTH_FILE_SIZE = "Tệp chưa có dữ liệu hoặc lớn hơn %d MB.";

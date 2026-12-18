@@ -60,18 +60,18 @@
             </div>
             <%-- Blood pressure is one reading of two numbers, so its two boxes share one tile. --%>
             <div class="vital-grid">
-                <label class="vital">Nhịp tim<small>lần/phút</small><input name="heart" inputmode="decimal" value="<c:out value='${param.heart}'/>"></label>
+                <label class="vital"><span class="vital-head"><span>Nhịp tim</span><small>lần/phút</small></span><input name="heart" inputmode="decimal" value="<c:out value='${param.heart}'/>"></label>
                 <fieldset class="vital vital-pressure">
-                    <legend>Huyết áp<small>mmHg</small></legend>
+                    <legend><span class="vital-head"><span>Huyết áp</span><small>mmHg</small></span></legend>
                     <span class="vital-pair">
                         <input name="systolic" inputmode="decimal" placeholder="Tâm thu" aria-label="Huyết áp tâm thu" value="<c:out value='${param.systolic}'/>">
                         <span aria-hidden="true">/</span>
                         <input name="diastolic" inputmode="decimal" placeholder="Tâm trương" aria-label="Huyết áp tâm trương" value="<c:out value='${param.diastolic}'/>">
                     </span>
                 </fieldset>
-                <label class="vital">SpO2<small>%</small><input name="spo" inputmode="decimal" value="<c:out value='${param.spo}'/>"></label>
-                <label class="vital">Nhiệt độ<small>°C</small><input name="temperature" inputmode="decimal" value="<c:out value='${param.temperature}'/>"></label>
-                <label class="vital">Đường huyết<small>mg/dL</small><input name="glucose" inputmode="decimal" value="<c:out value='${param.glucose}'/>"></label>
+                <label class="vital"><span class="vital-head"><span>SpO2</span><small>%</small></span><input name="spo" inputmode="decimal" value="<c:out value='${param.spo}'/>"></label>
+                <label class="vital"><span class="vital-head"><span>Nhiệt độ</span><small>°C</small></span><input name="temperature" inputmode="decimal" value="<c:out value='${param.temperature}'/>"></label>
+                <label class="vital"><span class="vital-head"><span>Đường huyết</span><small>mg/dL</small></span><input name="glucose" inputmode="decimal" value="<c:out value='${param.glucose}'/>"></label>
             </div>
             <div class="health-entry-foot"><button class="button" name="action" value="record">Lưu lần đo</button></div>
         </form>
@@ -128,11 +128,11 @@
                     <tbody><c:forEach items="${recent}" var="reading"><tr data-name="<c:out value='${reading.elderly}'/>">
                         <th scope="row"><fmt:formatDate value="${reading.measured}" pattern="dd/MM HH:mm"/></th>
                         <td><c:out value="${reading.elderly}"/></td>
-                        <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="–"/></td>
-                        <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="–"/>/<c:out value="${reading.diastolic}" default="–"/></td>
-                        <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="–"/></td>
-                        <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="–"/></td>
-                        <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="–"/></td>
+                        <td class="${reading.flags.heart ? 'reading-alert' : ''}"><c:out value="${reading.heart}" default="–"/><c:if test="${not empty reading.flagLabels.heart}"><small><c:out value="${reading.flagLabels.heart}"/></small></c:if></td>
+                        <td class="${reading.flags.systolic or reading.flags.diastolic ? 'reading-alert' : ''}"><c:out value="${reading.systolic}" default="–"/>/<c:out value="${reading.diastolic}" default="–"/><c:if test="${not empty reading.flagLabels.pressure}"><small><c:out value="${reading.flagLabels.pressure}"/></small></c:if></td>
+                        <td class="${reading.flags.spo ? 'reading-alert' : ''}"><c:out value="${reading.spo}" default="–"/><c:if test="${not empty reading.flagLabels.spo}"><small><c:out value="${reading.flagLabels.spo}"/></small></c:if></td>
+                        <td class="${reading.flags.temperature ? 'reading-alert' : ''}"><c:out value="${reading.temperature}" default="–"/><c:if test="${not empty reading.flagLabels.temperature}"><small><c:out value="${reading.flagLabels.temperature}"/></small></c:if></td>
+                        <td class="${reading.flags.glucose ? 'reading-alert' : ''}"><c:out value="${reading.glucose}" default="–"/><c:if test="${not empty reading.flagLabels.glucose}"><small><c:out value="${reading.flagLabels.glucose}"/></small></c:if></td>
                         <td><c:out value="${reading.nurse}"/><small><c:out value="${reading.source}"/></small></td>
                     </tr></c:forEach></tbody>
                 </table></div>

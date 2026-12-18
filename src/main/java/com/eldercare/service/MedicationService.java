@@ -42,11 +42,12 @@ import static com.eldercare.utils.Jdbc.transaction;
  *   rejected -> family notified to replace it
  *   accepted -> family notified; the dose schedule is created -> ACTIVE
  *   The centre does not keep a medicine stock: the family buys the whole course.
- * Nurse records each dose: GIVEN, REFUSED (reason required) or MISSED.
+ * Nurse records each dose: GIVEN, REFUSED (reason required) or MISSED (reason required when manual).
  *   due and not recorded -> the nurses on shift are reminded every 15 minutes (all nurses when no shift is set)
  *   pending 2 hours after its time -> MISSED
- *   3 refusals in a row -> doctor and family notified
- * Last day passed and no dose pending -> COMPLETED. A doctor can stop a prescription at a later exam -> STOPPED.
+ *   3 refusals or misses in a row -> doctor and family notified
+ * Last day passed and no dose pending -> COMPLETED. Un-received CONFIRMED past EndDate -> EXPIRED.
+ * A doctor can stop a prescription at a later exam -> STOPPED.
  * </pre>
  */
 public final class MedicationService {
@@ -57,10 +58,10 @@ public final class MedicationService {
     public static final int MAX_TIMES_PER_DAY = 6;
     /** What the nurse checks before accepting the family's medicine; the form shows one tick for each. */
     public static final Set<String> RECEIVE_CHECKS = Set.of("name", "strength", "amount", "package");
-    /** A dose shows as due this many minutes before its time, and as late this many minutes after. */
+    /** A dose shows as due (and can be recorded) this many minutes before its time, and as late this many minutes after. */
     public static final int DOSE_WINDOW_MINUTES = 30;
-    /** A dose can be recorded at most this many hours before its time. */
-    public static final int EARLY_DOSE_HOURS = 1;
+    public static final int FAMILY_LOG_DAYS = 7;
+    public static final int RECENT_RECEIPTS_DAYS = 30;
     /** A due dose not recorded yet is reminded again this often, until it is recorded or becomes MISSED. */
     public static final int REMIND_EVERY_MINUTES = 15;
     /** Medicine names suggested in the prescription form, read once from medicines.txt (no table needed). */
@@ -71,7 +72,8 @@ public final class MedicationService {
             "TOPICAL", "Bôi ngoài da", "INJECTION", "Tiêm", "OTHER", "Khác");
     public static final List<String> UNITS = List.of("viên", "gói", "ml", "ống", "giọt", "nhát xịt", "miếng dán", "lần");
     public static final Map<String, String> STATUSES = labels(
-            "CONFIRMED", "Chờ gia đình mang thuốc", "ACTIVE", "Đang dùng", "COMPLETED", "Đã hết đợt", "STOPPED", "Đã ngưng");
+            "CONFIRMED", "Chờ gia đình mang thuốc", "ACTIVE", "Đang dùng", "COMPLETED", "Đã hết đợt",
+            "EXPIRED", "Hết hạn (chưa nhận)", "STOPPED", "Đã ngưng");
     public static final Map<String, String> DOSE_STATUSES = labels(
             "PENDING", "Chưa cho uống", "GIVEN", "Đã uống", "REFUSED", "Từ chối", "MISSED", "Bỏ lỡ");
 
@@ -214,36 +216,98 @@ public final class MedicationService {
 
     /** The medication page of each role. Runs the time-based steps first. */
     public Map<String, Object> page(Account account) throws SQLException {
+        return page(account, null);
+    }
+
+    /** The medication page of each role, optionally viewing a specific date for staff dose schedule. */
+    public Map<String, Object> page(Account account, LocalDate selectedDate) throws SQLException {
         return transaction(connection -> {
             sweep(connection);
             var data = new LinkedHashMap<String, Object>();
             data.put("medStatuses", STATUSES);
             data.put("doseStatuses", DOSE_STATUSES);
             data.put("routes", ROUTES);
+            LocalDate today = LocalDate.now(CenterTime.ZONE);
+            LocalDateTime now = now();
             switch (account.role()) {
-                case FAMILY -> data.put("orders", orders(medications.family(connection, account.id())));
+                case FAMILY -> {
+                    data.put("orders", orders(medications.family(connection, account.id())));
+                    var familyDoses = medications.familyDoses(connection, account.id(),
+                            today.minusDays(FAMILY_LOG_DAYS - 1L).atStartOfDay(), today.plusDays(1).atStartOfDay());
+                    int givenCount = 0;
+                    int refusedCount = 0;
+                    int missedCount = 0;
+                    int pendingCount = 0;
+                    for (var dose : familyDoses) {
+                        dose.put("dosage", number(dose.get("dosage")));
+                        switch (String.valueOf(dose.get("status"))) {
+                            case "GIVEN" -> givenCount++;
+                            case "REFUSED" -> refusedCount++;
+                            case "MISSED" -> missedCount++;
+                            case "PENDING" -> pendingCount++;
+                            default -> {}
+                        }
+                    }
+                    data.put("familyDoses", familyDoses);
+                    data.put("familyGivenCount", givenCount);
+                    data.put("familyRefusedCount", refusedCount);
+                    data.put("familyMissedCount", missedCount);
+                    data.put("familyPendingCount", pendingCount);
+                    data.put("familyLogDays", FAMILY_LOG_DAYS);
+                }
                 case DOCTOR -> data.put("orders", orders(medications.questions(connection, account.id())));
                 case STAFF -> {
                     if (!account.isCareWorker()) {
                         throw new SecurityException();
                     }
-                    LocalDateTime start = LocalDate.now(CenterTime.ZONE).atStartOfDay();
-                    var doses = medications.doses(connection, start, start.plusDays(1));
-                    LocalDateTime now = now();
+                    LocalDate viewDate = selectedDate == null ? today : selectedDate;
+                    boolean viewingToday = viewDate.equals(today);
+                    LocalDateTime start = viewDate.atStartOfDay();
+                    var doses = viewingToday
+                            ? medications.doses(connection, start, start.plusDays(1))
+                            : medications.dosesForRange(connection, start, start.plusDays(1));
                     for (var dose : doses) {
                         LocalDateTime at = ((Timestamp) dose.get("scheduled")).toLocalDateTime();
                         dose.put("due", !at.isAfter(now.plusMinutes(DOSE_WINDOW_MINUTES)));
                         dose.put("late", at.isBefore(now.minusMinutes(DOSE_WINDOW_MINUTES)));
+                        dose.put("otherDay", !at.toLocalDate().equals(viewDate));
                         dose.put("dosage", number(dose.get("dosage")));
                     }
+                    int pendingDoseCount = (int) doses.stream()
+                            .filter(dose -> "PENDING".equals(dose.get("status")))
+                            .count();
                     data.put("doses", doses);
+                    data.put("pendingDoseCount", pendingDoseCount);
+                    data.put("selectedDate", viewDate.toString());
+                    data.put("selectedDateLabel", viewDate.format(DAY));
+                    data.put("isToday", viewingToday);
+                    data.put("prevDate", viewDate.minusDays(1).toString());
+                    data.put("nextDate", viewDate.plusDays(1).toString());
+                    data.put("todayDate", today.toString());
                     if (isNurse(account)) {
                         var waiting = decorate(medications.toReceive(connection));
                         for (var item : waiting) {
                             item.put("suppliers", medications.familyMembers(connection, (Integer) item.get("resident")));
                             item.put("receipts", medications.receipts(connection, (Integer) item.get("id")));
+                            var times = MedicationRepository.times(item.get("times"));
+                            LocalDate starts = LocalDate.parse(item.get("starts").toString());
+                            LocalDate ends = LocalDate.parse(item.get("ends").toString());
+                            long totalSlots = ((Long) item.get("days")) * times.size();
+                            int remainingSlots = slots(times, starts, ends, now).size();
+                            BigDecimal doseAmt = new BigDecimal(item.get("dosage").toString());
+                            item.put("totalSlots", totalSlots);
+                            item.put("remainingSlots", remainingSlots);
+                            item.put("remainingNeeded", number(doseAmt.multiply(BigDecimal.valueOf(remainingSlots))));
+                            item.put("partialCourse", remainingSlots > 0 && remainingSlots < totalSlots);
+                            item.put("noFutureDoses", remainingSlots == 0);
                         }
                         data.put("toReceive", waiting);
+                        var recentReceipts = medications.recentReceipts(connection, RECENT_RECEIPTS_DAYS);
+                        for (var receipt : recentReceipts) {
+                            receipt.put("quantity", number(receipt.get("quantity")));
+                        }
+                        data.put("recentReceipts", recentReceipts);
+                        data.put("recentReceiptsDays", RECENT_RECEIPTS_DAYS);
                     }
                     data.put("nurse", isNurse(account));
                 }
@@ -254,7 +318,7 @@ public final class MedicationService {
     }
 
     /** Groups prescription rows by the exam they were written at: one "đơn thuốc" per exam. */
-    private static List<Map<String, Object>> orders(List<Map<String, Object>> rows) {
+    static List<Map<String, Object>> orders(List<Map<String, Object>> rows) {
         var orders = new LinkedHashMap<Object, Map<String, Object>>();
         for (var row : decorate(rows)) {
             var order = orders.computeIfAbsent(row.get("exam"), key -> {
@@ -269,12 +333,25 @@ public final class MedicationService {
             @SuppressWarnings("unchecked")
             var items = (List<Map<String, Object>>) order.get("items");
             items.add(row);
-            // The order waits for medicine while any of its lines does.
-            if ("CONFIRMED".equals(row.get("status"))) {
+            if (statusPriority(row.get("status")) > statusPriority(order.get("status"))) {
                 order.put("status", row.get("status"));
             }
         }
         return new ArrayList<>(orders.values());
+    }
+
+    static int statusPriority(Object status) {
+        if (status == null) {
+            return -1;
+        }
+        return switch (status.toString()) {
+            case "CONFIRMED" -> 4;
+            case "ACTIVE" -> 3;
+            case "COMPLETED" -> 2;
+            case "EXPIRED" -> 1;
+            case "STOPPED" -> 0;
+            default -> -1;
+        };
     }
 
     /** Adds the readable dose line and the amount the whole course needs to prescription rows. */
@@ -358,18 +435,28 @@ public final class MedicationService {
             if (medications.familyMembers(connection, resident).stream().noneMatch(row -> row.get("id").equals(supplier))) {
                 throw new IllegalArgumentException(Message.MED_SUPPLIER_INVALID);
             }
+            LocalDate today = LocalDate.now(CenterTime.ZONE);
+            LocalDate starts = LocalDate.parse(item.get("starts").toString());
             LocalDate ends = LocalDate.parse(item.get("ends").toString());
             String label = item.get("name") + (item.get("strength") == null ? "" : " " + item.get("strength"));
-            // The receipt table needs an amount and an expiry: record what the nurse checked, the whole course
-            // and its last day, since nothing is counted afterwards.
-            BigDecimal course = new BigDecimal(decorate(List.of(item)).getFirst().get("needed").toString());
+            var doseSlots = slots(MedicationRepository.times(item.get("times")), starts, ends, now());
+            BigDecimal doseAmt = new BigDecimal(item.get("dosage").toString());
+            BigDecimal fullCourse = new BigDecimal(decorate(List.of(item)).getFirst().get("needed").toString());
+            BigDecimal receiptQty = doseSlots.isEmpty()
+                    ? fullCourse
+                    : doseAmt.multiply(BigDecimal.valueOf(doseSlots.size()));
             if (accept) {
+                if (ends.isBefore(today)) {
+                    throw new IllegalStateException(Message.MED_EXPIRED);
+                }
+                if (doseSlots.isEmpty()) {
+                    throw new IllegalStateException(Message.MED_NO_FUTURE_DOSES);
+                }
                 if (!checks.containsAll(RECEIVE_CHECKS)) {
                     throw new IllegalArgumentException(Message.MED_CHECKS_REQUIRED);
                 }
-                medications.insertReceipt(connection, prescription, supplier, nurse.id(), course, ends, "ACCEPTED", null);
-                for (LocalDateTime at : slots(MedicationRepository.times(item.get("times")),
-                        LocalDate.parse(item.get("starts").toString()), ends, now())) {
+                medications.insertReceipt(connection, prescription, supplier, nurse.id(), receiptQty, ends, "ACCEPTED", null);
+                for (LocalDateTime at : doseSlots) {
                     medications.insertSchedule(connection, prescription, at);
                 }
                 medications.activate(connection, prescription);
@@ -382,7 +469,7 @@ public final class MedicationService {
             if (reason == null) {
                 throw new IllegalArgumentException(Message.MED_REASON_REQUIRED);
             }
-            medications.insertReceipt(connection, prescription, supplier, nurse.id(), course, ends, "REJECTED", reason);
+            medications.insertReceipt(connection, prescription, supplier, nurse.id(), receiptQty, ends, "REJECTED", reason);
             medications.notifyFamily(connection, resident, Message.NOTICE_MED_REJECTED,
                     Message.NOTICE_MED_REJECTED_BODY.formatted(label, item.get("elderly"), reason));
             return null;
@@ -404,9 +491,12 @@ public final class MedicationService {
         record(nurse, dose, "REFUSED", reason);
     }
 
-    /** Records that the dose was not given, for example because the resident was away. */
-    public void miss(Account nurse, int dose, String note) throws SQLException {
-        record(nurse, dose, "MISSED", note);
+    /** Records that the dose was not given (for example, resident was away). Reason is required. */
+    public void miss(Account nurse, int dose, String reason) throws SQLException {
+        if (reason == null) {
+            throw new IllegalArgumentException(Message.MED_REASON_REQUIRED);
+        }
+        record(nurse, dose, "MISSED", reason);
     }
 
     private void record(Account nurse, int dose, String status, String note) throws SQLException {
@@ -420,8 +510,8 @@ public final class MedicationService {
                 throw new IllegalStateException(Message.MED_DOSE_DONE);
             }
             LocalDateTime at = ((Timestamp) row.get("scheduled")).toLocalDateTime();
-            if (at.isAfter(now().plusHours(EARLY_DOSE_HOURS))) {
-                throw new IllegalStateException(Message.MED_DOSE_TOO_EARLY.formatted(EARLY_DOSE_HOURS));
+            if (at.isAfter(now().plusMinutes(DOSE_WINDOW_MINUTES))) {
+                throw new IllegalStateException(Message.MED_DOSE_TOO_EARLY.formatted(DOSE_WINDOW_MINUTES));
             }
             int prescription = (Integer) row.get("prescription");
             var item = decorate(List.of(medications.lockPrescription(connection, prescription))).getFirst();
@@ -429,23 +519,61 @@ public final class MedicationService {
             boolean given = "GIVEN".equals(status);
             medications.recordDose(connection, dose, status, nurse.id(), given ? amount : BigDecimal.ZERO,
                     given ? item.get("dosage") + " " + item.get("unit") : null, note);
-            int resident = (Integer) item.get("resident");
-            String label = item.get("name") + (item.get("strength") == null ? "" : " " + item.get("strength"));
-            if ("REFUSED".equals(status)) {
-                var last = medications.lastOutcomes(connection, prescription, REFUSALS_TO_REPORT + 1);
-                boolean streak = last.size() >= REFUSALS_TO_REPORT
-                        && last.subList(0, REFUSALS_TO_REPORT).stream().allMatch("REFUSED"::equals)
-                        && (last.size() == REFUSALS_TO_REPORT || !"REFUSED".equals(last.get(REFUSALS_TO_REPORT)));
-                if (streak) {
-                    String body = Message.NOTICE_MED_REFUSED_BODY.formatted(item.get("elderly"), REFUSALS_TO_REPORT, label, note);
-                    if (item.get("doctorId") instanceof Integer doctor) {
-                        medications.notifyUser(connection, doctor, Message.NOTICE_MED_REFUSED, body);
-                    }
-                    medications.notifyFamily(connection, resident, Message.NOTICE_MED_REFUSED, body);
-                }
+            if ("REFUSED".equals(status) || "MISSED".equals(status)) {
+                notifyNotTakenStreak(connection, item, 1, note);
             }
             return null;
         });
+    }
+
+    /** True when the latest outcomes form a fresh >=3 not-taken streak that did not already exist before this batch. */
+    static boolean hitNotTakenStreak(List<String> latestNewestFirst, int newlyRecordedCount) {
+        if (latestNewestFirst.size() < REFUSALS_TO_REPORT) {
+            return false;
+        }
+        for (int i = 0; i < REFUSALS_TO_REPORT; i++) {
+            if (!isNotTaken(latestNewestFirst.get(i))) {
+                return false;
+            }
+        }
+        int priorStart = Math.max(1, newlyRecordedCount);
+        if (latestNewestFirst.size() < priorStart + REFUSALS_TO_REPORT) {
+            return true;
+        }
+        for (int i = priorStart; i < priorStart + REFUSALS_TO_REPORT; i++) {
+            if (!isNotTaken(latestNewestFirst.get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isNotTaken(String status) {
+        return "REFUSED".equals(status) || "MISSED".equals(status);
+    }
+
+    private void notifyNotTakenStreak(Connection connection, Map<String, Object> item, int newlyRecordedCount, String latestNote)
+            throws SQLException {
+        int prescription = (Integer) item.get("id");
+        int fetch = REFUSALS_TO_REPORT + Math.min(20, Math.max(1, newlyRecordedCount));
+        var last = medications.lastOutcomes(connection, prescription, fetch);
+        if (!hitNotTakenStreak(last, newlyRecordedCount)) {
+            return;
+        }
+        var top = last.subList(0, REFUSALS_TO_REPORT);
+        boolean allRefused = top.stream().allMatch("REFUSED"::equals);
+        boolean allMissed = top.stream().allMatch("MISSED"::equals);
+        String title = allRefused ? Message.NOTICE_MED_REFUSED
+                : allMissed ? Message.NOTICE_MED_MISSED : Message.NOTICE_MED_NOT_TAKEN;
+        String template = allRefused ? Message.NOTICE_MED_REFUSED_BODY
+                : allMissed ? Message.NOTICE_MED_MISSED_BODY : Message.NOTICE_MED_NOT_TAKEN_BODY;
+        String label = item.get("name") + (item.get("strength") == null ? "" : " " + item.get("strength"));
+        String noteText = latestNote == null ? Message.MED_AUTO_MISSED_NOTE : latestNote;
+        String body = template.formatted(item.get("elderly"), REFUSALS_TO_REPORT, label, noteText);
+        if (item.get("doctorId") instanceof Integer doctor) {
+            medications.notifyUser(connection, doctor, title, body);
+        }
+        medications.notifyFamily(connection, (Integer) item.get("resident"), title, body);
     }
 
     /** Run every few minutes by the reminder job: reminds the nurses on shift of each due dose not yet recorded. */
@@ -474,7 +602,20 @@ public final class MedicationService {
     }
 
     private void sweep(Connection connection) throws SQLException {
-        medications.sweep(connection, now().minusHours(MISSED_AFTER_HOURS), LocalDate.now(CenterTime.ZONE));
+        var autoMissed = medications.sweep(connection, now().minusHours(MISSED_AFTER_HOURS),
+                LocalDate.now(CenterTime.ZONE), Message.MED_AUTO_MISSED_NOTE);
+        if (!autoMissed.isEmpty()) {
+            var counts = new LinkedHashMap<Integer, Integer>();
+            for (int prescription : autoMissed) {
+                counts.merge(prescription, 1, Integer::sum);
+            }
+            for (var entry : counts.entrySet()) {
+                var item = medications.lockPrescription(connection, entry.getKey());
+                if (!item.isEmpty()) {
+                    notifyNotTakenStreak(connection, item, entry.getValue(), Message.MED_AUTO_MISSED_NOTE);
+                }
+            }
+        }
     }
 
     // ---- Helpers ----

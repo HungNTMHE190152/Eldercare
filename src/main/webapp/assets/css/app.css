@@ -393,6 +393,7 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .exam-item form { margin: 0; padding: 1rem; border-top: 1px solid var(--line); }
 .workflow-status.status-alert { background: #faeae3; color: #79251d; }
 .workflow-table td.reading-alert { background: #faeae3; color: #79251d; font-weight: 750; }
+.workflow-table td.reading-alert small { display: block; color: #9c3024; font-size: .74rem; font-weight: 600; }
 .workflow-table thead { background: var(--sage); }
 .workflow-table tbody tr:last-child > * { border-bottom: 0; }
 .workflow-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
@@ -1709,6 +1710,31 @@ label.med-check { display: flex; align-items: center; gap: .5rem; font-weight: 6
 .med-dose-actions input { min-width: 11rem; }
 .med-dose-actions .button { padding: .45rem .9rem; }
 .dose-late th, .dose-late td { background: #fbefd2; }
+.med-date-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.med-date-btn { display: inline-flex; align-items: center; min-height: 2.1rem; padding: .3rem .75rem; border: 1px solid var(--line); border-radius: 99rem; background: var(--paper); color: var(--ink); font-size: .85rem; font-weight: 650; text-decoration: none; }
+.med-date-btn:hover { border-color: var(--green); color: var(--green); }
+.med-date-btn--today { background: var(--sage); border-color: var(--sage); color: var(--green); }
+.med-date-form { margin: 0; }
+.med-date-form input[type="date"] { min-height: 2.1rem; padding: .25rem .65rem; border: 1px solid var(--line); border-radius: 99rem; background: var(--paper); color: var(--ink); font: inherit; font-size: .85rem; }
+.med-summary { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.med-summary-chip { padding: .25rem .7rem; border-radius: 99rem; background: var(--sage); color: var(--ink); font-size: .82rem; font-weight: 650; }
+.med-summary-chip--ok { background: #e3f2e8; color: #1b5e34; }
+.med-summary-chip--warn { background: #fbefd2; color: #8a5300; }
+.med-summary-chip--alert { background: #faeae3; color: #79251d; }
+.med-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1rem; }
+.med-tab { display: inline-flex; align-items: center; gap: .45rem; padding: .5rem 1rem; border: 1px solid var(--line); border-radius: 99rem; background: var(--white); color: var(--ink); font-weight: 650; text-decoration: none; }
+.med-tab:hover { border-color: var(--green); color: var(--green); }
+.med-tab.is-active { background: var(--green); border-color: var(--green); color: var(--white); }
+.med-tab-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .4rem; border-radius: 99rem; background: var(--sage); color: var(--green); font-size: .78rem; font-weight: 750; }
+.med-tab.is-active .med-tab-count { background: rgba(255, 255, 255, .22); color: var(--white); }
+.med-tab-count.is-warn { background: #fbefd2; color: #8a5300; }
+.med-tab.is-active .med-tab-count.is-warn { background: #fde68a; color: #713f12; }
+.med-subtabs { display: inline-flex; flex-wrap: wrap; gap: .35rem; padding: .25rem; border-radius: 99rem; background: var(--sage); }
+.med-subtab { padding: .35rem .85rem; border-radius: 99rem; color: var(--ink); font-size: .88rem; font-weight: 650; text-decoration: none; }
+.med-subtab.is-active { background: var(--white); color: var(--green); box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+.workflow-card > .care-card-head { margin-bottom: 1rem; }
+.workflow-card > .care-card-head h2 { margin: 0; }
+.med-summary-chip { white-space: nowrap; }
 .health-errors { margin: .6rem 0 0; padding-left: 1.2rem; }
 .health-errors li { margin: .2rem 0; }
 /* Nurse health readings: manual entry beside the file upload. Each reading is a tile with its unit under the name. */
@@ -1720,13 +1746,18 @@ label.med-check { display: flex; align-items: center; gap: .5rem; font-weight: 6
 .health-card-icon { display: grid; flex: none; width: 2.5rem; aspect-ratio: 1; place-items: center; border-radius: .75rem; background: var(--sage); color: var(--green); }
 .health-card-icon svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .health-who { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: .8rem 1rem; }
-.vital-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; padding: .9rem; border-radius: .85rem; background: var(--sage); }
-.workflow-action .vital { display: flex; flex-direction: column; gap: .15rem; min-width: 0; margin: 0; padding: .7rem .8rem .8rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--white); font-size: .9rem; }
+.vital-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; padding: .65rem; border-radius: .75rem; background: var(--sage); }
+.workflow-action .vital { display: flex; flex-direction: column; gap: .35rem; min-width: 0; margin: 0; padding: .55rem .65rem .6rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--white); font-size: .85rem; }
 .vital legend { float: left; width: 100%; padding: 0; font: inherit; font-weight: 700; }
-.vital small { display: block; margin-bottom: .35rem; font-size: .78rem; }
+.vital-head { display: flex; align-items: baseline; justify-content: space-between; gap: .35rem; width: 100%; }
+.vital small { margin: 0; font-size: .74rem; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .vital-pressure { grid-column: span 2; }
-.vital-pair { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: 1.2rem; }
-.workflow-card .vital input { font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.vital-pair { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: 1rem; }
+.workflow-card .vital input { padding: .38rem .55rem; border-radius: .45rem; font-size: .98rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.workflow-card.health-entry input:focus,
+.workflow-card.health-entry input:focus-visible,
+.workflow-card .vital input:focus,
+.workflow-card .vital input:focus-visible { outline: none; border-color: var(--green); box-shadow: none; }
 .health-entry-foot { display: flex; justify-content: flex-end; margin-top: auto; }
 .upload-steps { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; counter-reset: step; font-size: .9rem; }
 .upload-steps li { display: flex; gap: .6rem; align-items: baseline; counter-increment: step; }

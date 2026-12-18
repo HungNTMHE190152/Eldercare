@@ -3,6 +3,7 @@ package com.eldercare.controller;
 import com.eldercare.constants.Message;
 import com.eldercare.constants.SessionKeys;
 import com.eldercare.model.Account;
+import com.eldercare.model.Role;
 import com.eldercare.service.AccountService;
 import com.eldercare.service.MedicationService;
 import com.eldercare.utils.Validation;
@@ -16,6 +17,8 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -73,20 +76,45 @@ public final class MedicationServlet extends HttpServlet {
                 View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
                 return;
             }
+            LocalDate date = parseDate(request.getParameter("date"));
+            String rawTab = request.getParameter("tab");
+            String tab;
+            if (account.role() == Role.FAMILY) {
+                tab = "log".equals(rawTab) ? "log" : "orders";
+            } else if (MedicationService.isNurse(account)) {
+                tab = "receive".equals(rawTab) ? "receive" : "doses";
+            } else {
+                tab = "doses";
+            }
+            String sub = "history".equals(request.getParameter("sub")) ? "history" : "pending";
             if (post) {
+                String actionParam = request.getParameter("action");
+                if ("accept".equals(actionParam) || "reject".equals(actionParam)) {
+                    tab = "receive";
+                    sub = "pending";
+                } else if ("ask".equals(actionParam)) {
+                    tab = "orders";
+                }
                 try {
                     String done = process(request, account);
-                    View.redirect(request, response, "/medications?done=" + done);
+                    String target = "receive".equals(tab)
+                            ? "/medications?tab=receive&done=" + done
+                            : "log".equals(tab)
+                            ? "/medications?tab=log&done=" + done
+                            : "/medications?done=" + done + (date != null ? "&date=" + date : "");
+                    View.redirect(request, response, target);
                     return;
                 } catch (IllegalStateException | IllegalArgumentException exception) {
                     response.setStatus(exception instanceof IllegalStateException ? 409 : 400);
                     request.setAttribute("error", exception.getMessage());
                 }
             }
-            medications.page(account).forEach(request::setAttribute);
+            medications.page(account, date).forEach(request::setAttribute);
             request.setAttribute("csrf", csrf);
             request.setAttribute("account", account);
             request.setAttribute("role", account.role().name());
+            request.setAttribute("activeTab", tab);
+            request.setAttribute("activeSub", sub);
             View.display(request, response, "medications");
         } catch (SecurityException exception) {
             View.displayError(response, 403);
@@ -116,6 +144,17 @@ public final class MedicationServlet extends HttpServlet {
             default -> throw new IllegalArgumentException(Message.INVALID_ACTION);
         }
         return action;
+    }
+
+    private static LocalDate parseDate(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(raw.strip());
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
     }
 
     private static int id(HttpServletRequest request, String key) {
