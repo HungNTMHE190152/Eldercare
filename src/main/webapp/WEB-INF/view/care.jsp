@@ -16,8 +16,7 @@
     <c:when test="${role == 'MANAGER' and careView == 'overview'}"><c:set var="pageTitle" value="Tổng quan chăm sóc"/></c:when>
     <c:when test="${role == 'MANAGER' and careView == 'residents'}"><c:set var="pageTitle" value="Người già đang lưu trú"/></c:when>
     <c:when test="${careView == 'plans'}"><c:set var="pageTitle" value="Kế hoạch chăm sóc"/></c:when>
-    <c:when test="${role == 'MANAGER' and careView == 'task-dashboard'}"><c:set var="pageTitle" value="Dashboard theo dõi công việc"/></c:when>
-    <c:when test="${role == 'MANAGER' and careView == 'tasks'}"><c:set var="pageTitle" value="Theo dõi công việc đã giao"/></c:when>
+    <c:when test="${role == 'MANAGER' and careView == 'task-dashboard'}"><c:set var="pageTitle" value="Dashboard công việc"/></c:when>
     <c:when test="${role == 'STAFF' and careView == 'tasks'}"><c:set var="pageTitle" value="Công việc được giao"/></c:when>
     <c:when test="${role == 'STAFF' and careView == 'diaries'}"><c:set var="pageTitle" value="Nhật ký hằng ngày"/></c:when>
     <c:when test="${role == 'MANAGER' and careView == 'diaries'}"><c:set var="pageTitle" value="Nhật ký người già theo ngày"/></c:when>
@@ -440,8 +439,7 @@
                 <section class="care-dashboard" aria-label="Các khu vực chăm sóc">
                     <a class="care-dashboard-card" href="${root}?view=residents"><span>Người già đang lưu trú</span><strong>${fn:length(residents)}</strong><small>Xem hồ sơ và lập kế hoạch</small></a>
                     <a class="care-dashboard-card" href="${root}?view=plans"><span>Kế hoạch chăm sóc</span><strong>${fn:length(plans)}</strong><small>Theo dõi kế hoạch và phân công</small></a>
-                    <a class="care-dashboard-card" href="${root}?view=tasks"><span>Công việc đã phân công</span><strong>${fn:length(managerTasks)}</strong><small>Xem người phụ trách và mọi trạng thái</small></a>
-                    <a class="care-dashboard-card" href="${root}?view=task-dashboard"><span>Dashboard công việc</span><strong>${fn:length(managerTasks)}</strong><small>Theo dõi quá hạn, chuyển ca và thuốc</small></a>
+                    <a class="care-dashboard-card" href="${root}?view=task-dashboard"><span>Công việc</span><strong>${fn:length(managerTasks)}</strong><small>Theo dõi tiến độ, người phụ trách và nhắc việc</small></a>
                     <a class="care-dashboard-card" href="${root}?view=diaries"><span>Nhật ký người già</span><strong>${fn:length(dailyDiaries)}</strong><small>Kiểm tra, phê duyệt và công bố</small></a>
                 </section>
             </c:if>
@@ -577,72 +575,38 @@
             </section>
             </c:if>
             <c:if test="${role == 'MANAGER' and careView == 'task-dashboard'}">
-                <section class="workflow-card workflow-action">
+                <section class="workflow-card workflow-action manager-task-dashboard">
+                    <div class="manager-task-dashboard-heading">
+                        <div>
+                            <p class="eyebrow">Tổng quan thực hiện</p>
+                            <h2>Tình hình công việc</h2>
+                            <p>${taskTotal} công việc từ các kế hoạch đang áp dụng</p>
+                        </div>
+                        <span class="manager-task-total"><strong>${taskTotal}</strong><small>tổng công việc</small></span>
+                    </div>
+                    <div class="manager-task-stats" aria-label="Thống kê theo trạng thái">
+                        <a class="manager-task-stat" href="${root}?view=task-dashboard&status=PENDING"><span>Chưa thực hiện</span><strong>${taskPending}</strong><small>Đang chờ Staff bắt đầu</small></a>
+                        <a class="manager-task-stat" href="${root}?view=task-dashboard&status=IN_PROGRESS"><span>Đang thực hiện</span><strong>${taskInProgress}</strong><small>Chưa gửi báo cáo</small></a>
+                        <a class="manager-task-stat" href="${root}?view=task-dashboard&status=COMPLETED"><span>Đã hoàn thành</span><strong>${taskCompleted}</strong><small>Đã có kết quả</small></a>
+                        <a class="manager-task-stat manager-task-stat-attention" href="${root}?view=task-dashboard&status=NOT_COMPLETED"><span>Chưa hoàn thành</span><strong>${taskNotCompleted}</strong><small>Cần xem tình trạng</small></a>
+                        <a class="manager-task-stat manager-task-stat-attention" href="${root}?view=task-dashboard&status=DEFERRED"><span>Đề nghị chuyển ca</span><strong>${taskDeferred}</strong><small>Cần theo dõi ca sau</small></a>
+                        <a class="manager-task-stat" href="${root}?view=task-dashboard&status=CANCELLED"><span>Người già từ chối / hủy</span><strong>${taskCancelled}</strong><small>Đã ghi nhận lựa chọn</small></a>
+                    </div>
+                    <div class="manager-task-priorities" aria-label="Việc cần ưu tiên">
+                        <a href="${root}?view=task-dashboard&overdue=1"><span>Quá hạn chưa báo cáo</span><strong>${taskOverdue}</strong></a>
+                        <a class="${medicationPending > 0 ? 'is-priority' : ''}" href="${root}?view=task-dashboard&category=MEDICATION&status=OPEN"><span>Thuốc chưa báo cáo</span><strong>${medicationPending}</strong></a>
+                        <a class="${medicationOverdue > 0 ? 'is-priority' : ''}" href="${root}?view=task-dashboard&category=MEDICATION&overdue=1"><span>Thuốc quá giờ</span><strong>${medicationOverdue}</strong></a>
+                    </div>
+                    <p class="notice manager-task-medication-note">Công việc dùng thuốc cần được theo dõi đúng giờ. Nếu người già từ chối hoặc chưa thể dùng, Staff báo cáo tình trạng để Manager xử lý theo chuyên môn.</p>
+                </section>
+                <section class="workflow-card workflow-action manager-task-list">
                     <div class="workflow-section-heading">
-                        <div><h2>Tình hình thực hiện công việc</h2><p>${taskTotal} task · Số liệu tổng hợp từ các kế hoạch đang áp dụng.</p></div>
-                        <a class="button button-outline button-compact" href="${root}?view=tasks">Mở danh sách và bộ lọc</a>
+                        <div><h2>Danh sách công việc</h2><p>Lọc theo người già, Staff, trạng thái hoặc nhóm công việc; có thể nhắc Staff ngay tại từng việc.</p></div>
+                        <span class="workflow-status">${pagination.totalItems} kết quả</span>
                     </div>
-                    <div class="care-dashboard">
-                        <a class="care-dashboard-card" href="${root}?view=tasks&status=PENDING"><span>Chưa thực hiện</span><strong>${taskPending}</strong><small>Đang chờ Staff bắt đầu</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&status=IN_PROGRESS"><span>Đang thực hiện</span><strong>${taskInProgress}</strong><small>Chưa có báo cáo kết quả</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&status=COMPLETED"><span>Đã hoàn thành</span><strong>${taskCompleted}</strong><small>Đã có báo cáo</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&status=NOT_COMPLETED"><span>Chưa hoàn thành</span><strong>${taskNotCompleted}</strong><small>Cần xem kết quả Staff báo cáo</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&status=DEFERRED"><span>Đề nghị chuyển ca</span><strong>${taskDeferred}</strong><small>Cần theo dõi xử lý ở ca tiếp theo</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&status=CANCELLED"><span>Người già từ chối / hủy</span><strong>${taskCancelled}</strong><small>Đã ghi nhận lựa chọn của người già</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&overdue=1"><span>Quá hạn chưa báo cáo</span><strong>${taskOverdue}</strong><small>Có thể gửi nhắc Staff</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&category=MEDICATION&status=OPEN"><span>Thuốc chưa báo cáo</span><strong>${medicationPending}</strong><small>Ưu tiên theo dõi đúng giờ</small></a>
-                        <a class="care-dashboard-card" href="${root}?view=tasks&category=MEDICATION&overdue=1"><span>Thuốc quá giờ</span><strong>${medicationOverdue}</strong><small>Cần nhắc Staff xử lý ngay theo chỉ định</small></a>
-                    </div>
-                    <p class="notice">Việc dùng thuốc cần được xử lý đúng giờ bởi điều dưỡng. Nếu người già từ chối hoặc chưa thể dùng, Staff báo cáo tình trạng thực tế để Manager xử lý theo chuyên môn.</p>
-                </section>
-                <section class="workflow-card workflow-action">
-                    <h2>Công việc cần Manager theo dõi</h2>
-                    <c:choose>
-                        <c:when test="${empty taskFollowUp}"><p>Không có việc quá hạn hoặc cần xem xét.</p></c:when>
-                        <c:otherwise><ul class="care-task-list">
-                            <c:forEach items="${taskFollowUp}" var="task" begin="0" end="9">
-                                <li><article class="workflow-card">
-                                    <strong><c:out value="${task.elderly}"/> · <c:out value="${task.title}"/></strong>
-                                    <p>Staff: <c:out value="${task.staff}" default="Chưa phân công"/> · <fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></p>
-                                    <p><span class="workflow-status"><c:choose><c:when test="${task.status == 'CANCELLED' and not empty task.reportedAt}">Người già từ chối / hủy</c:when><c:otherwise><c:out value="${taskLabels[task.status]}" default="${task.status}"/></c:otherwise></c:choose></span>
-                                        <c:if test="${task.overdue}"><span class="workflow-status status-alert">Quá hạn</span></c:if>
-                                        <c:if test="${task.medicationPriority}"><span class="workflow-status status-alert">Ưu tiên thuốc</span></c:if></p>
-                                    <c:if test="${not empty task.result}"><p><strong>${task.status == 'COMPLETED' ? 'Kết quả' : 'Lý do / tình trạng'}:</strong> <c:out value="${task.result}"/></p></c:if>
-                                    <c:if test="${not empty task.notes}"><p><strong>Ghi chú:</strong> <c:out value="${task.notes}"/></p></c:if>
-                                    <c:if test="${task.incident}"><p class="error">Staff đánh dấu có sự cố cần lưu ý.</p></c:if>
-                                    <c:if test="${task.status == 'PENDING' or task.status == 'IN_PROGRESS'}">
-                                        <div class="care-task-reminder-bar">
-                                            <span>
-                                                <c:if test="${task.medicationPriority}"><span class="workflow-status status-alert">Ưu tiên thuốc · tự nhắc mỗi 5 phút</span></c:if>
-                                                <c:if test="${not empty task.reminderSentAt}"><small>Nhắc gần nhất <fmt:formatDate value="${task.reminderSentAt}" pattern="dd/MM/yyyy HH:mm"/></small></c:if>
-                                            </span>
-                                            <c:choose>
-                                                <c:when test="${not empty task.staff}">
-                                                    <form method="post" action="${root}/task/${task.id}">
-                                                        <input type="hidden" name="csrf" value="${csrf}">
-                                                        <button class="button button-outline button-compact" name="action" value="remind">
-                                                            <c:choose><c:when test="${task.medicationPriority}">Nhắc ngay · ưu tiên thuốc</c:when><c:otherwise>Nhắc hoàn thành công việc</c:otherwise></c:choose>
-                                                        </button>
-                                                    </form>
-                                                </c:when>
-                                                <c:otherwise><span class="notice">Chưa có Staff được phân công để nhắc.</span></c:otherwise>
-                                            </c:choose>
-                                        </div>
-                                    </c:if>
-                                    <a class="button button-outline button-compact" href="${root}?view=tasks&status=${task.status}">Xem trong danh sách</a>
-                                </article></li>
-                            </c:forEach>
-                        </ul></c:otherwise>
-                    </c:choose>
-                </section>
-            </c:if>
-            <c:if test="${role == 'MANAGER' and careView == 'tasks'}">
-                <section class="workflow-card workflow-action">
-                    <h2>Công việc đã phân công</h2>
-                    <p>Theo dõi Staff phụ trách, thời gian và kết quả của cả việc đã hoàn thành lẫn chưa hoàn thành.</p>
                     <c:if test="${empty managerTasks}"><p>Không có công việc phù hợp với bộ lọc hiện tại.</p></c:if>
                     <form class="workflow-task-filter" method="get" action="${root}">
-                        <input type="hidden" name="view" value="tasks">
+                        <input type="hidden" name="view" value="task-dashboard">
                         <label for="manager-task-search">Tìm người già, công việc hoặc Staff<input id="manager-task-search" type="search" name="q" maxlength="100" value="${fn:escapeXml(taskFilterSearch)}" placeholder="Nhập từ khóa"></label>
                         <label for="manager-task-status">Trạng thái<select id="manager-task-status" name="status">
                             <option value="ALL" ${taskFilterStatus == 'ALL' ? 'selected' : ''}>Tất cả trạng thái</option>
@@ -660,7 +624,7 @@
                         </select></label>
                         <label class="workflow-checkbox"><input type="checkbox" name="overdue" value="1" ${taskFilterOverdue ? 'checked' : ''}> Chỉ xem việc quá hạn chưa báo cáo</label>
                         <div class="workflow-task-filter-actions"><button class="button button-outline button-compact" type="submit">Lọc công việc</button>
-                            <c:if test="${not empty taskFilterSearch or taskFilterStatus != 'ALL' or taskFilterCategory != 'ALL' or taskFilterOverdue}"><a href="${root}?view=tasks">Xóa lọc</a></c:if>
+                            <c:if test="${not empty taskFilterSearch or taskFilterStatus != 'ALL' or taskFilterCategory != 'ALL' or taskFilterOverdue}"><a href="${root}?view=task-dashboard">Xóa lọc</a></c:if>
                         </div>
                     </form>
                     <ul class="care-task-list">

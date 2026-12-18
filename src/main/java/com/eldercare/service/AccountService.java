@@ -74,33 +74,6 @@ public final class AccountService {
         }
     }
 
-    public List<Map<String, Object>> unlinkedResidents() throws SQLException {
-        try (var connection = Database.connect()) {
-            return accounts.unlinkedResidents(connection);
-        }
-    }
-
-    /** Creates an Elderly login for a checked-in resident. Returns false when the email is taken. */
-    public boolean createResident(int resident, String email, String phone, String password) throws SQLException {
-        String hash = Passwords.hash(password);
-        try {
-            return Jdbc.transaction(connection -> {
-                var profile = accounts.lockUnlinkedResident(connection, resident);
-                if (profile.isEmpty()) {
-                    throw new IllegalArgumentException(Message.RESIDENT_NOT_LINKABLE);
-                }
-                int user = accounts.insertResidentUser(connection, profile.get("name"), email, phone, hash);
-                accounts.linkResident(connection, resident, user);
-                return true;
-            });
-        } catch (SQLException exception) {
-            if (Jdbc.isDuplicateKey(exception)) {
-                return false;
-            }
-            throw exception;
-        }
-    }
-
     public List<ManagedUser> managedUsers(String search) throws SQLException {
         try (var connection = Database.connect()) {
             return accounts.search(connection, search);

@@ -40,29 +40,6 @@
                 <button class="button" name="action" value="create">Tạo tài khoản</button>
             </form>
         </section>
-        <section class="workflow-card workflow-action">
-            <h2>Cấp tài khoản cư dân</h2>
-            <c:choose>
-                <c:when test="${empty unlinkedResidents}"><p>Chưa có cư dân mới vào ở cần cấp tài khoản.</p></c:when>
-                <c:otherwise>
-                    <form class="workflow-action-form" method="post">
-                        <input type="hidden" name="csrf" value="${csrf}">
-                        <div class="workflow-fields">
-                            <label>Hồ sơ cư dân<select name="id" required>
-                                <option value="">Chọn cư dân</option>
-                                <c:forEach items="${unlinkedResidents}" var="resident">
-                                    <option value="${resident.id}" ${param.id == resident.id.toString() ? 'selected' : ''}><c:out value="${resident.name}"/> · #${resident.id}</option>
-                                </c:forEach>
-                            </select></label>
-                            <label>Email đăng nhập<input name="email" type="email" maxlength="254" autocomplete="off" required></label>
-                            <label>Mật khẩu <small>15 đến 128 ký tự</small><input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
-                            <label>Nhập lại mật khẩu<input name="confirmPassword" type="password" autocomplete="new-password" minlength="15" maxlength="128" required></label>
-                        </div>
-                        <button class="button" name="action" value="createResident">Tạo tài khoản cư dân</button>
-                    </form>
-                </c:otherwise>
-            </c:choose>
-        </section>
         <section class="workflow-action">
             <div class="workflow-toolbar">
                 <h2>Danh sách tài khoản</h2>

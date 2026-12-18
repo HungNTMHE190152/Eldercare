@@ -127,7 +127,7 @@ public final class CareServlet extends HttpServlet {
                 }
                 String requestedView = Objects.toString(request.getParameter("view"), "");
                 Set<String> allowedViews = switch (account.role()) {
-                    case MANAGER -> Set.of("overview", "residents", "plans", "task-dashboard", "tasks", "diaries");
+                    case MANAGER -> Set.of("overview", "residents", "plans", "task-dashboard", "diaries");
                     case STAFF -> Set.of("tasks", "diaries");
                     case DOCTOR -> Set.of("exams");
                     case FAMILY -> Set.of("plans", "diaries");
@@ -142,7 +142,12 @@ public final class CareServlet extends HttpServlet {
                     case ELDERLY -> "diaries";
                     default -> "";
                 };
-                request.setAttribute("careView", allowedViews.contains(requestedView) ? requestedView : defaultView);
+                String selectedView = allowedViews.contains(requestedView) ? requestedView : defaultView;
+                // Keep old Manager links/bookmarks working after task tracking moves into its dashboard.
+                if (account.role() == Role.MANAGER && "tasks".equals(requestedView)) {
+                    selectedView = "task-dashboard";
+                }
+                request.setAttribute("careView", selectedView);
                 Map<String, Object> listing = care.list(account);
                 listing.forEach(request::setAttribute);
                 if (account.role() == Role.MANAGER && "task-dashboard".equals(request.getAttribute("careView"))) {
@@ -152,7 +157,7 @@ public final class CareServlet extends HttpServlet {
                     case MANAGER -> switch ((String) request.getAttribute("careView")) {
                         case "residents" -> "residents";
                         case "plans" -> "plans";
-                        case "tasks" -> "managerTasks";
+                        case "task-dashboard" -> "managerTasks";
                         case "diaries" -> "dailyDiaries";
                         default -> null;
                     };
@@ -164,7 +169,9 @@ public final class CareServlet extends HttpServlet {
                 };
                 if (listName != null) {
                     Object rows = listing.get(listName);
-                    if ("tasks".equals(request.getAttribute("careView"))) {
+                    if ("tasks".equals(request.getAttribute("careView"))
+                            || account.role() == Role.MANAGER
+                                    && "task-dashboard".equals(request.getAttribute("careView"))) {
                         String taskStatus = Objects.toString(request.getParameter("status"), "ALL")
                                 .strip().toUpperCase(Locale.ROOT);
                         if (!TASK_FILTER_STATUSES.contains(taskStatus)) {

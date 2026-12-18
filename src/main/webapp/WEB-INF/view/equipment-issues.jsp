@@ -76,9 +76,13 @@
                                         <label>Vị trí / giường thay thế hoặc phương án xử lý giữ chỗ
                                             <input name="relocationPlan" maxlength="500" required placeholder="Ghi nơi thay thế hoặc cách giải quyết việc giữ chỗ">
                                         </label>
-                                        <label><input type="checkbox" name="residentSafetyConfirmed" value="1" required> Tôi xác nhận đã chuyển người già / xử lý giữ chỗ qua luồng lưu trú và bảo đảm an toàn trước khi sửa giường.</label>
                                     </c:if>
-                                    <button class="button" type="submit" name="action" value="acceptIssue">Tiếp nhận và bắt đầu xử lý</button>
+                                    <div class="equipment-issue-actions">
+                                        <c:if test="${issue.assetType == 'BED' and (not empty issue.residentAtReport or not empty issue.currentResidentName or issue.reportedBedStatus == 'OCCUPIED' or issue.reportedBedStatus == 'RESERVED' or issue.bedStatus == 'OCCUPIED' or issue.bedStatus == 'RESERVED')}">
+                                            <label class="equipment-safety-confirm"><input type="checkbox" name="residentSafetyConfirmed" value="1" required><span>Tôi xác nhận đã chuyển người già / xử lý giữ chỗ qua luồng lưu trú và bảo đảm an toàn trước khi sửa giường.</span></label>
+                                        </c:if>
+                                        <button class="button" type="submit" name="action" value="acceptIssue">Tiếp nhận và bắt đầu xử lý</button>
+                                    </div>
                                 </form>
                             </c:when>
                             <c:when test="${issue.issueStatus == 'IN_PROGRESS'}">

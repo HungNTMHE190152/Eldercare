@@ -290,7 +290,7 @@ public final class CareService {
         });
     }
 
-    /** Manager's separate task dashboard; this summarizes approved-plan tasks without creating assignments. */
+    /** Manager's task dashboard; this summarizes approved-plan tasks without creating assignments. */
     public Map<String, Object> taskDashboard(Account manager) throws SQLException {
         if (manager.role() != Role.MANAGER) {
             throw new SecurityException();
@@ -300,7 +300,6 @@ public final class CareService {
             LocalDateTime now = LocalDateTime.now(CenterTime.ZONE);
             int pending = 0, inProgress = 0, completed = 0, notCompleted = 0;
             int deferred = 0, cancelled = 0, overdue = 0, medicationPending = 0, medicationOverdue = 0;
-            var followUp = new ArrayList<Map<String, Object>>();
             for (var task : tasks) {
                 String status = Objects.toString(task.get("status"), "");
                 boolean open = "PENDING".equals(status) || "IN_PROGRESS".equals(status);
@@ -320,19 +319,12 @@ public final class CareService {
                     medicationPending++;
                     if (late) medicationOverdue++;
                 }
-                if (late || "NOT_COMPLETED".equals(status) || "DEFERRED".equals(status)
-                        || "CANCELLED".equals(status) && task.get("reportedAt") != null) {
-                    task.put("overdue", late);
-                    task.put("medicationPriority", "MEDICATION".equals(task.get("category")));
-                    followUp.add(task);
-                }
             }
             return Map.ofEntries(Map.entry("taskTotal", tasks.size()), Map.entry("taskPending", pending),
                     Map.entry("taskInProgress", inProgress), Map.entry("taskCompleted", completed),
                     Map.entry("taskNotCompleted", notCompleted), Map.entry("taskDeferred", deferred),
                     Map.entry("taskCancelled", cancelled), Map.entry("taskOverdue", overdue),
-                    Map.entry("medicationPending", medicationPending), Map.entry("medicationOverdue", medicationOverdue),
-                    Map.entry("taskFollowUp", followUp));
+                    Map.entry("medicationPending", medicationPending), Map.entry("medicationOverdue", medicationOverdue));
         }
     }
 

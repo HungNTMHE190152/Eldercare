@@ -26,7 +26,6 @@ public final class Message {
     public static final String ADMIN_UNAVAILABLE = "Tạm thời không thể truy cập dữ liệu tài khoản.";
     public static final String ACCOUNT_FORM_INVALID = "Kiểm tra thông tin tài khoản và nhập hai mật khẩu giống nhau từ %d đến %d ký tự.";
     public static final String EMAIL_TAKEN = "Email này đã được sử dụng.";
-    public static final String RESIDENT_ACCOUNT_CREATED = "Đã tạo và liên kết tài khoản Cư dân.";
     public static final String ACCOUNT_CREATED_PREFIX = "Đã tạo tài khoản ";
     public static final String STAFF_UNAVAILABLE = "Tài khoản nhân viên không còn khả dụng.";
     public static final String POSITION_UPDATED = "Đã cập nhật chức vụ nhân viên.";
@@ -35,7 +34,6 @@ public final class Message {
     public static final String ACCOUNT_LOCKED = "Đã khóa tài khoản.";
     public static final String INVALID_ACCOUNT = "Không tìm thấy tài khoản này. Vui lòng tải lại danh sách.";
     public static final String INVALID_POSITION = "Vui lòng chọn chức vụ nhân viên hợp lệ.";
-    public static final String RESIDENT_NOT_LINKABLE = "Cư dân đã có tài khoản hoặc chưa có hồ sơ lưu trú đang hoạt động.";
 
     // Profile
     public static final String PROFILE_UNAVAILABLE = "Hồ sơ tạm thời không khả dụng.";

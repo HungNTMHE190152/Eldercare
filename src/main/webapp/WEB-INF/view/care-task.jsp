@@ -109,12 +109,14 @@
                 <label>Ghi chú bổ sung
                     <textarea name="notes" maxlength="1000" rows="3"><c:out value="${not empty param.taskId ? param.notes : task.notes}"/></textarea>
                 </label>
-                <label class="task-incident-field">
-                    <input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.taskId and task.incident) ? 'checked' : ''}>
-                    Có sự cố cần lưu ý
-                </label>
                 <p>Ghi kết quả nếu hoàn thành; nếu chưa hoàn thành, người già từ chối hoặc đề nghị chuyển ca, hãy ghi rõ lý do trong cùng ô này. Nếu người già mệt hoặc từ chối, không ép thực hiện. Báo cáo được tổng hợp vào nhật ký theo kế hoạch chăm sóc.</p>
-                <button class="button" type="submit">Gửi báo cáo công việc</button>
+                <div class="task-report-actions">
+                    <label class="task-incident-field">
+                        <input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.taskId and task.incident) ? 'checked' : ''}>
+                        <span>Có sự cố cần lưu ý</span>
+                    </label>
+                    <button class="button" type="submit">Gửi báo cáo công việc</button>
+                </div>
             </form>
         </c:if>
 
@@ -157,8 +159,10 @@
                     <label>Ghi chú bổ sung
                         <textarea name="notes" maxlength="1000" rows="3"><c:out value="${not empty param.notes ? param.notes : task.notes}"/></textarea>
                     </label>
-                    <label class="task-incident-field"><input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.incident and task.incident) ? 'checked' : ''}> Có sự cố cần lưu ý</label>
-                    <button class="button" type="submit">Lưu sửa báo cáo</button>
+                    <div class="task-report-actions">
+                        <label class="task-incident-field"><input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.incident and task.incident) ? 'checked' : ''}><span>Có sự cố cần lưu ý</span></label>
+                        <button class="button" type="submit">Lưu sửa báo cáo</button>
+                    </div>
                 </form>
             </section>
         </c:if>
