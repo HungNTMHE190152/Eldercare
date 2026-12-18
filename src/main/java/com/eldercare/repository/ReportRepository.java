@@ -228,9 +228,9 @@ public final class ReportRepository {
                        (SELECT COUNT(*) FROM dbo.CareTasks WHERE ScheduledTime >= ? AND ScheduledTime < ?) AS totalTasks,
                        (SELECT COUNT(*) FROM dbo.CareTasks WHERE ScheduledTime >= ? AND ScheduledTime < ? AND Status = 'COMPLETED') AS completedTasks,
                        (SELECT COUNT(*) FROM dbo.CareTasks WHERE ScheduledTime >= ? AND ScheduledTime < ? AND Status = 'NOT_COMPLETED') AS notCompletedTasks,
-                       (SELECT COUNT(*) FROM dbo.DailyDiaries WHERE DiaryDate >= ? AND DiaryDate < ?) AS totalDiaries,
-                       (SELECT COUNT(*) FROM dbo.DailyDiaries WHERE DiaryDate >= ? AND DiaryDate < ? AND Status = 'PUBLISHED') AS publishedDiaries,
-                       (SELECT COUNT(*) FROM dbo.DailyDiaries WHERE DiaryDate >= ? AND DiaryDate < ? AND Status IN ('DRAFT', 'PENDING_REVIEW')) AS pendingDiaries
+                       (SELECT COUNT(*) FROM dbo.DailyResidentDiaries WHERE DiaryDate >= ? AND DiaryDate < ?) AS totalDiaries,
+                       (SELECT COUNT(*) FROM dbo.DailyResidentDiaries WHERE DiaryDate >= ? AND DiaryDate < ? AND Status = 'PUBLISHED') AS publishedDiaries,
+                       (SELECT COUNT(*) FROM dbo.DailyResidentDiaries WHERE DiaryDate >= ? AND DiaryDate < ? AND Status IN ('DRAFT', 'PENDING_REVIEW')) AS pendingDiaries
                 """, fromAt, toAtExcl, fromAt, toAtExcl, fromAt, toAtExcl,
                 fromDate, toDateExcl, fromDate, toDateExcl, fromDate, toDateExcl);
     }
@@ -324,7 +324,7 @@ public final class ReportRepository {
                        loc.location AS location,
                        (SELECT COUNT(*) FROM dbo.FamilyRelationships fr WHERE fr.ElderlyID = e.ElderlyID AND fr.VerificationStatus = 'VERIFIED') AS verifiedFamilyCount,
                        (SELECT COUNT(*) FROM dbo.CarePlans cp WHERE cp.ElderlyID = e.ElderlyID AND cp.Status IN ('ACTIVE', 'CONFIRMED')) AS activePlanCount,
-                       (SELECT COUNT(*) FROM dbo.DailyDiaries dd WHERE dd.ElderlyID = e.ElderlyID AND dd.Status = 'PUBLISHED') AS publishedDiaryCount,
+                       (SELECT COUNT(*) FROM dbo.DailyResidentDiaries dd WHERE dd.ElderlyID = e.ElderlyID AND dd.Status = 'PUBLISHED') AS publishedDiaryCount,
                        (SELECT COUNT(*) FROM dbo.FamilyAppointments fa WHERE fa.ElderlyID = e.ElderlyID AND fa.AppointmentType = 'VIDEO_CALL' AND fa.Status = 'COMPLETED') AS completedVideoCalls
                 FROM dbo.ElderlyProfiles e
                 OUTER APPLY (
