@@ -15,16 +15,25 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
     let day = "";
     let changed = false;
 
+    // Keep unrecognized free text intact instead of silently dropping lines on save.
+    const narrative = [];
     for (const block of blocks()) {
         const match = block.match(scheduleHeading);
-        if (!match) continue;
+        if (!match) {
+            narrative.push(block);
+            continue;
+        }
         const key = match[1] === regular ? "" : match[1].slice(individual.length);
-        const slots = block.slice(match[0].length).split(/\r?\n/).flatMap(line => {
-            const slot = line.match(/^(\d{2}:\d{2}) · (.+)$/);
-            return slot ? [[slot[1], slot[2]]] : [];
-        });
-        schedule.set(key, slots);
+        const content = block.slice(match[0].length).trim();
+        const slots = content === "Không có khung giờ chăm sóc dự kiến." ? [] :
+            content.split(/\r?\n/).map(line => line.match(/^([01]\d:[0-5]\d|2[0-3]:[0-5]\d) · (.+)$/));
+        if (schedule.has(key) || slots.some(slot => !slot)) {
+            narrative.push(block);
+            continue;
+        }
+        schedule.set(key, slots.map(slot => slot.slice(1)));
     }
+    if (schedule.size) description.value = narrative.join("\n").trim();
 
     const defaults = () => [
         ["07:00", "Hỗ trợ vệ sinh cá nhân"],
@@ -117,7 +126,7 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
     form.addEventListener("submit", event => {
         if (!changed && !schedule.size && description.value.trim()) return;
         status.textContent = "";
-        const output = blocks().filter(block => !scheduleHeading.test(block)).join("\n").trim();
+        const output = description.value.trim();
         const entries = [...schedule].sort(([a], [b]) => a.localeCompare(b));
         const additions = [];
         for (const [key, slots] of entries) {

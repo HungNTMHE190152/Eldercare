@@ -10,6 +10,8 @@
 <c:url value="/care" var="scheduleUrl">
     <c:param name="view" value="tasks"/>
     <c:param name="week" value="${taskReturnWeek}"/>
+    <c:param name="layout" value="${param.layout == 'list' ? 'list' : 'grid'}"/>
+    <c:param name="category" value="${param.category}"/>
     <c:if test="${not empty taskFilterSearch}"><c:param name="q" value="${taskFilterSearch}"/></c:if>
     <c:if test="${taskReturnStatus != 'ALL'}"><c:param name="status" value="${taskReturnStatus}"/></c:if>
 </c:url>
@@ -47,6 +49,7 @@
             <span class="workflow-status" data-task-status="<c:out value='${task.status}'/>"><c:out value="${taskStates[task.status]}" default="${task.status}"/></span>
         </header>
 
+        <fmt:formatDate value="${empty task.startedAt ? task.scheduled : task.startedAt}" pattern="yyyy-MM-dd'T'HH:mm" var="reportStart"/>
         <dl class="workflow-facts">
             <dt>Thời gian dự kiến</dt><dd><fmt:formatDate value="${task.scheduled}" pattern="dd/MM/yyyy HH:mm"/></dd>
             <dt>Ca làm</dt><dd><c:out value="${states[task.shift]}" default="${task.shift}"/> · ${task.shiftStart}–${task.shiftEnd}</dd>
@@ -77,6 +80,8 @@
                 <input type="hidden" name="csrf" value="${csrf}">
                 <input type="hidden" name="listSearch" value="${fn:escapeXml(taskFilterSearch)}">
                 <input type="hidden" name="listStatus" value="${taskReturnStatus}">
+                <input type="hidden" name="layout" value="${param.layout == 'list' ? 'list' : 'grid'}">
+                <input type="hidden" name="category" value="${fn:escapeXml(param.category)}">
                 <button class="button" name="action" value="start">Bắt đầu công việc</button>
             </form>
         </c:if>
@@ -84,9 +89,11 @@
         <c:if test="${role == 'STAFF' and task.reportable and (task.category != 'MEDICATION' or nurse)}">
             <form class="workflow-action-form task-report-form" method="post" action="${root}/task/${task.id}?week=${taskReturnWeek}&amp;status=${taskReturnStatus}">
                 <input type="hidden" name="csrf" value="${csrf}">
-                <input type="hidden" name="taskId" value="${task.id}">
+
                 <input type="hidden" name="listSearch" value="${fn:escapeXml(taskFilterSearch)}">
                 <input type="hidden" name="listStatus" value="${taskReturnStatus}">
+                <input type="hidden" name="layout" value="${param.layout == 'list' ? 'list' : 'grid'}">
+                <input type="hidden" name="category" value="${fn:escapeXml(param.category)}">
                 <input type="hidden" name="action" value="report">
                 <h3>Báo cáo kết quả</h3>
                 <label>Kết quả công việc
@@ -99,16 +106,16 @@
                     </select>
                 </label>
                 <label>Thời gian thực hiện thực tế
-                    <input type="datetime-local" name="actualTime" value="${fn:escapeXml(not empty param.actualTime ? param.actualTime : now)}" required>
+                    <input type="datetime-local" name="actualTime" min="${reportStart}" value="${fn:escapeXml(not empty param.actualTime ? param.actualTime : now)}" required>
                 </label>
                 <label>Kết quả thực hiện hoặc lý do chưa hoàn thành
-                    <textarea name="result" maxlength="4000" rows="4" required placeholder="Nếu chưa hoàn thành, hãy ghi rõ lý do và tình trạng thực tế."><c:out value="${not empty param.taskId ? param.result : task.result}"/></textarea>
+                    <textarea name="result" maxlength="4000" rows="4" required placeholder="Nếu chưa hoàn thành, hãy ghi rõ lý do và tình trạng thực tế."><c:out value="${pageContext.request.method == 'POST' ? param.result : task.result}"/></textarea>
                 </label>
-                <label>Ghi chú bổ sung
-                    <textarea name="notes" maxlength="1000" rows="3"><c:out value="${not empty param.taskId ? param.notes : task.notes}"/></textarea>
+                <label>Ghi chú bàn giao (không bắt buộc)
+                    <textarea name="notes" maxlength="1000" rows="3"><c:out value="${pageContext.request.method == 'POST' ? param.notes : task.notes}"/></textarea>
                 </label>
                 <label class="task-incident-field">
-                    <input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.taskId and task.incident) ? 'checked' : ''}>
+                    <input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (pageContext.request.method != 'POST' and task.incident) ? 'checked' : ''}>
                     Có sự cố cần lưu ý
                 </label>
                 <p>Ghi kết quả nếu hoàn thành; nếu chưa hoàn thành, cư dân từ chối hoặc đề nghị chuyển ca, hãy ghi rõ lý do trong cùng ô này. Nếu cư dân mệt hoặc từ chối, không ép thực hiện. Báo cáo được tổng hợp vào nhật ký theo kế hoạch chăm sóc.</p>
@@ -119,7 +126,6 @@
         <c:if test="${not empty task.reportedAt}">
             <section class="assignment-task-instructions task-saved-report">
                 <h3>Báo cáo đã gửi</h3>
-                <p><strong>Trạng thái:</strong> <c:out value="${taskStates[task.status]}" default="${task.status}"/></p>
                 <p>Gửi lúc <fmt:formatDate value="${task.reportedAt}" pattern="dd/MM/yyyy HH:mm"/></p>
                 <c:if test="${not empty task.performedAt}"><p>Thời gian thực hiện: <fmt:formatDate value="${task.performedAt}" pattern="dd/MM/yyyy HH:mm"/></p></c:if>
                 <c:if test="${not empty task.result}"><p><strong>${task.status == 'COMPLETED' ? 'Kết quả' : 'Lý do / tình trạng'}:</strong> <c:out value="${task.result}"/></p></c:if>
@@ -129,32 +135,33 @@
         </c:if>
         <c:if test="${task.diaryStatus == 'REVISION_REQUIRED' and not empty task.reportedAt and not empty taskReturnDiary}">
             <section class="workflow-card workflow-action">
-                <h3>Chỉnh sửa báo cáo theo góp ý của Manager</h3>
+                <h3>Chỉnh sửa báo cáo theo góp ý của quản lý</h3>
                 <p class="notice"><c:out value="${task.diaryReviewNotes}"/></p>
-                <p>Chỉ sửa báo cáo task được giao cho bạn. Nhật ký sẽ được tạo lại từ các báo cáo sau khi bạn gửi lại.</p>
-                <form class="workflow-action-form task-report-form" method="post" action="${root}/task/${task.id}?revisionDiary=${taskReturnDiary}">
+                <p>Chỉ sửa báo cáo công việc được giao cho bạn. Nhật ký sẽ được tạo lại từ các báo cáo sau khi bạn gửi lại.</p>
+                <form class="workflow-action-form task-report-form" method="post" action="${root}/task/${task.id}">
                     <input type="hidden" name="csrf" value="${csrf}">
                     <input type="hidden" name="action" value="editReport">
                     <input type="hidden" name="revisionDiary" value="${taskReturnDiary}">
                     <fmt:formatDate value="${task.performedAt}" pattern="yyyy-MM-dd'T'HH:mm" var="performedTimeValue"/>
+                    <c:set var="reportOutcome" value="${pageContext.request.method == 'POST' ? param.outcome : task.status}"/>
                     <label>Trạng thái báo cáo
                         <select name="outcome" required>
-                            <option value="COMPLETED" ${task.status == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
-                            <option value="NOT_COMPLETED" ${task.status == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
-                            <option value="CANCELLED" ${task.status == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối hoặc không thể thực hiện</option>
-                            <option value="DEFERRED" ${task.status == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển sang ca sau</option>
+                            <option value="COMPLETED" ${reportOutcome == 'COMPLETED' ? 'selected' : ''}>Đã hoàn thành</option>
+                            <option value="NOT_COMPLETED" ${reportOutcome == 'NOT_COMPLETED' ? 'selected' : ''}>Chưa hoàn thành</option>
+                            <option value="CANCELLED" ${reportOutcome == 'CANCELLED' ? 'selected' : ''}>Cư dân từ chối hoặc không thể thực hiện</option>
+                            <option value="DEFERRED" ${reportOutcome == 'DEFERRED' ? 'selected' : ''}>Đề nghị chuyển sang ca sau</option>
                         </select>
                     </label>
                     <label>Thời gian thực hiện
-                        <input type="datetime-local" name="actualTime" value="${not empty param.actualTime ? fn:escapeXml(param.actualTime) : performedTimeValue}" required>
+                        <input type="datetime-local" name="actualTime" min="${reportStart}" value="${not empty param.actualTime ? fn:escapeXml(param.actualTime) : performedTimeValue}" required>
                     </label>
                     <label>Kết quả hoặc lý do / tình trạng
-                        <textarea name="result" maxlength="4000" rows="4" required><c:out value="${not empty param.result ? param.result : task.result}"/></textarea>
+                        <textarea name="result" maxlength="4000" rows="4" required><c:out value="${pageContext.request.method == 'POST' ? param.result : task.result}"/></textarea>
                     </label>
-                    <label>Ghi chú bổ sung
-                        <textarea name="notes" maxlength="1000" rows="3"><c:out value="${not empty param.notes ? param.notes : task.notes}"/></textarea>
+                    <label>Ghi chú bàn giao (không bắt buộc)
+                        <textarea name="notes" maxlength="1000" rows="3"><c:out value="${pageContext.request.method == 'POST' ? param.notes : task.notes}"/></textarea>
                     </label>
-                    <label class="task-incident-field"><input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (empty param.incident and task.incident) ? 'checked' : ''}> Có sự cố cần lưu ý</label>
+                    <label class="task-incident-field"><input type="checkbox" name="incident" value="true" ${param.incident == 'true' or (pageContext.request.method != 'POST' and task.incident) ? 'checked' : ''}> Có sự cố cần lưu ý</label>
                     <button class="button" type="submit">Lưu sửa báo cáo</button>
                 </form>
             </section>

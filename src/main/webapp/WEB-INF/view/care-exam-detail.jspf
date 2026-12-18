@@ -2,21 +2,24 @@
 <c:set var="typeLabels" value="${ExamService.TYPES}"/>
 <%-- Periodic and follow-up exams check on ongoing care: last exam first, medicines and care plan reviewed. --%>
 <c:set var="review" value="${CareService.REVIEW_TYPES.contains(exam.type)}"/>
+<c:set var="awaitingStart" value="${exam.status == 'SCHEDULED' and empty exam.started}"/>
 <header class="draft-resident exam-banner">
     <div>
         <p>Lịch khám #${exam.id} · <c:out value="${typeLabels[exam.type]}" default="${exam.type}"/></p>
         <h2><c:out value="${exam.elderly}"/></h2>
         <p>Lịch hẹn <fmt:formatDate value="${exam.scheduled}" pattern="HH:mm · dd/MM/yyyy"/></p>
     </div>
-    <span class="workflow-status">${exam.status == 'COMPLETED' ? 'Đã khám' : exam.status == 'SCHEDULED' ? 'Đã lên lịch' : ''}<c:if test="${exam.status != 'COMPLETED' and exam.status != 'SCHEDULED'}"><c:out value="${exam.status}"/></c:if></span>
+    <c:if test="${awaitingStart or exam.status != 'SCHEDULED'}">
+        <span class="workflow-status"><c:out value="${awaitingStart ? 'Đã lên lịch' : exam.status == 'COMPLETED' ? 'Đã khám' : exam.status}"/></span>
+    </c:if>
     <c:if test="${exam.status == 'SCHEDULED' and not empty exam.started}"><span class="workflow-status status-warn">Đang khám từ <fmt:formatDate value="${exam.started}" pattern="HH:mm"/></span></c:if>
 </header>
 <nav class="exam-jump" aria-label="Các phần của lịch khám">
     <a class="quiet-link" href="#exam-intake">Hồ sơ tiếp nhận</a>
-    <a class="quiet-link" href="#exam-result">Kết quả khám</a>
+    <a class="quiet-link" href="#exam-result">${awaitingStart ? 'Bắt đầu khám' : 'Kết quả khám'}</a>
     <a class="quiet-link" href="#exam-readings">Chỉ số sức khỏe</a>
     <c:if test="${exam.type == 'INITIAL' and exam.status == 'SCHEDULED' and not empty exam.started}"><a class="quiet-link" href="#exam-care-proposal">Đề xuất chăm sóc</a></c:if>
-    <a class="quiet-link" href="#exam-prescription">Đơn thuốc</a>
+    <c:if test="${not awaitingStart}"><a class="quiet-link" href="#exam-prescription">Đơn thuốc</a></c:if>
 </nav>
 <c:if test="${exam.type == 'FOLLOW_UP' and not empty exam.sourceId}">
     <%-- Tells the doctor what this follow-up checks again; the booking exam is theirs, so the link opens. --%>
@@ -113,32 +116,23 @@
                                 <section class="exam-plan-builder workflow-wide" id="exam-care-proposal" data-exam-plan-builder hidden>
                                     <header class="exam-section-heading">
                                         <h3>Đề xuất chăm sóc sau khám</h3>
-                                        <span class="workflow-status">Bàn giao cho Quản lý</span>
+                                        <span class="workflow-status">Bác sĩ rà soát</span>
                                     </header>
-                                    <p>Đối chiếu hồ sơ và kết quả khám, sau đó chọn nhu cầu đã xác nhận. Rà soát mục tiêu, việc hỗ trợ và nội dung theo dõi trước khi bàn giao.</p>
+                                    <p>Chọn những nhu cầu đã xác nhận của <strong><c:out value="${exam.elderly}"/></strong>. Xem nguồn bên dưới mỗi đề xuất trước khi tạo bản nháp.</p>
+                                    <div class="exam-matches" data-handoff-matches></div>
+                                    <p data-handoff-empty hidden>Chưa có thông tin phù hợp để gợi ý. Bổ sung kết quả khám hoặc tự nhập khuyến nghị ở trên.</p>
                                     <div class="exam-plan-options">
-                                        <label>Nhu cầu đã xác nhận
-                                            <select data-handoff-category>
-                                                <option value="">Chọn nhu cầu</option>
-                                                <option>Hỗ trợ sinh hoạt</option>
-                                                <option>Ăn uống</option>
-                                                <option>Vệ sinh cá nhân</option>
-                                                <option>Di chuyển</option>
-                                                <option>Theo dõi và bàn giao</option>
-                                                <option>Lưu ý khác</option>
-                                            </select>
-                                        </label>
-                                        <label>Mục tiêu, hỗ trợ và theo dõi
-                                            <textarea data-handoff-note rows="5" maxlength="1000" placeholder="Chọn nhu cầu rồi tạo bản nháp, hoặc tự nhập nội dung"></textarea>
+                                        <button type="button" class="button button-outline" data-generate-handoff disabled>Tạo bản nháp</button>
+                                        <label>Bản nháp để chỉnh sửa
+                                            <textarea data-handoff-note rows="6" maxlength="6000" placeholder="Tạo từ các mục đã chọn hoặc nhập nội dung riêng cho cư dân."></textarea>
                                         </label>
                                     </div>
                                     <div class="exam-plan-actions">
-                                        <button type="button" class="button button-outline" data-generate-handoff>Tạo bản nháp</button>
                                         <button type="button" class="button" data-add-handoff>Thêm vào khuyến nghị</button>
                                     </div>
                                     <p data-exam-plan-status role="status"></p>
                                 </section>
-                                <script defer src="${pageContext.request.contextPath}/assets/js/care-exam-plan.js?v=4"></script>
+                                <script defer src="${pageContext.request.contextPath}/assets/js/care-exam-plan.js?v=5"></script>
                         </c:if>
                         <script>
                             // Boxes start at 3 lines and grow with the text instead of showing large empty areas.

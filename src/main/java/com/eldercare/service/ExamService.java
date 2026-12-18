@@ -49,7 +49,7 @@ public final class ExamService {
     public static final LocalTime LUNCH_START = LocalTime.of(11, 30);
     public static final LocalTime LUNCH_END = LocalTime.of(13, 0);
     /** One exam takes this long, so a doctor's exams must start at least this far apart. */
-    public static final int EXAM_MINUTES = 30;
+    public static final int EXAM_MINUTES =30;
     /** A started exam counts as in progress for at most this long, in case the doctor never records the result. */
     public static final int STARTED_HOURS = 2;
     /** Bookable start times: every 30 minutes in working hours, skipping exams that would run into lunch. */
@@ -302,7 +302,7 @@ public final class ExamService {
 
     /**
      * The time must be in the future, in working hours 07:00-17:00 and inside the stay;
-     * a first initial exam must be within 1 day of check-in.
+     * enforce the initial deadline while it is still reachable. Overdue residents can book a make-up exam.
      */
     private void checkTime(Connection connection, Map<String, Object> stay, int resident, String type, LocalDateTime at)
             throws SQLException {
@@ -322,11 +322,16 @@ public final class ExamService {
         if (at.toLocalDate().isAfter(LocalDate.parse(stay.get("stayEnds").toString()))) {
             throw new IllegalArgumentException(Message.EXAM_AFTER_STAY);
         }
-        LocalDate latest = toLocal(stay.get("checkedIn")).toLocalDate().plusDays(INITIAL_EXAM_DAYS);
-        if ("INITIAL".equals(type) && at.toLocalDate().isAfter(latest)
+        if ("INITIAL".equals(type) && outsideInitialWindow(toLocal(stay.get("checkedIn")).toLocalDate(),
+                now().toLocalDate(), at.toLocalDate())
                 && !exams.hasInitial(connection, resident, "MISSED")) {
             throw new IllegalArgumentException(Message.EXAM_INITIAL_LATE.formatted(INITIAL_EXAM_DAYS));
         }
+    }
+
+    static boolean outsideInitialWindow(LocalDate checkIn, LocalDate today, LocalDate requested) {
+        LocalDate due = checkIn.plusDays(INITIAL_EXAM_DAYS);
+        return !today.isAfter(due) && requested.isAfter(due);
     }
 
     private void checkDoctor(Connection connection, int doctor, LocalDateTime at, int exceptExam) throws SQLException {
