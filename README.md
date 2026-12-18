@@ -21,6 +21,12 @@ Script tìm Maven theo thứ tự `PATH`, `-MavenHome`, biến `MAVEN_HOME`, th�
 
 Mặc định ứng dụng kết nối bằng Windows Authentication tới SQL Server tại `127.0.0.1:1433`, database `ElderCareDB_V3_Simple`. Tài khoản Windows đang chạy Tomcat cần quyền đọc và ghi trên database. Có thể đặt các biến trong file `.env` (sao chép `.env.example`) hoặc trong môi trường tiến trình. Nếu SQL Server dùng cổng khác, sửa `ELDERCARE_DB_PORT`. Nếu dùng named instance qua SQL Server Browser, bỏ `ELDERCARE_DB_PORT` và đặt `ELDERCARE_DB_INSTANCE`. Với SQL Server Authentication, đặt cả `ELDERCARE_DB_USER` và `ELDERCARE_DB_PASSWORD`. Nếu triển khai trên một instance mới, chạy `ElderCareDB_V3_Simple_29Tables.sql` một lần để tạo database và nạp danh mục.
 
+Để cả nhóm dùng cùng một bộ dữ liệu, chạy `scripts/team-reset.sql`. Script xóa toàn bộ dữ liệu hiện có rồi nạp lại danh mục, 12 tài khoản demo `@eldercare.demo` và một cư dân đang lưu trú. Mật khẩu demo ghi ở đầu script. Sao lưu database trước nếu cần giữ dữ liệu cũ.
+
+```powershell
+sqlcmd -S 'tcp:127.0.0.1,1433' -E -C -b -f 65001 -d ElderCareDB_V3_Simple -i scripts/team-reset.sql
+```
+
 | Biến môi trường | Giá trị hoặc cách dùng |
 | --- | --- |
 | `ELDERCARE_DB_HOST` | Mặc định `127.0.0.1` |
