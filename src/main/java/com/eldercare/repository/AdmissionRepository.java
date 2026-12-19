@@ -207,6 +207,11 @@ public final class AdmissionRepository {
         return !one(connection, "SELECT RoomTypeID FROM dbo.RoomTypes WHERE RoomTypeID = ?", roomType).isEmpty();
     }
 
+    public BigDecimal roomTypePrice(Connection connection, int roomType) throws SQLException {
+        return (BigDecimal) one(connection, "SELECT MonthlyPrice AS price FROM dbo.RoomTypes WHERE RoomTypeID = ?",
+                roomType).get("price");
+    }
+
     public int updateRoomTypePrice(Connection connection, int roomTypeId, BigDecimal price, String description)
             throws SQLException {
         String desc = description == null ? "" : description.trim();

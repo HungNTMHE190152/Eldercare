@@ -164,13 +164,36 @@ class StayDatabaseTest {
             assertTrue(ledger.pdf(f,id,invoice).length>1000);
             assertFalse(ledger.list(m).isEmpty());
             assertThrows(NoSuchElementException.class,()->ledger.detail(create(c,Role.FAMILY,null),id));
-            step(s,id,"requestTransfer",first,(int)low.get("type"));
+            int lowType=(int)low.get("type");
+            assertTrue(admissions.transferOptions(s,id,lowType).isEmpty());
+            assertThrows(IllegalStateException.class,()->step(f,id,"requestTransfer",null,lowType));
+            assertThrows(IllegalStateException.class,()->step(s,id,"requestTransfer",first,lowType));
+            assertThrows(IllegalStateException.class,()->step(m,id,"requestTransfer",first,lowType));
+            assertEquals("AVAILABLE",one(c,"SELECT Status AS st FROM Beds WHERE BedID=?",first).get("st"));
+
+            // Match the signed rate, not the higher catalog price of the occupied room.
+            String setPrice="UPDATE RoomTypes SET MonthlyPrice=? WHERE RoomTypeID=?";
+            update(c,setPrice,high.get("price"),lowType);
+            step(f,id,"requestTransfer",null,lowType);
+            update(c,setPrice,low.get("price"),lowType);
+            assertThrows(IllegalStateException.class,()->step(s,id,"proposeTransferBed",first,null));
+            update(c,setPrice,high.get("price"),lowType);
+            step(s,id,"proposeTransferBed",first,null);
+            update(c,setPrice,low.get("price"),lowType);
+            assertThrows(IllegalStateException.class,()->step(m,id,"approveTransfer",null,null));
+            assertEquals("AVAILABLE",one(c,"SELECT Status AS st FROM Beds WHERE BedID=?",first).get("st"));
+            update(c,setPrice,high.get("price"),lowType);
             step(m,id,"approveTransfer",null,null);
-            int downgrade=pendingOffer(c,id);
+            int samePrice=pendingOffer(c,id);
+            // Simulate an old lower-priced offer. Refuse acceptance, keep the current stay intact.
+            String setOffer="UPDATE AdmissionRequests SET ApprovedRoomFee=? WHERE RequestID=?";
+            update(c,setOffer,low.get("price"),samePrice);
+            assertThrows(IllegalStateException.class,()->decide(f,id,samePrice,"acceptTransfer"));
+            update(c,setOffer,high.get("price"),samePrice);
             assertEquals(second,residents.detail(f,id).get("bedId"));
             var free=((List<Map<String,Object>>)admissions.transferWorkspace(f).get("transfers")).getFirst();
             assertEquals(0,((BigDecimal)free.get("offerTotal")).signum());
-            decide(f,id,downgrade,"acceptTransfer");
+            decide(f,id,samePrice,"acceptTransfer");
             assertEquals(first,residents.detail(f,id).get("bedId"));
             assertEquals(2,((List<?>)ledger.detail(f,id).get("bills")).size());
             var annexes=(List<Map<String,Object>>)ledger.detail(f,id).get("annexes");
@@ -208,6 +231,8 @@ class StayDatabaseTest {
             assertEquals(peer,residents.detail(f,id).get("bedId"));
             assertEquals("AVAILABLE",one(c,"SELECT Status AS st FROM Beds WHERE BedID=?",first).get("st"));
             assertTrue(one(c,"SELECT InvoiceID FROM Invoices WHERE TransferRequestID=?",equal).isEmpty());
+            update(c,setPrice,low.get("price"),lowType);
+            update(c,setPrice,high.get("price"),type);
             int ext=residents.create(f,id,new ResidentRequest("EXTENSION","test",today.plusMonths(4),null));
             residents.review(m,ext,true,"test");
             residents.complete(s,ext,null,"test",true);

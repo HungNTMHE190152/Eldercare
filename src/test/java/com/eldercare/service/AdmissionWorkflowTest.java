@@ -282,8 +282,10 @@ class AdmissionWorkflowTest {
         assertEquals(0, BigDecimal.valueOf(96_774).compareTo(qClamped.vatFee()));
         assertEquals(0, BigDecimal.valueOf(1_064_516).compareTo(qClamped.totalDue()));
 
-        // Same or lower room price => 0 due (immediate swap)
-        var qSame = AdmissionService.computeUpgradeQuote(tgt, cur, anchor, stayEnd, anchor.plusDays(10));
+        // Equal prices remain eligible, even when the stored scales differ.
+        var qSame = AdmissionService.computeUpgradeQuote(cur, cur.setScale(2), anchor, stayEnd, anchor.plusDays(10));
+        assertThrows(IllegalStateException.class, () ->
+                AdmissionService.computeUpgradeQuote(tgt, cur, anchor, stayEnd, anchor.plusDays(10)));
         assertEquals(0, BigDecimal.ZERO.compareTo(qSame.totalDue()));
     }
 

@@ -687,6 +687,11 @@ public final class AdmissionService {
                     row.put("offerExpired", StayLifecycle.elapsed(row.get("holdUntil"), LocalDateTime.now(CenterTime.ZONE)));
                 }
                 Object st = row.get("status");
+                if (Set.of("PENDING", "UNDER_REVIEW", "AWAITING_FAMILY").contains(st)
+                        && !transferPriceAllowed((BigDecimal) row.get("currentRoomPrice"), (BigDecimal) row.get("targetMonthlyPrice"))) {
+                    row.put("priceBlocked", true);
+                    continue; // Existing requests can still be declined, rejected or cancelled.
+                }
                 if (Set.of("PENDING", "UNDER_REVIEW").contains(st)
                         && row.get("starts") != null && row.get("ends") != null && today.isBefore(LocalDate.parse(row.get("ends").toString()))) {
                     LocalDate starts = LocalDate.parse(row.get("starts").toString());
@@ -745,6 +750,8 @@ public final class AdmissionService {
         try (var c=Database.connect()) {
             var request=visibleRequest(c,account,requestId,false);
             if (!"ADMITTED".equals(request.get("status"))) throw new NoSuchElementException();
+            if (!transferPriceAllowed((BigDecimal) admissions.currentRoomBillingInfo(c, requestId).get("currentRoomPrice"),
+                    admissions.roomTypePrice(c, roomType))) return List.of();
             var beds=admissions.availableBeds(c,roomType,(int)request.get("familyId"),requestId,
                     (Integer)request.get("companionId"), admissions.elderlyGender(c,request.get("elderlyId")));
             if (beds.isEmpty()) return List.of();
@@ -970,7 +977,8 @@ public final class AdmissionService {
                         && Set.of(Role.FAMILY, Role.ELDERLY, Role.STAFF, Role.MANAGER).contains(account.role());
                 details.put("canRequestTransfer", canRequestTransfer);
                 if (canRequestTransfer) {
-                    var rts = admissions.roomTypes(connection);
+                    var rts = admissions.roomTypes(connection).stream()
+                            .filter(rt -> transferPriceAllowed(currentRoomPrice, (BigDecimal) rt.get("price"))).toList();
                     for (var rt : rts) {
                         if (!(rt.get("displayName") instanceof String s && !s.isBlank())) {
                             rt.put("displayName", formatRoomTypeVi((String) rt.get("label")));
@@ -988,7 +996,9 @@ public final class AdmissionService {
                     details.put("transferRoomTypes", rts);
                 }
                 Map<String, Object> transferPayment = attachLatestTransferInvoice(connection, transfers, details);
-                if (openTransfer != null && today.isBefore(ends) && Set.of("PENDING","UNDER_REVIEW").contains(openTransfer.get("status"))) {
+                boolean priceAllowed = openTransfer != null
+                        && transferPriceAllowed(currentRoomPrice, (BigDecimal) openTransfer.get("targetMonthlyPrice"));
+                if (priceAllowed && today.isBefore(ends) && Set.of("PENDING","UNDER_REVIEW").contains(openTransfer.get("status"))) {
                     BigDecimal tgtPrice = openTransfer.get("targetMonthlyPrice") instanceof BigDecimal p
                             ? p : BigDecimal.ZERO;
                     UpgradeQuote quote = computeUpgradeQuote(currentRoomPrice, tgtPrice, cycleAnchor, ends, today);
@@ -1000,7 +1010,7 @@ public final class AdmissionService {
                     details.put("canCancelTransfer", !hasTrPaid
                             && Set.of(Role.FAMILY, Role.ELDERLY, Role.STAFF).contains(account.role()));
                 }
-                if (openTransfer != null && "PENDING".equals(openTransfer.get("status"))
+                if (priceAllowed && "PENDING".equals(openTransfer.get("status"))
                         && (account.role() == Role.STAFF || account.role() == Role.MANAGER)) {
                     int familyId = ((Number) request.get("familyId")).intValue();
                     Integer companionId = request.get("companionId") instanceof Number n ? n.intValue() : null;
@@ -1799,9 +1809,11 @@ public final class AdmissionService {
                     if (!admissions.findOpenTransfer(connection, id, true).isEmpty()) {
                         throw new IllegalStateException(Message.TRANSFER_ALREADY_OPEN);
                     }
-                    if (change.targetRoomType() == null || !admissions.roomTypeExists(connection, change.targetRoomType())) {
-                        throw new IllegalArgumentException(Message.ROOM_TYPE_INVALID);
-                    }
+                    BigDecimal roomPrice = change.targetRoomType() == null ? null
+                            : admissions.roomTypePrice(connection, change.targetRoomType());
+                    if (roomPrice == null) throw new IllegalArgumentException(Message.ROOM_TYPE_INVALID);
+                    requireTransferPrice((BigDecimal) admissions.currentRoomBillingInfo(connection, id).get("currentRoomPrice"),
+                            roomPrice);
                     boolean operatorCreating = account.role() == Role.STAFF || account.role() == Role.MANAGER;
                     Integer proposedBed = operatorCreating ? change.bed() : null;
                     if (operatorCreating && proposedBed == null) {
@@ -1853,6 +1865,8 @@ public final class AdmissionService {
                     if (change.bed() == null) {
                         throw new IllegalArgumentException(Message.ADMISSION_CHOICE_INVALID);
                     }
+                    requireTransferPrice((BigDecimal) admissions.currentRoomBillingInfo(connection, id).get("currentRoomPrice"),
+                            (BigDecimal) openTransfer.get("targetMonthlyPrice"));
                     int proposedBed = change.bed();
                     validateProposedTransferBed(admissions, connection, proposedBed, openTransfer.get("roomTypeId"),
                             activeStay.get("bedId"), family, elderly, openTransfer.get("id"));
@@ -1914,6 +1928,9 @@ public final class AdmissionService {
                         throw new IllegalStateException(Message.ADMISSION_WRONG_STEP);
                     }
                     int transferId = change.transferId();
+                    // Use the approved price, even if the catalog has changed since the offer.
+                    requireTransferPrice((BigDecimal) admissions.currentRoomBillingInfo(connection, id).get("currentRoomPrice"),
+                            (BigDecimal) tr.get("targetMonthlyPrice"));
                     var accepted = admissions.acceptOffer(connection,id,transferId,account.id(),LocalDateTime.now(CenterTime.ZONE));
                     if (accepted.isEmpty()) {
                         throw new IllegalStateException("Đề xuất đã hết hạn hoặc thông tin lưu trú đã thay đổi.");
@@ -2093,12 +2110,12 @@ public final class AdmissionService {
         LocalDate cycleAnchor = LocalDate.parse(billing.get("contractStart").toString());
         BigDecimal currentPrice = billing.get("currentRoomPrice") instanceof BigDecimal cur
                 ? cur : BigDecimal.ZERO;
+        UpgradeQuote quote = computeUpgradeQuote(currentPrice, targetPrice, cycleAnchor, ends, today);
         StayLifecycle.billCycles(connection, originalId, today);
         checked(Jdbc.update(connection, """
                 UPDATE dbo.AdmissionRequests SET ApprovedRoomFee=?, TransferApprover=?
                 WHERE RequestID=? AND Status='UNDER_REVIEW'
                 """, targetPrice, managerId, transferId));
-        UpgradeQuote quote = computeUpgradeQuote(currentPrice, targetPrice, cycleAnchor, ends, today);
         if (admissions.reserveBedForTransfer(connection, newBedId, targetRoomTypeId) != 1) {
             throw new IllegalStateException(Message.BED_UNAVAILABLE);
         }
@@ -2289,6 +2306,16 @@ public final class AdmissionService {
         }
     }
 
+    private static boolean transferPriceAllowed(BigDecimal current, BigDecimal target) {
+        return current != null && target != null && target.compareTo(current) >= 0;
+    }
+
+    private static void requireTransferPrice(BigDecimal current, BigDecimal target) {
+        if (!transferPriceAllowed(current, target)) {
+            throw new IllegalStateException(Message.TRANSFER_PRICE_TOO_LOW);
+        }
+    }
+
     public static UpgradeQuote computeUpgradeQuote(
             BigDecimal currentMonthly,
             BigDecimal targetMonthly,
@@ -2299,20 +2326,19 @@ public final class AdmissionService {
         if (stayEnd != null && !today.isBefore(stayEnd)) {
             throw new IllegalStateException(Message.STAY_EXPIRED);
         }
-        BigDecimal cur = currentMonthly == null ? BigDecimal.ZERO : currentMonthly;
-        BigDecimal tgt = targetMonthly == null ? BigDecimal.ZERO : targetMonthly;
+        requireTransferPrice(currentMonthly, targetMonthly);
         LocalDate anchor = cycleAnchor == null ? today : cycleAnchor;
         var month = StayLifecycle.monthAt(anchor, today);
         int usedDays = (int) ChronoUnit.DAYS.between(month.start(), today);
         int chargeableDays = month.daysLeft(today, stayEnd);
-        BigDecimal monthlyDiff = tgt.subtract(cur);
-        if (monthlyDiff.signum() <= 0) {
-            return new UpgradeQuote(cur, tgt, BigDecimal.ZERO, usedDays, month.days(), chargeableDays,
+        BigDecimal monthlyDiff = targetMonthly.subtract(currentMonthly);
+        if (monthlyDiff.signum() == 0) {
+            return new UpgradeQuote(currentMonthly, targetMonthly, BigDecimal.ZERO, usedDays, month.days(), chargeableDays,
                     BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
         }
         BigDecimal prorated = month.prorate(monthlyDiff, chargeableDays);
         BigDecimal vat = AdmissionPaymentService.vatAmount(prorated);
-        return new UpgradeQuote(cur, tgt, monthlyDiff, usedDays, month.days(), chargeableDays,
+        return new UpgradeQuote(currentMonthly, targetMonthly, monthlyDiff, usedDays, month.days(), chargeableDays,
                 prorated, vat, prorated.add(vat));
     }
 

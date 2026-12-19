@@ -9,6 +9,7 @@ Migration không thể phục hồi bản hợp đồng cũ chưa từng lưu PD
 ## Thao tác
 
 - **Chuyển giường** tại `/admissions/transfers`. Nhân viên đề xuất giường, quản lý duyệt và giữ giường mới. Gia đình xem giường cũ, giường mới, đơn giá, số ngày tính phí, thuế và tổng phải trả. Chỉ tài khoản gia đình của hồ sơ mới có quyền đồng ý hoặc từ chối ở bước `AWAITING_FAMILY`.
+  - Tạm thời chỉ cho chuyển sang phòng có giá tháng bằng hoặc cao hơn giá phòng trong hợp đồng hiện tại, bất kể số giường. Nếu giá đề xuất thấp hơn, hãy hủy hoặc từ chối yêu cầu cũ trước khi chọn phòng khác.
   - Mức phí được chốt theo ngày quản lý duyệt. Từ chối hoặc hết hạn sẽ nhả giường mới và giữ nguyên giường cũ.
   - Nếu phí bằng 0, khi gia đình đồng ý hệ thống chuyển ngay và lập phụ lục, không tạo hóa đơn.
   - Nếu có phí, khi gia đình đồng ý hệ thống tạo hóa đơn và chuyển sang `AWAITING_PAYMENT`. Sau khi thu đủ trong hạn, hệ thống đổi giường, cập nhật hợp đồng và lập phụ lục. Phụ lục ghi nhận người duyệt, người xác nhận và thời gian xác nhận.

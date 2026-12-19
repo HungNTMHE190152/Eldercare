@@ -116,6 +116,7 @@ public final class Message {
     public static final String BED_GENDER_CONFLICT = "Không thể xếp phòng ghép khác giới với cư dân ngoài gia đình. Chỉ hỗ trợ ở chung khác giới cho người thân cùng gia đình.";
     public static final String TRANSFER_NOT_ELIGIBLE = "Chỉ gửi được yêu cầu đổi phòng khi cư dân đang lưu trú tại trung tâm và còn trong kỳ hợp đồng.";
     public static final String TRANSFER_ALREADY_OPEN = "Hồ sơ này đang có một yêu cầu đổi phòng chờ xử lý hoặc chờ thanh toán.";
+    public static final String TRANSFER_PRICE_TOO_LOW = "Hiện chỉ hỗ trợ chuyển sang phòng có giá tháng bằng hoặc cao hơn giá trong hợp đồng.";
     public static final String TRANSFER_BED_SAME = "Giường mới phải khác giường cư dân đang sử dụng.";
     public static final String TRANSFER_BED_HELD = "Giường này đang được đề xuất hoặc giữ tạm cho một yêu cầu chuyển phòng khác. Vui lòng chọn giường khác.";
     public static final String TRANSFER_CANCEL_PAID = "Yêu cầu đổi phòng đã ghi nhận thanh toán, không thể hủy trực tiếp.";

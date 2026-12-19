@@ -128,7 +128,7 @@
                         <div class="tr-estimate" aria-live="polite" aria-atomic="true">
                             <div id="tr-create-hint">
                                 <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="3"/><path d="M8 6h8v3H8zM8 13h.1M12 13h.1M16 13h.1M8 17h.1M12 17h.1M16 17h.1"/></svg>
-                                <span>Chọn cư dân và loại phòng để xem phí dự kiến.</span>
+                                <span>Chọn cư dân để xem các loại phòng có giá tháng bằng hoặc cao hơn giá trong hợp đồng.</span>
                             </div>
                             <div id="tr-create-quote" hidden>
                                 <div class="tr-estimate-prices">
@@ -274,7 +274,7 @@
                     <c:forEach items="${transfers}" var="tr">
                         <c:set var="trTone" value="${tr.status == 'APPROVED' ? 'success' : (tr.status == 'REJECTED' or tr.status == 'CANCELLED') ? 'danger' : tr.status == 'UNDER_REVIEW' ? 'teal' : 'amber'}"/>
                         <c:set var="delta" value="${tr.targetMonthlyPrice - tr.currentRoomPrice}"/>
-                        <c:set var="canAccept" value="${role == 'FAMILY' and tr.status == 'AWAITING_FAMILY' and not tr.offerExpired}"/>
+                        <c:set var="canAccept" value="${not tr.priceBlocked and role == 'FAMILY' and tr.status == 'AWAITING_FAMILY' and not tr.offerExpired}"/>
                         <c:set var="canReviewModal" value="${(role == 'STAFF' and tr.status == 'PENDING') or (role == 'MANAGER' and tr.status == 'UNDER_REVIEW')}"/>
                         <article class="adm-tr-row-card" aria-labelledby="tr-person-${tr.id}" data-tr-row
                                  data-status="${fn:escapeXml(tr.status)}"
@@ -328,6 +328,7 @@
                                     </c:if>
                                     <button type="button" class="button ${canReviewModal or canAccept ? '' : 'button-outline'}" data-open-detail="${tr.id}" aria-haspopup="dialog" aria-controls="detail-modal-${tr.id}" aria-describedby="tr-person-${tr.id}">
                                         <c:choose>
+                                            <c:when test="${tr.priceBlocked}">Xem chi tiết</c:when>
                                             <c:when test="${canAccept}">Xem và xác nhận</c:when>
                                             <c:when test="${role == 'STAFF' and tr.status == 'PENDING'}">Chọn giường</c:when>
                                             <c:when test="${role == 'MANAGER' and tr.status == 'UNDER_REVIEW'}">Xem và duyệt</c:when>
@@ -421,6 +422,9 @@
                                 </div>
                             </div>
                             <c:choose>
+                                <c:when test="${tr.priceBlocked}">
+                                    <p class="adm-callout adm-callout--error" role="alert">Giá phòng đề xuất thấp hơn giá trong hợp đồng. Vui lòng hủy hoặc từ chối yêu cầu này để chọn phòng khác.</p>
+                                </c:when>
                                 <c:when test="${not empty tr.invoiceCode}">
                                     <div class="adm-quote-rows">
                                         <c:if test="${tr.status == 'AWAITING_PAYMENT' and not empty tr.holdUntil}">
@@ -447,9 +451,6 @@
                                             <div class="adm-quote-row"><span>Phí nâng hạng cho ${tr.offerDays} ngày</span><strong><fmt:formatNumber value="${tr.offerFee}"/> ₫</strong></div>
                                             <div class="adm-quote-row"><span>Thuế VAT (10%)</span><strong><fmt:formatNumber value="${tr.offerVat}"/> ₫</strong></div>
                                         </c:if>
-                                        <c:if test="${tr.targetMonthlyPrice < tr.currentRoomPrice}">
-                                            <p>Không hoàn phí kỳ hiện tại. Giá thấp hơn áp dụng từ kỳ sau.</p>
-                                        </c:if>
                                         <div class="adm-quote-row adm-quote-row--total"><span>Tổng cần trả sau khi đồng ý</span><strong><fmt:formatNumber value="${tr.offerTotal}"/> ₫</strong></div>
                                     </div>
                                 </c:when>
@@ -463,14 +464,9 @@
                                 </c:when>
                                 <c:when test="${not trStopped}">
                                     <div class="adm-quote-rows">
-                                        <c:set var="isDowngrade" value="${tr.targetMonthlyPrice < tr.currentRoomPrice}"/>
                                         <div class="adm-quote-row adm-quote-row--total">
                                             <span>Chi phí phát sinh thêm</span>
-                                            <strong style="color:#15803d;">
-                                                ${isDowngrade
-                                                    ? '0 ₫ (Hạ hạng: không hoàn chu kỳ hiện tại, giá mới áp dụng từ chu kỳ sau)'
-                                                    : '0 ₫'}
-                                            </strong>
+                                            <strong style="color:#15803d;">0 ₫</strong>
                                         </div>
                                     </div>
                                 </c:when>
@@ -492,18 +488,22 @@
                                         <input type="hidden" name="csrf" value="${csrf}">
                                         <input type="hidden" name="admissionId" value="${tr.admissionId}">
                                         <input type="hidden" name="transferId" value="${tr.id}">
-                                        <p>${tr.offerTotal > 0 ? 'Sau khi xác nhận đồng ý, hệ thống sẽ phát hành hóa đơn. Cư dân chỉ chuyển phòng khi đã thanh toán đủ.' : 'Hệ thống sẽ chuyển phòng và lập phụ lục ngay khi đồng ý.'} Nếu từ chối, cư dân vẫn ở phòng hiện tại.</p>
-                                        <label class="adm-check-card">
-                                            <input type="checkbox" name="agreed" value="yes" required>
-                                            <span>Tôi đồng ý chuyển sang <c:out value="${tr.targetBedLabel}"/> với giá <fmt:formatNumber value="${tr.targetMonthlyPrice}"/> ₫/tháng và phí phát sinh <fmt:formatNumber value="${tr.offerTotal}"/> ₫.</span>
-                                        </label>
+                                        <c:if test="${not tr.priceBlocked}">
+                                            <p>${tr.offerTotal > 0 ? 'Sau khi xác nhận đồng ý, hệ thống sẽ phát hành hóa đơn. Cư dân chỉ chuyển phòng khi đã thanh toán đủ.' : 'Hệ thống sẽ chuyển phòng và lập phụ lục ngay khi đồng ý.'} Nếu từ chối, cư dân vẫn ở phòng hiện tại.</p>
+                                            <label class="adm-check-card">
+                                                <input type="checkbox" name="agreed" value="yes" required>
+                                                <span>Tôi đồng ý chuyển sang <c:out value="${tr.targetBedLabel}"/> với giá <fmt:formatNumber value="${tr.targetMonthlyPrice}"/> ₫/tháng và phí phát sinh <fmt:formatNumber value="${tr.offerTotal}"/> ₫.</span>
+                                            </label>
+                                        </c:if>
                                         <div class="adm-btn-row">
-                                            <button class="button" type="submit" name="action" value="acceptTransfer">${tr.offerTotal > 0 ? 'Đồng ý và thanh toán' : 'Đồng ý chuyển phòng'}</button>
+                                            <c:if test="${not tr.priceBlocked}">
+                                                <button class="button" type="submit" name="action" value="acceptTransfer">${tr.offerTotal > 0 ? 'Đồng ý và thanh toán' : 'Đồng ý chuyển phòng'}</button>
+                                            </c:if>
                                             <button class="button button-outline adm-btn-danger-outline" type="submit" name="action" value="declineTransfer" formnovalidate>Từ chối đề xuất</button>
                                         </div>
                                     </form>
                                 </c:when>
-                                <c:otherwise><p>Đang giữ giường mới để gia đình hoặc người cao tuổi xác nhận. Cư dân vẫn ở phòng hiện tại.</p></c:otherwise>
+                                <c:when test="${not tr.priceBlocked}"><p>Đang giữ giường mới để gia đình hoặc người cao tuổi xác nhận. Cư dân vẫn ở phòng hiện tại.</p></c:when>
                             </c:choose>
                         </c:if>
 
@@ -536,6 +536,9 @@
                                             </div>
 
                                             <c:choose>
+                                                <c:when test="${tr.priceBlocked}">
+                                                    <p>Không thể chọn giường cho yêu cầu này.</p>
+                                                </c:when>
                                                 <c:when test="${role == 'MANAGER' and not empty tr.targetBedId}">
                                                     <div class="adm-occ-room-card" style="border-color:#15803d; background:#f4fbf6;">
                                                         <div class="adm-occ-room-head">
@@ -669,7 +672,7 @@
                                         ${role == 'STAFF' ? 'Nhận xét mức độ phù hợp bệnh án gửi Quản lý (hoặc lý do từ chối)' : 'Ghi chú duyệt / lý do từ chối'}
                                         <textarea name="note" maxlength="500" placeholder="${role == 'STAFF' ? 'Ví dụ: Bệnh án phù hợp, không dị ứng chéo với cư dân cùng phòng...' : 'Ghi chú duyệt hoặc lý do từ chối...'}" ${role == 'STAFF' ? 'required' : ''}></textarea>
                                     </label>
-                                    <c:if test="${not empty tr.availableBeds or (role == 'MANAGER' and not empty tr.targetBedId)}">
+                                    <c:if test="${not tr.priceBlocked and (not empty tr.availableBeds or (role == 'MANAGER' and not empty tr.targetBedId))}">
                                         <label class="adm-check-card">
                                             <input type="checkbox" name="agreed" value="yes">
                                             ${role == 'STAFF'
@@ -682,7 +685,7 @@
                                             <c:when test="${role == 'STAFF' and not empty tr.availableBeds}">
                                                 <button class="button" name="action" value="proposeTransferBed">Gửi Quản lý duyệt</button>
                                             </c:when>
-                                            <c:when test="${role == 'MANAGER' and (not empty tr.availableBeds or not empty tr.targetBedId)}">
+                                            <c:when test="${not tr.priceBlocked and role == 'MANAGER' and (not empty tr.availableBeds or not empty tr.targetBedId)}">
                                                 <button class="button" name="action" value="approveTransfer">Duyệt và gửi gia đình</button>
                                             </c:when>
                                         </c:choose>
@@ -912,10 +915,24 @@
             }
 
             function updateCreateQuote() {
-                renderStaffComparison();
                 if (!staySel || !rtSel || !quoteBox) { return; }
                 var sOpt = staySel.options[staySel.selectedIndex];
+                var curPrice = sOpt && sOpt.value ? Number(sOpt.dataset.curPrice) : NaN;
+                rtSel.disabled = !Number.isFinite(curPrice);
+                var hasRoomType = false;
+                Array.from(rtSel.options).forEach(function (option) {
+                    if (!option.value) return;
+                    var price = Number(option.dataset.price);
+                    var blocked = rtSel.disabled || !Number.isFinite(price) || price < curPrice;
+                    if (!blocked) hasRoomType = true;
+                    if (blocked && option.selected) rtSel.value = '';
+                    option.hidden = blocked;
+                    option.disabled = blocked;
+                });
+                rtSel.options[0].textContent = rtSel.disabled ? 'Chọn cư dân trước'
+                    : hasRoomType ? 'Chọn loại phòng mới' : 'Không có loại phòng đủ điều kiện về giá';
                 var rOpt = rtSel.options[rtSel.selectedIndex];
+                renderStaffComparison();
                 // Keep prices and locations in the native menu, with a short label in each closed field.
                 staySel.nextElementSibling.textContent = sOpt && sOpt.dataset.label || '';
                 rtSel.nextElementSibling.textContent = rOpt && rOpt.dataset.label || '';
@@ -925,13 +942,11 @@
                 if (quoteBox.hidden) {
                     return;
                 }
-                var curPrice = Number(sOpt.getAttribute('data-cur-price') || 0);
                 var curRoomName = sOpt.getAttribute('data-cur-room') || 'Phòng hiện tại';
                 var remDays = Number(sOpt.dataset.remainingDays);
                 var cycleDays = Number(sOpt.dataset.cycleDays);
                 var tgtPrice = Number(rOpt.getAttribute('data-price') || 0);
                 var isUpgrade = tgtPrice > curPrice;
-                var isDowngrade = tgtPrice < curPrice;
                 var diff = Math.max(0, tgtPrice - curPrice);
                 var prorated = isUpgrade ? Math.round(diff * remDays / cycleDays) : 0;
                 var vat = isUpgrade ? Math.round(prorated * 0.1) : 0;
@@ -946,8 +961,7 @@
                 document.getElementById('tr-price-detail').textContent = isUpgrade
                     ? 'Chênh lệch ' + fmtVnd(diff) + ' ₫/tháng × ' + remDays + '/' + cycleDays + ' ngày = ' + fmtVnd(prorated)
                       + ' ₫. Thuế VAT (10%) là ' + fmtVnd(vat) + ' ₫.'
-                    : (isDowngrade ? 'Không hoàn phí kỳ hiện tại. Giá mới áp dụng từ kỳ sau. ' : '')
-                      + 'Chuyển phòng ngay khi gia đình hoặc cư dân đồng ý.';
+                    : 'Chuyển phòng ngay khi gia đình hoặc cư dân đồng ý.';
             }
             if (staySel) { staySel.addEventListener('change', updateCreateQuote); }
             if (rtSel) { rtSel.addEventListener('change', updateCreateQuote); }
