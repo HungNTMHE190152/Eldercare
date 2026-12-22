@@ -12,6 +12,11 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
     const blocks = () => description.value.split(/\n(?=• )/);
     const scheduleHeading = /^• (Lịch chăm sóc hằng ngày|Lịch riêng ngày \d{4}-\d{2}-\d{2})(?:\r?\n|$)/;
     const schedule = new Map();
+    // Only the narrative is editable here. Never feed the generated preview back into it.
+    const preview = document.createElement("span");
+    preview.className = "draft-schedule-preview";
+    preview.hidden = true;
+    description.before(preview);
     let day = "";
     let changed = false;
 
@@ -51,7 +56,28 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
         ]);
     }
 
+    function scheduleText(entries) {
+        const blocks = [];
+        for (const [key, slots] of entries) {
+            if (!key && !slots.length) continue;
+            const header = key ? individual + key : regular;
+            const content = slots.length
+                ? [...slots].sort(([a], [b]) => a.localeCompare(b))
+                    .map(([time, title]) => (time || "--:--") + " · " + (title || "Chưa nhập hoạt động")).join("\n")
+                : "Không có khung giờ chăm sóc dự kiến.";
+            blocks.push("• " + header + "\n" + content);
+        }
+        return blocks.join("\n");
+    }
+
+    const ordered = () => [...schedule].sort(([a], [b]) => a.localeCompare(b));
+    function updatePreview() {
+        preview.textContent = scheduleText(ordered());
+        preview.hidden = !preview.textContent;
+    }
+
     function render() {
+        updatePreview();
         const slots = schedule.get(day) ?? schedule.get("") ?? [];
         heading.textContent = day ? individual + day.split("-").reverse().join("/") : regular;
         reset.hidden = !day || !schedule.has(day);
@@ -101,6 +127,7 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
     ends.addEventListener("change", updateDates);
     rows.addEventListener("input", () => {
         schedule.set(day, readRows());
+        updatePreview();
         reset.hidden = !day;
         changed = true;
     });
@@ -123,15 +150,21 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
         render();
     });
 
+    const combined = entries => [description.value.trim(), scheduleText(entries)].filter(Boolean).join("\n");
+    form.addEventListener("formdata", event => {
+        event.formData.set(description.name, combined(ordered()));
+    });
+
     form.addEventListener("submit", event => {
         if (!changed && !schedule.size && description.value.trim()) return;
         status.textContent = "";
-        const output = description.value.trim();
-        const entries = [...schedule].sort(([a], [b]) => a.localeCompare(b));
-        const additions = [];
+        const entries = new Map(ordered());
         for (const [key, slots] of entries) {
             if (key && (key < starts.value || key > ends.value)) {
-                if (window.confirm("Bỏ lịch riêng ngày " + key.split("-").reverse().join("/") + " vì nằm ngoài kỳ áp dụng?")) continue;
+                if (window.confirm("Bỏ lịch riêng ngày " + key.split("-").reverse().join("/") + " vì nằm ngoài kỳ áp dụng?")) {
+                    entries.delete(key);
+                    continue;
+                }
                 status.textContent = "Lịch riêng ngày " + key.split("-").reverse().join("/")
                     + " nằm ngoài kỳ áp dụng. Hãy điều chỉnh lại ngày bắt đầu hoặc ngày kết thúc.";
                 break;
@@ -143,14 +176,8 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
                 status.textContent = "Điền giờ và tên hoạt động cho mọi khung giờ, hoặc xóa dòng còn trống.";
                 break;
             }
-            if (!key && !slots.length) continue;
-            const header = key ? individual + key : regular;
-            const content = slots.length
-                ? [...slots].sort(([a], [b]) => a.localeCompare(b)).map(([time, title]) => time + " · " + title).join("\n")
-                : "Không có khung giờ chăm sóc dự kiến.";
-            additions.push("• " + header + "\n" + content);
         }
-        const next = [output, ...additions].filter(Boolean).join("\n");
+        const next = combined(entries);
         if (!status.textContent && next.length > description.maxLength) {
             status.textContent = "Thời khóa biểu và nội dung kế hoạch vượt giới hạn 6.000 ký tự. Hãy rút gọn nội dung.";
         }
@@ -160,8 +187,9 @@ document.querySelectorAll("[data-draft-timetable]").forEach(panel => {
         if (status.textContent) {
             event.preventDefault();
             status.scrollIntoView({block: "nearest"});
-        } else {
-            description.value = next;
+        } else if (entries.size !== schedule.size) {
+            for (const key of schedule.keys()) if (!entries.has(key)) schedule.delete(key);
+            updatePreview();
         }
     });
 

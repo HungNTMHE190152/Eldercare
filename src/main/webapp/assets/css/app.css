@@ -324,7 +324,13 @@ body:has(aside.app-sidebar) { padding-left: 16rem; }
 .family-response p { color: var(--muted); }
 .family-accept { border-top: 1px solid var(--line); padding-top: .8rem; }
 .family-feedback-extra { padding: .65rem .8rem; border-radius: .6rem; background: var(--sage); }
-.family-feedback-extra[open] > .workflow-action-form { margin-top: .65rem; }
+.family-response [hidden] { display: none; }
+.family-response :is(form, label, select, .family-feedback-extra) { min-width: 0; max-width: 100%; }
+.family-response form, .family-feedback-extra { grid-template-columns: minmax(0, 1fr); }
+.family-response [data-feedback-dates]:not([hidden]) { display: grid; gap: .75rem; min-width: 0; }
+.family-response [data-feedback-help], .family-response [data-feedback-dates] p { margin: .25rem 0 0; font-size: .93rem; }
+.family-response small { color: var(--muted); font-weight: 400; }
+.family-response [data-feedback-preview] { white-space: pre-wrap; overflow-wrap: anywhere; margin: .5rem 0; padding-left: .8rem; border-left: 3px solid #758e77; color: var(--ink); }
 .history-versions { display: grid; gap: .8rem; margin-block: 1.1rem; }
 .history-versions > h2 { font-size: 1.45rem; }
 .history-version { padding: 0; }
@@ -1952,16 +1958,39 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
     margin-block: 1rem;
 }
 .assignment-reference { display: grid; gap: 1rem; min-width: 0; }
-.assignment-form-card fieldset {
-    min-width: 0;
-    margin: 0;
-    padding: .85rem 1rem 1rem;
-    border: 1px solid #d6dfcf;
-    border-radius: 12px;
+.assignment-layout [hidden] { display: none; }
+.assignment-intro { margin: .25rem 0 1.2rem; color: var(--muted); font-size: .94rem; }
+.assignment-form-card form { grid-template-columns: minmax(0, 1fr); }
+.assignment-form-card fieldset { min-width: 0; margin: 0; padding: 0; border: none; }
+.assignment-form-card legend { padding: 0; margin-bottom: .85rem; font-size: 1.08rem; font-weight: 700; }
+.assignment-form-card legend span {
+    display: inline-grid; place-items: center; margin-right: .35rem;
+    width: 1.7rem; height: 1.7rem; border-radius: 50%; font-size: .9rem; background: var(--green); color: white;
 }
-.assignment-form-card legend { padding: 0 .35rem; font-weight: 700; }
-.assignment-form-card small { display: block; margin-top: .25rem; font-weight: 400; }
-.assignment-form-card textarea { min-height: 6rem; }
+.assignment-form-card label { display: grid; gap: .35rem; font-weight: 650; font-size: .94rem; min-width: 0; }
+.assignment-form-card small { display: block; color: var(--muted); font-weight: 400; font-size: .85rem; }
+.assignment-form-card textarea { min-height: 4.8rem; }
+.assignment-form-card :is(select,input,textarea) { min-width: 0; max-width: 100%; font-weight: 400; }
+.assignment-clock { display: grid; gap: .75rem; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-column: 1/-1; }
+.assignment-form-card [data-shift-preview] { grid-column: 1/-1; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; font-size: .9rem; }
+.assignment-form-card output { padding: .25rem .75rem; background: var(--sage); border-radius: 1rem; }
+.assignment-form-card .invalid-shift output { color: #902d1e; background: #fbe8e2; }
+.assignment-ticket.workflow-card { background: #e9efe5; border-color: #c8d9c5; }
+.assignment-ticket.workflow-card h2 { font-size: .93rem; color: #405e49; margin-bottom: .65rem; }
+.assignment-ticket strong { display: block; font-size: 1.23rem; line-height: 1.35; overflow-wrap: anywhere; }
+.assignment-ticket p { margin: .3rem 0 .9rem; color: var(--muted); font-size: .9rem; }
+.assignment-ticket dl { margin: 0; padding-top: .55rem; border-top: 1px solid #c6d5c3; }
+.assignment-ticket dl div { display: flex; justify-content: space-between; gap: .7rem; margin-top: .35rem; font-size: .91rem; }
+.assignment-ticket dd { margin: 0; text-align: right; font-weight: 700; overflow-wrap: anywhere; }
+.assignment-shifts .selected-shift { background: var(--sage); color: var(--green); font-weight: 700; padding-inline: .5rem; border-radius: .45rem; }
+@media (max-width: 68rem) {
+    .assignment-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 38rem) {
+    .assignment-form-footer { flex-direction: column; }
+    .assignment-form-footer .button { width: 100%; }
+    .assignment-clock { grid-template-columns: minmax(0, 1fr); }
+}
 .assignment-form-footer {
     display: flex;
     align-items: center;
@@ -1988,16 +2017,12 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
 .assignment-task-list h2 .workflow-status { vertical-align: middle; }
 
 .assignment-plan-source {
-    margin-bottom: 1rem;
-    padding: .75rem;
+    min-width: 0;
+    display: grid;
+    gap: .4rem;
+    padding: .85rem 1rem;
     border-radius: 10px;
     background: #e7ede2;
-}
-.assignment-source-controls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) max-content;
-    align-items: end;
-    gap: .5rem;
 }
 
 .assignment-task-list { scroll-margin-top: 6rem; }
@@ -2076,6 +2101,15 @@ input[type="file"]::file-selector-button:hover { background: var(--sage); }
     margin-bottom: .55rem;
 }
 .draft-timetable h4 { margin: .65rem 0 .4rem; }
+.draft-schedule-preview:not([hidden]) {
+    white-space: pre-wrap; overflow-wrap: anywhere; font-weight: 400;
+    background: white; padding: .55rem .7rem; border: 1px solid #cbd5e1;
+    border-radius: .55rem .55rem 0 0; border-bottom: none; margin-bottom: -.3rem;
+    max-height: 18rem; overflow-y: auto;
+}
+.workflow-card .draft-schedule-preview:not([hidden]) + textarea {
+    border-radius: 0 0 .55rem .55rem; border-top-style: dashed;
+}
 .draft-timetable [data-timetable-status]:empty { display: none; }
 
 .shell.portal.staff-week-page { width: min(96%, 1640px); max-width: 1640px; }

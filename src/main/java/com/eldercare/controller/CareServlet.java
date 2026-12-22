@@ -72,10 +72,11 @@ public final class CareServlet extends HttpServlet {
     static final int MAX_REASON = 500;
     private static final int MAX_FEEDBACK = 4000;
     private static final Map<String, String> FEEDBACK_CHANGES = Map.of(
-            "TIMING", "Điều chỉnh thời điểm hoặc tần suất",
-            "SUPPORT", "Điều chỉnh cách hỗ trợ",
-            "ADD", "Bổ sung hoạt động",
-            "REVIEW", "Trao đổi lại với trung tâm");
+            "TIMING", "Đổi giờ hoặc số lần thực hiện",
+            "SUPPORT", "Đổi cách nhân viên hỗ trợ",
+            "ADD", "Thêm hoạt động mới",
+            "DATES", "Đổi ngày bắt đầu hoặc kết thúc kế hoạch",
+            "REVIEW", "Đặt câu hỏi hoặc góp ý khác");
     private final AccountService accounts = new AccountService();
     private final CareService care = new CareService();
     private final ExamService exams = new ExamService();
@@ -515,23 +516,55 @@ public final class CareServlet extends HttpServlet {
             return Validation.text(request.getParameter("feedback"), MAX_FEEDBACK, true,
                     Message.CARE_FEEDBACK_REQUIRED.formatted(MAX_FEEDBACK));
         }
-        String scope = Validation.text(request.getParameter("feedbackScope"), 160, true,
-                "Chọn nội dung cần điều chỉnh.");
-        String change = FEEDBACK_CHANGES.get(Objects.toString(request.getParameter("feedbackChange"), ""));
+        String kind = request.getParameter("feedbackChange");
+        String change = FEEDBACK_CHANGES.get(kind);
         if (change == null) {
             throw new IllegalArgumentException("Chọn loại thay đổi mong muốn.");
         }
-        String timing = field(request, "feedbackTiming", 120, false);
-        String note = field(request, "feedbackNote", 3500, false);
+        String scope = switch (kind) {
+            case "DATES" -> "Thời gian áp dụng kế hoạch";
+            case "ADD" -> "Hoạt động mới";
+            case "REVIEW" -> "Góp ý chung";
+            default -> Validation.text(request.getParameter("feedbackScope"), 160, true,
+                    "Chọn hoạt động cần thay đổi.");
+        };
+        String timing = switch (kind) {
+            case "DATES" -> requestedPlanDates(request);
+            case "TIMING" -> Validation.text(request.getParameter("feedbackTiming"), 120, true,
+                    "Vui lòng ghi thời gian mong muốn (tối đa 120 ký tự).");
+            case "ADD" -> field(request, "feedbackTiming", 120, false);
+            default -> null;
+        };
+        String note = Validation.text(request.getParameter("feedbackNote"), 3500,
+                !kind.equals("TIMING") && !kind.equals("DATES"),
+                "Vui lòng ghi rõ đề nghị của gia đình (tối đa 3.500 ký tự).");
         var message = new StringBuilder().append("Nội dung cần điều chỉnh: ").append(scope)
                 .append("\nĐề nghị: ").append(change);
         if (timing != null) {
-            message.append("\nThời điểm hoặc tần suất mong muốn: ").append(timing);
+            message.append(kind.equals("DATES") ? "\nNgày áp dụng mong muốn: "
+                    : "\nThời điểm hoặc tần suất mong muốn: ").append(timing);
         }
         if (note != null) {
             message.append("\nGhi chú: ").append(note);
         }
         return message.toString();
+    }
+
+    private static String requestedPlanDates(HttpServletRequest request) {
+        String start = field(request, "feedbackStart", 10, false);
+        String end = field(request, "feedbackEnd", 10, false);
+        if (start == null && end == null) {
+            throw new IllegalArgumentException("Chọn ít nhất một ngày muốn thay đổi.");
+        }
+        LocalDate from = start == null ? null : Validation.date(start, "Ngày bắt đầu không hợp lệ.");
+        LocalDate to = end == null ? null : Validation.date(end, "Ngày kết thúc không hợp lệ.");
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new IllegalArgumentException("Ngày kết thúc không được trước ngày bắt đầu.");
+        }
+        var format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
+        return (from == null ? "" : "Bắt đầu " + from.format(format))
+                + (from != null && to != null ? " · " : "")
+                + (to == null ? "" : "Kết thúc " + to.format(format));
     }
 
     private static void requireTaskCancellation(HttpServletRequest request) {

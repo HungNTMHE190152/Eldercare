@@ -4,6 +4,7 @@
 <div class="assignment-layout">
     <section class="workflow-card assignment-form-card" id="assignment-form">
         <h2>Tạo phân công</h2>
+        <p class="assignment-intro">Mỗi lần lưu sẽ giao một công việc cho một nhân viên vào ngày đã chọn.</p>
         <c:choose>
             <c:when test="${not canAssign}"><p>Kế hoạch cần được xác nhận trước khi phân công.</p></c:when>
             <c:when test="${empty employees}"><p>Chưa có nhân viên chăm sóc hoặc điều dưỡng đang hoạt động.</p></c:when>
@@ -11,23 +12,13 @@
                 <form class="workflow-action-form" method="post" data-assignment-form>
                     <input type="hidden" name="csrf" value="${csrf}">
                     <fieldset>
-                        <legend>Nội dung công việc</legend>
-                        <div class="assignment-plan-source" data-plan-source hidden>
-                            <label for="assignment-activity">Hoạt động trong kế hoạch</label>
-                            <div class="assignment-source-controls">
-                                <select id="assignment-activity" aria-describedby="assignment-source-help">
-                                    <option value="">Chọn hoạt động</option>
-                                </select>
-                                <button class="button button-outline" type="button" data-apply-activity disabled>Dùng nội dung đã chọn</button>
-                            </div>
-                            <small id="assignment-source-help">Lấy nội dung từ kế hoạch đã xác nhận. Bạn có thể chỉnh lại trước khi lưu.</small>
-                            <small data-activity-status role="status"></small>
-                        </div>
+                        <legend><span>1</span> Nội dung công việc</legend>
                         <div class="workflow-fields">
-                            <label class="workflow-wide" data-task-catalog hidden>Công việc thường dùng
-                                <select id="assignment-task-template">
-                                    <option value="">Chọn công việc hoặc nhập tên bên dưới</option>
-                                    <optgroup label="Sinh hoạt">
+                            <div class="workflow-wide assignment-plan-source" data-plan-source hidden>
+                                <label for="assignment-activity">Chọn nhanh từ kế hoạch hoặc mẫu</label>
+                                <select id="assignment-activity" aria-describedby="assignment-source-help">
+                                    <option value="">Tự nhập công việc bên dưới</option>
+                                    <optgroup label="Mẫu · Sinh hoạt">
                                         <option data-type="DAILY_CARE" data-category="MEAL">Hỗ trợ bữa ăn</option>
                                         <option data-type="DAILY_CARE" data-category="PERSONAL_CARE">Hỗ trợ vệ sinh cá nhân</option>
                                         <option data-type="DAILY_CARE" data-category="MOBILITY">Hỗ trợ di chuyển</option>
@@ -35,33 +26,45 @@
                                         <option data-type="DAILY_CARE" data-category="RECREATION">Hỗ trợ sinh hoạt giải trí</option>
                                         <option data-type="DAILY_CARE" data-category="REST">Hỗ trợ chuẩn bị nghỉ ngơi</option>
                                     </optgroup>
-                                    <optgroup label="Điều dưỡng">
+                                    <optgroup label="Mẫu · Điều dưỡng">
                                         <option data-type="NURSING" data-category="HEALTH">Ghi nhận chỉ số sức khỏe</option>
                                         <option data-type="NURSING" data-category="MEDICATION">Thực hiện chỉ định thuốc đã có</option>
                                     </optgroup>
                                 </select>
-                                <small>Chọn một công việc để điền tên, nhóm chăm sóc và lọc nhân viên phụ trách.</small>
-                            </label>
+                                <small id="assignment-source-help" role="status">Bạn có thể chỉnh lại nội dung sau khi chọn.</small>
+                            </div>
                             <label class="workflow-wide">Tên công việc
                                 <input name="title" maxlength="150" placeholder="Ví dụ: Hỗ trợ bữa sáng" value="<c:out value='${param.title}'/>" required>
                             </label>
-                            <label>Loại công việc<select name="type">
-                                <option value="DAILY_CARE">Sinh hoạt</option>
+                            <label>Vai trò phụ trách<select name="type" required>
+                                <option value="DAILY_CARE">Nhân viên chăm sóc</option>
                                 <option value="NURSING" ${param.type == 'NURSING' ? 'selected' : ''}>Điều dưỡng</option>
                             </select></label>
                             <label>Nhóm chăm sóc<select name="category" required>
+                                <option value="">Chọn nhóm chăm sóc</option>
                                 <c:forEach items="${categoryOptions}" var="category">
                                     <option value="${category}" ${param.category == category ? 'selected' : ''}><c:out value="${categoryLabels[category]}"/></option>
                                 </c:forEach>
                             </select></label>
-                            <label class="workflow-wide">Hướng dẫn thực hiện (nếu cần)
-                                <textarea name="description" maxlength="4000" rows="4" placeholder="Bổ sung lưu ý riêng cho lần thực hiện này."><c:out value="${param.description}"/></textarea>
+                            <label class="workflow-wide">Lưu ý cho nhân viên (nếu có)
+                                <textarea name="description" maxlength="4000" rows="2" placeholder="Bổ sung lưu ý riêng cho lần thực hiện này."><c:out value="${param.description}"/></textarea>
                             </label>
                         </div>
                     </fieldset>
                     <fieldset>
-                        <legend>Nhân viên và lịch thực hiện</legend>
+                        <legend><span>2</span> Thời gian và nhân viên phụ trách</legend>
                         <div class="workflow-fields">
+                            <label>Ngày giờ thực hiện
+                                <input name="at" type="datetime-local"
+                                       min="${fn:substring(now, 0, 10) lt plan.starts.toString() ? plan.starts.toString().concat('T00:00') : now}"
+                                       <c:if test="${not empty plan.ends}">max="${plan.ends}T23:59"</c:if>
+                                       value="<c:out value='${param.at}'/>" required>
+                            </label>
+                            <div class="assignment-clock" hidden>
+                                <label>Ngày thực hiện<input type="date" data-work-date></label>
+                                <label>Giờ bắt đầu<input type="time" data-work-time></label>
+                            </div>
+                            <%@ include file="care-shift-output.jspf" %>
                             <label class="workflow-wide">Nhân viên phù hợp
                                 <select name="employee" aria-describedby="assignment-staff-note" required>
                                     <option value="">Chọn nhân viên</option>
@@ -71,27 +74,29 @@
                                 </select>
                                 <small id="assignment-staff-note" aria-live="polite">Chọn nhân viên theo loại công việc.</small>
                             </label>
-                            <label>Ngày giờ thực hiện
-                                <input name="at" type="datetime-local"
-                                       min="${fn:substring(now, 0, 10) lt plan.starts.toString() ? plan.starts.toString().concat('T00:00') : now}"
-                                       <c:if test="${not empty plan.ends}">max="${plan.ends}T23:59"</c:if>
-                                       value="<c:out value='${param.at}'/>" required>
-                            </label>
-                            <%@ include file="care-shift-output.jspf" %>
                         </div>
                     </fieldset>
                     <div class="assignment-form-footer">
-                        <small>Mỗi nhân viên được phân công tối đa 8 giờ mỗi ngày làm việc. Hệ thống kiểm tra trùng lịch khi lưu.</small>
+                        <small>Khi lưu, hệ thống kiểm tra trùng lịch và giới hạn 8 giờ làm việc mỗi ngày.</small>
                         <button class="button" name="action" value="assign">Lưu phân công</button>
                     </div>
                 </form>
-                <script src="${pageContext.request.contextPath}/assets/js/care-assignment.js?v=7" defer></script>
+                <script src="${pageContext.request.contextPath}/assets/js/care-assignment.js?v=8" defer></script>
             </c:otherwise>
         </c:choose>
     </section>
     <aside class="assignment-reference" aria-label="Thông tin đối chiếu">
+        <section class="workflow-card assignment-ticket" hidden>
+            <h2>Xem trước phân công</h2>
+            <strong data-summary-title></strong>
+            <p data-summary-category></p>
+            <dl>
+                <div><dt>Thời gian</dt><dd data-summary-time></dd></div>
+                <div><dt>Phụ trách</dt><dd data-summary-staff></dd></div>
+            </dl>
+        </section>
         <section class="workflow-card">
-            <h2>Kỳ áp dụng</h2>
+            <h2>Thời hạn kế hoạch</h2>
             <dl class="assignment-period">
                 <div><dt>Bắt đầu</dt><dd><fmt:formatDate value="${plan.starts}" pattern="dd/MM/yyyy"/></dd></div>
                 <div><dt>Kết thúc</dt><dd><c:choose><c:when test="${empty plan.ends}">Chưa xác định</c:when><c:otherwise><fmt:formatDate value="${plan.ends}" pattern="dd/MM/yyyy"/></c:otherwise></c:choose></dd></div>
@@ -100,10 +105,10 @@
             <a class="quiet-link" href="#care-tasks">Xem công việc đã giao (${fn:length(tasks)}) ↓</a>
         </section>
         <section class="workflow-card">
-            <h2>Khung giờ các ca</h2>
+            <h2>Giờ làm việc</h2>
             <dl class="assignment-shifts">
                 <c:forEach items="${CareService.SHIFT_STARTS}" var="shift">
-                    <div><dt><c:out value="${states[shift.key]}"/></dt><dd>${shift.value}–${CareService.SHIFT_ENDS[shift.key]}</dd></div>
+                    <div data-shift-start="${shift.value}"><dt><c:out value="${states[shift.key]}"/></dt><dd>${shift.value}–${CareService.SHIFT_ENDS[shift.key]}</dd></div>
                 </c:forEach>
             </dl>
             <a class="quiet-link" href="${root}/assignments">Mở bảng điều phối theo ca →</a>
