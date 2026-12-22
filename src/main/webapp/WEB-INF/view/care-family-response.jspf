@@ -5,43 +5,64 @@
         <c:choose>
             <c:when test="${plan.status == 'WAITING_FEEDBACK' or plan.status == 'REVISION_REQUIRED'}">
                 <p>${plan.status == 'REVISION_REQUIRED'
-                    ? 'Trung tâm đã nhận góp ý. Bạn có thể bổ sung ý kiến cho đến khi Quản lý gửi phiên bản mới.'
-                    : 'Chọn nội dung cần điều chỉnh và thay đổi mong muốn để trung tâm xem xét.'}</p>
-                <form class="workflow-action-form" method="post">
+                    ? 'Trung tâm đã nhận góp ý. Bạn có thể bổ sung ý kiến trước khi nhận bản mới.'
+                    : 'Chọn một yêu cầu mỗi lần gửi. Nếu kế hoạch đã phù hợp, bạn có thể đồng ý ngay bên dưới.'}</p>
+                <form class="workflow-action-form" method="post" data-family-feedback>
                     <input type="hidden" name="csrf" value="${csrf}">
-                    <label>Nội dung cần điều chỉnh<select name="feedbackScope" required>
-                        <option value="">Chọn nội dung</option>
-                        <option value="Toàn bộ kế hoạch" ${param.feedbackScope == 'Toàn bộ kế hoạch' ? 'selected' : ''}>Toàn bộ kế hoạch</option>
-                        <option value="Kỳ áp dụng" ${param.feedbackScope == 'Kỳ áp dụng' ? 'selected' : ''}>Kỳ áp dụng</option>
-                        <c:forEach items="${plan.description.split('(?m)(?=^• )')}" var="feedbackBlock">
-                            <c:if test="${fn:startsWith(feedbackBlock, '• ')}">
-                                <c:set var="feedbackHeading" value="${fn:trim(fn:substring(feedbackBlock, 2, fn:length(feedbackBlock))).split('(?m)$', 2)[0]}"/>
-                                <c:set var="feedbackOption" value="${fn:substring(feedbackHeading, 0, 156)}"/>
-                                <c:if test="${not empty feedbackOption}">
-                                    <option value="<c:out value='${feedbackOption}'/>" ${param.feedbackScope == feedbackOption ? 'selected' : ''}><c:out value="${feedbackOption}"/></option>
-                                </c:if>
-                            </c:if>
-                        </c:forEach>
-                    </select></label>
-                    <label>Thay đổi mong muốn<select name="feedbackChange" required>
-                        <option value="">Chọn loại thay đổi</option>
-                        <c:forEach items="${['TIMING','SUPPORT','ADD','REVIEW']}" var="change">
-                            <option value="${change}" ${param.feedbackChange == change ? 'selected' : ''}><c:out value="${feedbackChanges[change]}"/></option>
-                        </c:forEach>
-                    </select></label>
-                    <details class="family-feedback-extra" ${not empty param.feedbackTiming or not empty param.feedbackNote ? 'open' : ''}>
-                        <summary>Thông tin bổ sung (không bắt buộc)</summary>
-                        <div class="workflow-action-form">
-                            <label>Thời điểm hoặc tần suất mong muốn<input name="feedbackTiming" maxlength="120" value="<c:out value='${param.feedbackTiming}'/>"></label>
-                            <label>Ghi chú<textarea name="feedbackNote" maxlength="3500" rows="3"><c:out value="${param.feedbackNote}"/></textarea></label>
+                    <label>1. Gia đình muốn đề nghị gì?
+                        <select name="feedbackChange" required>
+                            <option value="">Chọn một yêu cầu</option>
+                            <c:forEach items="${['TIMING','SUPPORT','ADD','DATES','REVIEW']}" var="change">
+                                <option value="${change}" ${param.feedbackChange == change ? 'selected' : ''}><c:out value="${feedbackChanges[change]}"/></option>
+                            </c:forEach>
+                        </select>
+                    </label>
+                    <div class="workflow-action-form family-feedback-extra" data-feedback-fields>
+                        <div><strong>2. Chi tiết đề nghị</strong>
+                            <p data-feedback-help></p>
                         </div>
-                    </details>
+                        <c:set var="activityOptions" value="${CareFeedback.activities(plan.description)}"/>
+                        <label>Hoạt động cần thay đổi
+                            <c:choose>
+                                <c:when test="${empty activityOptions}">
+                                    <input name="feedbackScope" maxlength="160" placeholder="Ví dụ: Hỗ trợ bữa sáng" value="<c:out value='${param.feedbackScope}'/>">
+                                </c:when>
+                                <c:otherwise>
+                                    <select name="feedbackScope">
+                                        <option value="">Chọn hoạt động trong kế hoạch</option>
+                                        <c:forEach items="${activityOptions}" var="activity">
+                                            <option value="<c:out value='${activity}'/>" ${param.feedbackScope == activity ? 'selected' : ''}><c:out value="${activity}"/></option>
+                                        </c:forEach>
+                                    </select>
+                                </c:otherwise>
+                            </c:choose>
+                        </label>
+                        <div data-feedback-dates>
+                            <p>Hiện tại từ <fmt:formatDate value="${planStartDate}" pattern="dd/MM/yyyy"/>
+                                đến <c:choose><c:when test="${empty plan.ends}">ngày chưa xác định</c:when><c:otherwise><fmt:formatDate value="${planEndDate}" pattern="dd/MM/yyyy"/></c:otherwise></c:choose></p>
+                            <label>Ngày bắt đầu mới<input type="date" name="feedbackStart" value="<c:out value='${param.feedbackStart}'/>"></label>
+                            <label>Ngày kết thúc mới<input type="date" name="feedbackEnd" value="<c:out value='${param.feedbackEnd}'/>"></label>
+                        </div>
+                        <label><span>Thời gian mong muốn</span>
+                            <input name="feedbackTiming" maxlength="120" value="<c:out value='${param.feedbackTiming}'/>">
+                            <small data-time-example></small>
+                        </label>
+                        <label><span>Đề nghị của gia đình</span>
+                            <textarea name="feedbackNote" maxlength="3500" rows="3"><c:out value="${param.feedbackNote}"/></textarea>
+                        </label>
+                    </div>
+                    <div data-feedback-review hidden>
+                        <strong>3. Kiểm tra trước khi gửi</strong>
+                        <p data-feedback-preview></p>
+                        <small>Quản lý sẽ xem xét đề nghị. Lịch chăm sóc chưa thay đổi khi bạn gửi.</small>
+                    </div>
                     <button class="button" name="action" value="feedback">${plan.status == 'REVISION_REQUIRED' ? 'Gửi ý kiến bổ sung' : 'Gửi đề nghị điều chỉnh'}</button>
                 </form>
+                <script defer src="${pageContext.request.contextPath}/assets/js/care-family-feedback.js?v=2"></script>
                 <c:if test="${plan.status == 'WAITING_FEEDBACK'}">
                     <form class="workflow-action-form family-accept" method="post">
                     <input type="hidden" name="csrf" value="${csrf}">
-                    <p>Nếu nội dung đã phù hợp, xác nhận để trung tâm chốt kế hoạch.</p>
+                    <p>Kế hoạch đã phù hợp? Bạn có thể đồng ý ngay mà không cần điền biểu mẫu trên.</p>
                     <button class="button button-outline" name="action" value="accept">Đồng ý với kế hoạch</button>
                     </form>
                 </c:if>

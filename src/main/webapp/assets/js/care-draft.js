@@ -40,8 +40,13 @@
         category.append(item);
     }
 
-    function writeBlock(activity) {
+    function writeBlock(activity, legacy = false) {
         const {title, frequency, owner, instructions} = activity;
+        if (!legacy) {
+            return ["• " + title, frequency.value.trim() && "Thời điểm: " + frequency.value.trim(),
+                owner.value !== "Chưa xác định" && "Phụ trách: " + owner.value,
+                "Hướng dẫn: " + instructions.value.trim()].filter(Boolean).join("\n");
+        }
         const details = [frequency.value.trim(), owner.value === "Chưa xác định" ? "" : owner.value]
             .filter(Boolean).join(" · ");
         return "• " + title + (details ? " (" + details + ")" : "") + "\n" + instructions.value.trim();
@@ -98,19 +103,22 @@
 
         const current = description.value;
         const existing = new Set(current.trim().split(/\n(?=• )/).map((block) => block.trim()));
-        const additions = selectedCards.map(writeBlock).filter((block) => !existing.has(block));
+        const additions = selectedCards.filter(item => !existing.has(writeBlock(item, true)))
+            .map(item => writeBlock(item)).filter(block => !existing.has(block));
         if (additions.length === 0) {
             status.textContent = "Bản nháp đã có đầy đủ các hoạt động được chọn.";
             return;
         }
 
         const next = current + (current && !current.endsWith("\n") ? "\n" : "") + additions.join("\n");
-        if (next.length > description.maxLength) {
+        const timetable = editor.querySelector(".draft-schedule-preview")?.textContent || "";
+        if (next.length + (timetable ? timetable.length + 1 : 0) > description.maxLength) {
             status.textContent = "Nội dung kế hoạch vượt quá 6.000 ký tự. Vui lòng rút gọn nội dung.";
             return;
         }
 
         description.value = next;
+        description.closest("label").scrollIntoView({block: "nearest"});
         selectedCards.forEach((item) => {
             item.selected.checked = false;
             item.element.querySelector(".draft-template-fields").hidden = true;

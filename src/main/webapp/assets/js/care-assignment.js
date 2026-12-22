@@ -2,10 +2,14 @@ document.querySelectorAll("[data-shift-preview]").forEach(panel => {
     const at = panel.closest("form").elements.at;
     const shifts = Array.from(panel.querySelectorAll("[data-start]"));
     function previewShift() {
-        const time = at.value.slice(11, 16);
+        const time = panel.closest("form").querySelector("[data-work-time]")?.value || at.value.slice(11, 16);
         const shift = shifts.find(item => time >= item.dataset.start && time < item.dataset.end);
         const error = time && !shift ? "Giờ này nằm ngoài ca làm việc. Hãy chọn giờ khác." : "";
-        at.setCustomValidity(error);
+        const clock = panel.closest("form").querySelector("[data-work-time]");
+        (clock || at).setCustomValidity(error);
+        panel.classList.toggle("invalid-shift", !!error);
+        if (clock) document.querySelectorAll("[data-shift-start]").forEach(row =>
+            row.classList.toggle("selected-shift", row.dataset.shiftStart === shift?.dataset.start));
         panel.querySelector("output").textContent = error || shift?.textContent || "Tự xác định theo giờ thực hiện";
     }
     at.addEventListener("input", previewShift);
@@ -31,7 +35,7 @@ if (assignmentForm) {
         if (medication) {
             medication.hidden = medication.disabled = !nursing;
             if (medication.selected && !nursing) {
-                category.value = Array.from(category.options).find(option => !option.disabled)?.value ?? "";
+                category.value = "";
             }
         }
         const role = nursing ? "điều dưỡng" : "nhân viên chăm sóc";
@@ -40,38 +44,42 @@ if (assignmentForm) {
             : "Chưa có " + role + " đang hoạt động.";
     }
 
-    const catalog = assignmentForm.querySelector("[data-task-catalog]");
-    if (catalog) {
-        const templates = catalog.querySelector("select");
-        const title = assignmentForm.elements.title;
-        catalog.hidden = false;
-        templates.addEventListener("change", () => {
-            const template = templates.selectedOptions[0];
-            if (!template?.dataset.type) return;
+    const form = assignmentForm;
+    const {title, description, at} = form.elements;
+    const picker = form.querySelector("#assignment-activity");
+    const hint = form.querySelector("#assignment-source-help");
+    const day = form.querySelector("[data-work-date]");
+    const clock = form.querySelector("[data-work-time]");
+    const ticket = document.querySelector(".assignment-ticket");
+    const earliest = at.min;
+    day.min = earliest.slice(0, 10);
+    day.max = at.max.slice(0, 10);
+    day.value = at.value.slice(0, 10);
+    clock.value = at.value.slice(11, 16);
+    day.required = clock.required = true;
+    at.closest("label").hidden = true;
+    at.type = "hidden";
+    day.closest(".assignment-clock").hidden = false;
 
-            if (title.value.trim() && title.value !== template.textContent.trim()
-                    && !window.confirm("Đổi tên và nhóm công việc theo mục đã chọn?")) {
-                templates.value = "";
-                return;
-            }
-            title.value = template.textContent.trim();
-            type.value = template.dataset.type;
-            filterStaff();
-            category.value = template.dataset.category;
-            templates.value = "";
-        });
+    function syncTime() {
+        clock.min = day.value === day.min ? earliest.slice(11, 16) : "";
+        at.value = day.value && clock.value ? day.value + "T" + clock.value : "";
+        at.dispatchEvent(new Event("input"));
     }
 
-    type.addEventListener("change", filterStaff);
-    filterStaff();
-}
+    const templates = new Map(Array.from(picker.querySelectorAll("[data-category]"), option =>
+        [option.textContent.trim(), {title: option.textContent.trim(), ...option.dataset}]));
+    const aliases = new Map([
+        ...["Hỗ trợ bữa sáng", "Hỗ trợ bữa trưa", "Hỗ trợ bữa tối", "Hỗ trợ bữa chính", "Hỗ trợ uống nước"]
+            .map(label => [label, "MEAL"]),
+        ["Hoạt động theo sở thích", "RECREATION"], ["Chuẩn bị giờ nghỉ", "REST"],
+        ["Theo dõi thay đổi sức khỏe", "HEALTH"], ["Bàn giao cuối ca", "OTHER"]
+    ]);
+    function classify(name) {
+        const key = name.replace(/ \([^()]* · [^()]*\)$/, "").trim();
+        return templates.get(key) || {category: aliases.get(key) || "", type: "DAILY_CARE"};
+    }
 
-const activitySource = assignmentForm?.querySelector("[data-plan-source]");
-if (activitySource) {
-    const activitySelect = activitySource.querySelector("select");
-    const applyActivity = activitySource.querySelector("[data-apply-activity]");
-    const status = activitySource.querySelector("[data-activity-status]");
-    const { title, description, at } = assignmentForm.elements;
     const activities = Array.from(document.querySelectorAll(
         ".assignment-activities .plan-activity, .assignment-activities .plan-activity-note"
     )).flatMap(block => {
@@ -87,43 +95,95 @@ if (activitySource) {
         return [{title, description}];
     });
 
-    activitySource.hidden = activities.length === 0;
-    activities.forEach((activity, index) => {
-        const label = activity.time
-            ? [activity.date ? activity.date.split("-").reverse().join("/") : "Hằng ngày", activity.time, activity.title].join(" · ")
-            : activity.title || "Nội dung chăm sóc trong kế hoạch";
-        activitySelect.add(new Option(label, String(index)));
+    const groups = new Map();
+    const firstTemplate = picker.querySelector("optgroup");
+    activities.forEach((item, index) => {
+        const groupName = item.date ? "Ngày " + item.date.split("-").reverse().join("/")
+            : item.time ? "Lịch hằng ngày" : "Hoạt động trong kế hoạch";
+        if (!groups.has(groupName)) {
+            const group = document.createElement("optgroup");
+            group.label = groupName;
+            picker.insertBefore(group, firstTemplate);
+            groups.set(groupName, group);
+        }
+        const label = item.time ? item.time + " · " + item.title : item.title || item.description.slice(0, 70);
+        groups.get(groupName).append(new Option(label, String(index)));
     });
-    activitySelect.addEventListener("change", () => {
-        applyActivity.disabled = activitySelect.value === "";
-        status.textContent = "";
-    });
-    applyActivity.addEventListener("click", () => {
-        const activity = activities[activitySelect.value];
-        if (!activity) return;
+    picker.closest("[data-plan-source]").hidden = false;
+    ticket.hidden = false;
 
-        const date = activity.date || at.value.slice(0, 10);
-        const scheduled = activity.time && date ? date + "T" + activity.time : "";
-        const fields = [[title, activity.title], [description, activity.description], [at, scheduled]];
-        const available = fields.filter(([field, value]) => value && (field.maxLength < 0 || value.length <= field.maxLength));
-        const replacing = available.some(([field, value]) => field.value.trim() && field.value !== value);
-        if (replacing && !window.confirm("Thay nội dung đang nhập bằng nội dung đã chọn từ kế hoạch?")) return;
+    function preview() {
+        ticket.querySelector("[data-summary-title]").textContent = title.value.trim() || "Chưa đặt tên công việc";
+        ticket.querySelector("[data-summary-category]").textContent =
+            type.selectedOptions[0].textContent + " · " + category.selectedOptions[0].textContent;
+        ticket.querySelector("[data-summary-time]").textContent =
+            (day.value ? day.value.split("-").reverse().join("/") : "Chưa chọn ngày") + " · " + (clock.value || "--:--");
+        ticket.querySelector("[data-summary-staff]").textContent = employee.value
+            ? employee.selectedOptions[0].textContent.split(" · ")[0] : "Chưa chọn nhân viên";
+    }
 
-        available.forEach(([field, value]) => { field.value = value; });
-        if (scheduled) at.dispatchEvent(new Event("input"));
-        if (activity.time) {
-            status.textContent = scheduled
-                ? "Đã điền công việc theo khung giờ đã chọn."
-                : "Đã điền tên công việc. Chọn ngày thực hiện vào lúc " + activity.time + ".";
+    let previous = "";
+    let generated = "";
+    picker.addEventListener("change", () => {
+        const item = templates.get(picker.value) || activities[picker.value];
+        if (!item) {
+            previous = "";
+            hint.textContent = "Nhập tên, chọn vai trò và nhóm chăm sóc bên dưới.";
+            title.focus();
             return;
         }
-        const tooLong = fields.some(([field, value]) => field.maxLength >= 0 && value.length > field.maxLength);
-        if (tooLong) {
-            status.textContent = "Nội dung vượt giới hạn được giữ trong mục Hoạt động trong kế hoạch để bạn đối chiếu và rút gọn.";
-        } else {
-            status.textContent = activity.description
-                ? "Đã điền nội dung từ kế hoạch."
-                : "Hoạt động này chỉ có tên. Bạn có thể bổ sung hướng dẫn nếu cần.";
+        if (title.value.trim() && title.value !== generated && title.value !== item.title &&
+                !window.confirm("Thay tên và nhóm công việc đang nhập bằng mục vừa chọn?")) {
+            picker.value = previous;
+            return;
+        }
+        previous = picker.value;
+        const preset = classify(item.title);
+        const instructions = item.description || "";
+        const owner = instructions.match(/^Phụ trách: (.+)$/m)?.[1];
+        type.value = owner === "Điều dưỡng" || preset.category === "MEDICATION" ? "NURSING"
+            : owner === "Nhân viên chăm sóc" ? "DAILY_CARE" : preset.type;
+        category.value = preset.category;
+        filterStaff();
+        title.value = generated = item.title.slice(0, title.maxLength);
+        if (description.value !== instructions && (!description.value ||
+                window.confirm("Thay lưu ý hiện tại bằng nội dung của mục vừa chọn?"))) {
+            description.value = instructions;
+        }
+        if (item.date) day.value = item.date;
+        if (item.time) clock.value = item.time;
+        syncTime();
+        hint.textContent = !preset.category ? "Hãy chọn nhóm chăm sóc và kiểm tra vai trò phụ trách."
+            : item.time && !item.date ? "Hoạt động hằng ngày. Mỗi lần lưu chỉ giao việc cho ngày bạn chọn."
+            : "Đã điền nội dung. Kiểm tra ngày, giờ và người phụ trách trước khi lưu.";
+        if (item.title.length > title.maxLength || description.value.length > description.maxLength)
+            hint.textContent = "Nội dung dài. Hãy kiểm tra tên và rút gọn hướng dẫn trước khi lưu.";
+        preview();
+    });
+    title.addEventListener("input", () => {
+        const preset = classify(title.value);
+        if (preset.category) {
+            category.value = preset.category;
+            type.value = preset.type;
+            filterStaff();
+        } else if (previous) {
+            category.value = "";
+        }
+        if (title.value !== generated) {
+            previous = picker.value = generated = "";
+            hint.textContent = "Kiểm tra nhóm và vai trò cho công việc vừa nhập.";
         }
     });
+    type.addEventListener("change", filterStaff);
+    day.addEventListener("input", syncTime);
+    clock.addEventListener("input", syncTime);
+    form.addEventListener("input", () => {
+        description.setCustomValidity(description.value.length > description.maxLength
+            ? "Rút gọn hướng dẫn còn tối đa 4.000 ký tự." : "");
+        preview();
+    });
+    form.addEventListener("change", preview);
+    filterStaff();
+    syncTime();
+    preview();
 }
