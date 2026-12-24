@@ -49,7 +49,7 @@ public final class HealthRepository {
         return rows(connection, """
                 SELECT TOP (30) h.MeasuredAt AS measured, h.ImportedAt AS imported, h.HeartRate AS heart, h.SystolicBP AS systolic,
                        h.DiastolicBP AS diastolic, h.SpO2 AS spo, h.Temperature AS temperature, h.BloodGlucose AS glucose,
-                       h.SourceFileName AS source, e.FullName AS elderly, u.FullName AS nurse
+                       e.FullName AS elderly, u.FullName AS nurse
                 FROM dbo.HealthRecords h JOIN dbo.ElderlyProfiles e ON e.ElderlyID = h.ElderlyID
                 JOIN dbo.Users u ON u.UserID = h.ImportedBy
                 ORDER BY h.ImportedAt DESC, h.MeasuredAt DESC

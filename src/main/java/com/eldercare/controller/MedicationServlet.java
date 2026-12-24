@@ -28,15 +28,14 @@ import java.util.stream.Collectors;
 /**
  * Medication page at /medications.
  * <ul>
- *   <li>Family: confirms the prescription of an exam or asks the doctor (confirm, ask)</li>
- *   <li>Doctor: answers the family's questions (answer)</li>
+ *   <li>Family: sees the prescriptions to buy and the dose log</li>
  *   <li>Nurse: receives medicine from the family (receive) and records each dose (give, refuse, miss)</li>
  *   <li>Caregiver: sees today's doses</li>
  * </ul>
+ * /medications/prescription?exam=ID shows the printable prescription sheet of an exam.
  */
 @WebServlet("/medications/*")
 public final class MedicationServlet extends HttpServlet {
-    private static final int MAX_MESSAGE = 2000;
     private final AccountService accounts = new AccountService();
     private final MedicationService medications = new MedicationService();
 
@@ -59,7 +58,8 @@ public final class MedicationServlet extends HttpServlet {
             View.redirect(request, response, "/login");
             return;
         }
-        if (request.getPathInfo() != null && !"/".equals(request.getPathInfo())) {
+        boolean sheet = "/prescription".equals(request.getPathInfo());
+        if (request.getPathInfo() != null && !"/".equals(request.getPathInfo()) && !(sheet && !post)) {
             View.displayError(response, 404);
             return;
         }
@@ -71,6 +71,18 @@ public final class MedicationServlet extends HttpServlet {
                 return;
             }
             Account account = signedIn.get();
+            if (sheet) {
+                int exam;
+                try {
+                    exam = id(request, "exam");
+                } catch (IllegalArgumentException exception) {
+                    View.displayError(response, 404);
+                    return;
+                }
+                medications.prescription(account, exam).forEach(request::setAttribute);
+                View.display(request, response, "prescription");
+                return;
+            }
             Object csrf = session.getAttribute(SessionKeys.CSRF);
             if (post && (csrf == null || !csrf.equals(request.getParameter("csrf")))) {
                 View.displayError(response, 403, Message.INVALID_FORM_TOKEN);
@@ -92,8 +104,6 @@ public final class MedicationServlet extends HttpServlet {
                 if ("accept".equals(actionParam) || "reject".equals(actionParam)) {
                     tab = "receive";
                     sub = "pending";
-                } else if ("ask".equals(actionParam)) {
-                    tab = "orders";
                 }
                 try {
                     String done = process(request, account);
@@ -130,8 +140,6 @@ public final class MedicationServlet extends HttpServlet {
     private String process(HttpServletRequest request, Account account) throws SQLException {
         String action = Validation.text(request.getParameter("action"), 20, true, Message.INVALID_ACTION);
         switch (action) {
-            case "ask" -> medications.ask(account, id(request, "exam"), text(request, "question", MAX_MESSAGE, Message.MED_QUESTION_REQUIRED.formatted(MAX_MESSAGE)));
-            case "answer" -> medications.answer(account, id(request, "exam"), text(request, "answer", MAX_MESSAGE, Message.MED_ANSWER_REQUIRED.formatted(MAX_MESSAGE)));
             case "accept", "reject" -> {
                 Set<String> checks = request.getParameterValues("check") == null ? Set.of()
                         : Arrays.stream(request.getParameterValues("check")).collect(Collectors.toSet());
@@ -163,9 +171,5 @@ public final class MedicationServlet extends HttpServlet {
 
     private static String text(HttpServletRequest request, String key, int max, boolean required) {
         return Validation.text(Objects.toString(request.getParameter(key), ""), max, required, Message.CARE_FIELD_INVALID);
-    }
-
-    private static String text(HttpServletRequest request, String key, int max, String requiredMessage) {
-        return Validation.text(request.getParameter(key), max, true, requiredMessage);
     }
 }

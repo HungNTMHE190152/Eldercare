@@ -21,7 +21,7 @@ import static com.eldercare.utils.Jdbc.update;
 /**
  * Prescriptions, medicine receipts and the medication administration record (MedicationSchedules).
  * Prescription status: CONFIRMED (waiting for the medicine) -> ACTIVE -> COMPLETED, EXPIRED if undelivered past EndDate, or STOPPED by a doctor.
- * A family question is open while ClarificationRequest is set and ClarificationResponse is empty. Schedule status: PENDING -> GIVEN, REFUSED or MISSED; CANCELLED when stopped.
+ * Schedule status: PENDING -> GIVEN, REFUSED or MISSED; CANCELLED when stopped.
  */
 public final class MedicationRepository {
     /** A finished prescription stays on the family page this many days after its end date. */
@@ -33,7 +33,6 @@ public final class MedicationRepository {
             p.PrescriptionID AS id, p.MedicalRecordID AS exam, p.MedicineName AS name, p.Strength AS strength,
             p.AdministrationRoute AS route, p.Dosage AS dosage, p.StockUnit AS unit, p.Frequency AS times,
             p.StartDate AS starts, p.EndDate AS ends, p.Instructions AS instructions, p.Status AS status,
-            p.ClarificationRequest AS question, p.ClarificationResponse AS answer,
             m.ElderlyID AS resident, m.DoctorID AS doctorId, m.ExaminationDate AS examined, m.Diagnosis AS findings,
             e.FullName AS elderly, d.FullName AS doctor
             """;
@@ -79,12 +78,16 @@ public final class MedicationRepository {
         return changed > 0;
     }
 
-    /** Prescriptions whose family asked a question, for the doctor who wrote them. */
-    public List<Map<String, Object>> questions(Connection connection, int doctor) throws SQLException {
-        return rows(connection, "SELECT " + COLUMNS + FROM + """
-                WHERE m.DoctorID = ? AND p.ClarificationRequest IS NOT NULL AND p.ClarificationResponse IS NULL
-                  AND p.Status IN ('CONFIRMED', 'ACTIVE') ORDER BY p.MedicalRecordID, p.PrescriptionID
-                """, doctor);
+    /** The exam and resident details printed at the top of a prescription sheet, or an empty map. */
+    public Map<String, Object> sheet(Connection connection, int exam) throws SQLException {
+        return one(connection, """
+                SELECT m.MedicalRecordID AS exam, m.ElderlyID AS resident, m.ExaminationDate AS examined, m.Diagnosis AS findings, m.TreatmentPlan AS advice,
+                       e.FullName AS elderly, e.CitizenId AS citizenId, e.DateOfBirth AS born, e.Gender AS gender,
+                       e.Address AS address, d.FullName AS doctor
+                FROM dbo.MedicalRecords m JOIN dbo.ElderlyProfiles e ON e.ElderlyID = m.ElderlyID
+                LEFT JOIN dbo.Users d ON d.UserID = m.DoctorID
+                WHERE m.MedicalRecordID = ?
+                """, exam);
     }
 
     // ---- Family ----
@@ -120,32 +123,11 @@ public final class MedicationRepository {
                 """, user, from, to);
     }
 
-    /** The prescriptions written at one exam, locked for an update. */
-    public List<Map<String, Object>> lockOrder(Connection connection, int exam) throws SQLException {
-        return rows(connection, "SELECT " + COLUMNS + FROM.replace("dbo.Prescriptions p", "dbo.Prescriptions p WITH (UPDLOCK, ROWLOCK)")
-                + "WHERE p.MedicalRecordID = ? ORDER BY p.PrescriptionID", exam);
-    }
-
     public boolean isVerifiedFamily(Connection connection, int user, int resident) throws SQLException {
         return !one(connection, """
                 SELECT TOP (1) 1 AS ok FROM dbo.FamilyRelationships WHERE FamilyUserID = ? AND ElderlyID = ?
                   AND VerificationStatus = 'VERIFIED'
                 """, user, resident).isEmpty();
-    }
-
-    public int ask(Connection connection, int exam, String question) throws SQLException {
-        return update(connection, """
-                UPDATE dbo.Prescriptions SET ClarificationRequest = ?, ClarificationResponse = NULL
-                WHERE MedicalRecordID = ? AND Status IN ('CONFIRMED', 'ACTIVE')
-                  AND (ClarificationRequest IS NULL OR ClarificationResponse IS NOT NULL)
-                """, question, exam);
-    }
-
-    public int answer(Connection connection, int exam, String answer) throws SQLException {
-        return update(connection, """
-                UPDATE dbo.Prescriptions SET ClarificationResponse = ?
-                WHERE MedicalRecordID = ? AND ClarificationRequest IS NOT NULL AND ClarificationResponse IS NULL
-                """, answer, exam);
     }
 
     // ---- Nurse: receiving medicine ----
@@ -305,10 +287,6 @@ public final class MedicationRepository {
                 .map(row -> ((Number) row.get("prescription")).intValue())
                 .toList();
         update(connection, """
-                UPDATE p SET Status = 'EXPIRED' FROM dbo.Prescriptions p
-                WHERE p.Status = 'CONFIRMED' AND p.EndDate < ?
-                """, today);
-        update(connection, """
                 UPDATE p SET Status = 'COMPLETED' FROM dbo.Prescriptions p
                 WHERE p.Status = 'ACTIVE' AND p.EndDate < ?
                   AND NOT EXISTS (SELECT 1 FROM dbo.MedicationSchedules s WHERE s.PrescriptionID = p.PrescriptionID AND s.Status = 'PENDING')
@@ -325,10 +303,26 @@ public final class MedicationRepository {
                 """, today);
     }
 
-    /** Marks a CONFIRMED prescription as EXPIRED when no future dose slots remain. */
-    public void expirePrescription(Connection connection, int prescription) throws SQLException {
-        update(connection, "UPDATE dbo.Prescriptions SET Status = 'EXPIRED' WHERE PrescriptionID = ? AND Status = 'CONFIRMED'",
-                prescription);
+    /** Marks a CONFIRMED prescription as EXPIRED when no future dose slots remain. True when it changed. */
+    public boolean expirePrescription(Connection connection, int prescription) throws SQLException {
+        return update(connection, "UPDATE dbo.Prescriptions SET Status = 'EXPIRED' WHERE PrescriptionID = ? AND Status = 'CONFIRMED'",
+                prescription) > 0;
+    }
+
+    /** Expires the undelivered prescriptions whose end date has passed and returns their ids. */
+    public List<Integer> expireEnded(Connection connection, LocalDate today) throws SQLException {
+        return rows(connection, """
+                UPDATE dbo.Prescriptions SET Status = 'EXPIRED' OUTPUT INSERTED.PrescriptionID AS id
+                WHERE Status = 'CONFIRMED' AND EndDate < ?
+                """, today).stream().map(row -> ((Number) row.get("id")).intValue()).toList();
+    }
+
+    /** Undelivered prescriptions whose first day has come: the family still has to bring the medicine. */
+    public List<Integer> waitingStarted(Connection connection, LocalDate today) throws SQLException {
+        return rows(connection, """
+                SELECT PrescriptionID AS id FROM dbo.Prescriptions
+                WHERE Status = 'CONFIRMED' AND StartDate <= ? AND EndDate >= ?
+                """, today, today).stream().map(row -> ((Number) row.get("id")).intValue()).toList();
     }
 
     /**
@@ -361,6 +355,11 @@ public final class MedicationRepository {
                 SELECT TOP (1) NotificationID FROM dbo.Notifications
                 WHERE UserID = ? AND Content = ? AND CreatedAt >= DATEADD(MINUTE, ?, SYSDATETIME())
                 """, user, content, -minutes).isEmpty();
+    }
+
+    /** True when this notice was already sent to anyone, so a one-time notice is not repeated. */
+    public boolean notified(Connection connection, String content) throws SQLException {
+        return !one(connection, "SELECT TOP (1) NotificationID FROM dbo.Notifications WHERE Content = ?", content).isEmpty();
     }
 
     public String residentName(Connection connection, int resident) throws SQLException {

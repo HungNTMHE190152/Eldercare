@@ -19,10 +19,10 @@
                         <main class="shell portal">
                             <div class="workflow-toolbar workflow-toolbar-compact">
                                 <div>
-                                    <p class="eyebrow">${role == 'FAMILY' ? 'Người thân' : role == 'DOCTOR' ? 'Bác sĩ' :
+                                    <p class="eyebrow">${role == 'FAMILY' ? 'Người thân' :
                                         nurse ? 'Điều dưỡng' : 'Nhân viên chăm sóc'}</p>
-                                    <h1>${role == 'FAMILY' ? 'Đơn thuốc của người thân' : role == 'DOCTOR' ? 'Câu hỏi về
-                                        đơn thuốc' : 'Thuốc và lịch dùng thuốc'}</h1>
+                                    <h1>${role == 'FAMILY' ? 'Đơn thuốc của người thân' :
+                                        'Thuốc và lịch dùng thuốc'}</h1>
                                 </div>
                             </div>
                             <c:if test="${not empty error}">
@@ -31,10 +31,7 @@
                                 </p>
                             </c:if>
                             <c:if test="${empty error and not empty param.done}">
-                                <p class="notice" role="status">${param.done == 'ask' ? 'Đã gửi câu hỏi cho bác sĩ. Bạn
-                                    sẽ nhận thông báo khi bác sĩ trả lời.'
-                                    : param.done == 'answer' ? 'Đã gửi câu trả lời cho gia đình.'
-                                    : param.done == 'accept' ? 'Đã nhận thuốc, tạo lịch uống thuốc và báo gia đình.'
+                                <p class="notice" role="status">${param.done == 'accept' ? 'Đã nhận thuốc, tạo lịch uống thuốc và báo gia đình.'
                                     : param.done == 'reject' ? 'Đã từ chối thuốc và thông báo gia đình bổ sung hoặc thay
                                     thế.'
                                     : param.done == 'give' ? 'Đã ghi nhận cư dân dùng thuốc.'
@@ -43,7 +40,7 @@
                             </c:if>
 
                             <%-- Family and doctor: prescriptions grouped by exam --%>
-                                <c:if test="${role == 'FAMILY' or role == 'DOCTOR'}">
+                                <c:if test="${role == 'FAMILY'}">
                                     <c:if test="${role == 'FAMILY'}">
                                         <nav class="med-tabs" aria-label="Mục đơn thuốc">
                                             <a class="med-tab${activeTab == 'orders' ? ' is-active' : ''}"
@@ -59,7 +56,7 @@
                                             </a>
                                         </nav>
                                     </c:if>
-                                    <c:if test="${role == 'DOCTOR' or activeTab == 'orders'}">
+                                    <c:if test="${activeTab == 'orders'}">
                                         <c:if test="${role == 'FAMILY'}">
                                             <p class="notice">Gia đình tự mua thuốc theo đơn tại nhà thuốc và gửi cho
                                                 điều dưỡng của trung tâm.
@@ -67,8 +64,7 @@
                                                 nhận.</p>
                                         </c:if>
                                         <c:if test="${empty orders}">
-                                            <p>${role == 'FAMILY' ? 'Chưa có đơn thuốc nào.' : 'Không có câu hỏi nào
-                                                đang chờ bạn trả lời.'}</p>
+                                            <p>Chưa có đơn thuốc nào.</p>
                                         </c:if>
                                         <div class="med-order">
                                             <c:forEach items="${orders}" var="order">
@@ -125,44 +121,7 @@
                                                             </tbody>
                                                         </table>
                                                     </div>
-                                                    <c:if test="${not empty order.question}">
-                                                        <dl class="workflow-facts">
-                                                            <dt>Câu hỏi của gia đình</dt>
-                                                            <dd>
-                                                                <c:out value="${order.question}" />
-                                                            </dd>
-                                                            <dt>Bác sĩ trả lời</dt>
-                                                            <dd>
-                                                                <c:out value="${order.answer}"
-                                                                    default="Đang chờ bác sĩ trả lời." />
-                                                            </dd>
-                                                        </dl>
-                                                    </c:if>
-                                                    <c:set var="asking"
-                                                        value="${not empty order.question and empty order.answer}" />
-                                                    <c:if
-                                                        test="${role == 'FAMILY' and not asking and (order.status == 'CONFIRMED' or order.status == 'ACTIVE')}">
-                                                        <form method="post" class="workflow-action-form">
-                                                            <input type="hidden" name="csrf" value="${csrf}"><input
-                                                                type="hidden" name="exam" value="${order.exam}">
-                                                            <label> Gửi câu hỏi cho bác sĩ<textarea name="question"
-                                                                    maxlength="2000"
-                                                                    required><c:out value="${param.exam == order.exam.toString() ? param.question : ''}"/></textarea></label>
-                                                            <button class="button button-outline" name="action"
-                                                                value="ask">Gửi câu hỏi cho bác sĩ</button>
-                                                        </form>
-                                                    </c:if>
-                                                    <c:if test="${role == 'DOCTOR' and asking}">
-                                                        <form method="post" class="workflow-action-form">
-                                                            <input type="hidden" name="csrf" value="${csrf}"><input
-                                                                type="hidden" name="exam" value="${order.exam}">
-                                                            <label>Trả lời gia đình<textarea name="answer"
-                                                                    maxlength="2000"
-                                                                    required><c:out value="${param.exam == order.exam.toString() ? param.answer : ''}"/></textarea></label>
-                                                            <button class="button" name="action" value="answer">Gửi câu
-                                                                trả lời</button>
-                                                        </form>
-                                                    </c:if>
+                                                    <p><a class="button button-outline" href="${ctx}/medications/prescription?exam=${order.exam}">Xem và in đơn thuốc</a></p>
                                                 </section>
                                             </c:forEach>
                                         </div>
@@ -536,6 +495,8 @@
                                                                                         <c:out
                                                                                             value="${med.instructions}" />
                                                                                     </c:if>
+                                                                                    · <a href="${ctx}/medications/prescription?exam=${med.exam}"
+                                                                                        target="_blank" rel="noopener">Xem đơn thuốc</a>
                                                                                 </p>
                                                                                 <input type="hidden" name="csrf"
                                                                                     value="${csrf}"><input type="hidden"
