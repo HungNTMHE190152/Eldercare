@@ -220,19 +220,19 @@
                 </section>
                 <section class="adm-section">
                     <div class="adm-sec-head">
-                        <h2>Người thân đại diện &amp; Thẩm định</h2>
+                        <h2>${entry.relationship == 'Bản thân' ? 'Người đăng ký (Tự đăng ký) &amp; Thẩm định' : 'Người thân đại diện &amp; Thẩm định'}</h2>
                         <span class="status-badge status-badge--${entry.verificationStatus == 'VERIFIED' ? 'success' : entry.verificationStatus == 'REJECTED' ? 'danger' : 'amber'}">
                             ${entry.verificationStatus == 'VERIFIED' ? 'Đã xác minh' : entry.verificationStatus == 'REJECTED' ? 'Yêu cầu bổ sung' : 'Chờ xác minh'}
                         </span>
                     </div>
                     <div class="adm-grid-3">
                         <div class="adm-field">
-                            <span class="adm-field-label">Người đại diện</span>
+                            <span class="adm-field-label">${entry.relationship == 'Bản thân' ? 'Người đăng ký' : 'Người đại diện'}</span>
                             <span class="adm-field-val"><c:out value="${entry.familyClean}" default="${entry.family}"/></span>
                             <span class="adm-field-sub"><c:out value="${entry.relationship}"/></span>
                         </div>
                         <div class="adm-field">
-                            <span class="adm-field-label">Số CCCD người thân</span>
+                            <span class="adm-field-label">${entry.relationship == 'Bản thân' ? 'Số CCCD' : 'Số CCCD người thân'}</span>
                             <span class="adm-field-val adm-cccd-val"><c:out value="${entry.familyCccd}" default="—"/></span>
                             <c:if test="${not empty entry.authority}"><span class="adm-field-sub"><c:out value="${entry.authority}"/></span></c:if>
                         </div>
@@ -388,7 +388,7 @@
 
             <aside class="adm-sticky">
                 <c:choose>
-                    <c:when test="${role == 'FAMILY' and status == 'NEEDS_DOCUMENTS'}">
+                    <c:when test="${(role == 'FAMILY' or role == 'ELDERLY') and status == 'NEEDS_DOCUMENTS'}">
                         <form class="workflow-card adm-card adm-action-card adm-action-card--amber workflow-action" style="margin-top:0;" method="post" enctype="multipart/form-data">
                             <div class="adm-card-head" style="margin-bottom:0;">
                                 <h2>Bổ sung giấy tờ</h2>
@@ -397,7 +397,7 @@
                             <p class="adm-action-lead">Tải lại tệp PDF hoặc ảnh rõ nét hơn để Nhân viên tiếp nhận kiểm tra và duyệt lại hồ sơ.</p>
                             <input type="hidden" name="csrf" value="${csrf}">
                             <label class="adm-file-box">
-                                <span>Giấy tờ xác minh mới <small>(bắt buộc · PDF hoặc ảnh ≤ 5 MB)</small></span>
+                                <span>${role == 'ELDERLY' or entry.relationship == 'Bản thân' ? 'Giấy tờ tùy thân mới' : 'Giấy tờ xác minh mới'} <small>(bắt buộc · PDF hoặc ảnh ≤ 5 MB)</small></span>
                                 <input type="file" name="proof" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" required>
                                 <span class="adm-file-meta" data-file-meta>Chọn tệp PDF hoặc ảnh mới.</span>
                             </label>
@@ -596,11 +596,11 @@
                         </form>
                     </c:when>
 
-                    <c:when test="${role == 'FAMILY' and status == 'WAITING_CONFIRMATION'}">
+                    <c:when test="${(role == 'FAMILY' or role == 'ELDERLY') and status == 'WAITING_CONFIRMATION'}">
                         <form class="workflow-card adm-card adm-action-card workflow-action" style="margin-top:0;" method="post">
                             <div class="adm-card-head" style="margin-bottom:0;">
                                 <h2>Xác nhận hợp đồng</h2>
-                                <span class="status-badge status-badge--amber">Lượt Người thân</span>
+                                <span class="status-badge status-badge--amber">${role == 'ELDERLY' ? 'Lượt Cư dân' : 'Lượt Người thân'}</span>
                             </div>
                             <p class="adm-action-lead">Sau khi xác nhận, hệ thống tự phát hành hóa đơn tháng đầu để thanh toán qua SePay hoặc tại quầy.</p>
                             <input type="hidden" name="csrf" value="${csrf}">
@@ -737,7 +737,7 @@
                                        data-pdf-preview="${entry.id}/payment-pdf" data-doc-image="false" data-pdf-title="Hóa đơn &amp; Biên nhận thanh toán (PDF)">Xem Hóa đơn PDF</a>
                                     <a class="button button-outline" href="${entry.id}/payment-pdf?download=1">Tải PDF</a>
                                 </div>
-                                <c:if test="${role == 'FAMILY' and entry.initialPayment.collectible and not entry.initialPayment.paid}">
+                                <c:if test="${(role == 'FAMILY' or role == 'ELDERLY') and entry.initialPayment.collectible and not entry.initialPayment.paid}">
                                     <div style="margin-top:.65rem;">
                                         <a class="button adm-btn-full" href="${pageContext.request.contextPath}/admissions/${entry.id}/sepay">Thanh toán online qua SePay</a>
                                     </div>

@@ -16,9 +16,9 @@
     <main class="shell adm-main">
         <section class="adm-page-head">
             <div>
-                <p class="eyebrow">Dành cho người thân · Bước 1 / 5</p>
-                <h1>Đăng ký lưu trú mới</h1>
-                <p class="adm-page-sub">Điền thông tin người cao tuổi, đính kèm giấy tờ và bệnh án. Kiểm tra chi phí dự kiến trước khi gửi.</p>
+                <p class="eyebrow">${selfRegistration ? 'Cư dân tự đăng ký · Bước 1 / 5' : 'Dành cho người thân · Bước 1 / 5'}</p>
+                <h1>${selfRegistration ? 'Tự đăng ký lưu trú mới' : 'Đăng ký lưu trú mới'}</h1>
+                <p class="adm-page-sub">${selfRegistration ? 'Điền thông tin cá nhân, đính kèm giấy tờ tùy thân và bệnh án. Kiểm tra chi phí dự kiến trước khi gửi.' : 'Điền thông tin người cao tuổi, đính kèm giấy tờ và bệnh án. Kiểm tra chi phí dự kiến trước khi gửi.'}</p>
             </div>
             <div class="adm-head-actions">
                 <a class="button button-outline" href="${pageContext.request.contextPath}/admissions">← Danh sách hồ sơ</a>
@@ -39,8 +39,8 @@
                             <legend><span class="adm-step-num">01</span> Thông tin người cao tuổi</legend>
                         </div>
                         <div class="workflow-fields">
-                            <label><span>Họ và tên</span><input id="elderly-name" name="name" minlength="2" maxlength="150" placeholder="Ví dụ: Nguyễn Văn An" value="<c:out value='${param.name}'/>" required></label>
-                            <label><span>Số CCCD người cao tuổi <small>(12 chữ số)</small></span><input id="elderly-cccd" name="elderlyCccd" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="Ví dụ: 001046012345" value="<c:out value='${param.elderlyCccd}'/>" required></label>
+                            <label><span>Họ và tên</span><input id="elderly-name" name="name" minlength="2" maxlength="150" placeholder="Ví dụ: Nguyễn Văn An" value="<c:out value='${empty param.name and selfRegistration ? defaultName : param.name}'/>" required></label>
+                            <label><span>${selfRegistration ? 'Số CCCD của bạn' : 'Số CCCD người cao tuổi'} <small>(12 chữ số)</small></span><input id="elderly-cccd" name="elderlyCccd" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="Ví dụ: 001046012345" value="<c:out value='${empty param.elderlyCccd and selfRegistration ? defaultFamilyCccd : param.elderlyCccd}'/>" required></label>
                             <label><span>Ngày sinh <small>(${minAge}–${maxAge} tuổi)</small></span><input type="date" id="elderly-birth" name="birth" min="${minBirth}" max="${maxBirth}" value="<c:out value='${param.birth}'/>" required></label>
                             <label><span>Giới tính</span><select name="gender" required>
                                 <option value="">Chọn giới tính</option>
@@ -56,7 +56,7 @@
                                 <span class="adm-form-label" style="margin-bottom:.55rem;">Giấy tờ &amp; Hồ sơ y tế của người cao tuổi</span>
                                 <div class="workflow-fields">
                                     <label class="adm-file-box">
-                                        <span>Giấy tờ xác minh quan hệ <small>(bắt buộc · PDF/Ảnh ≤ 5 MB)</small></span>
+                                        <span>${selfRegistration ? 'Giấy tờ tùy thân (CCCD / Hộ chiếu)' : 'Giấy tờ xác minh quan hệ'} <small>(bắt buộc · PDF/Ảnh ≤ 5 MB)</small></span>
                                         <input type="file" name="proof" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" required>
                                         <span class="adm-file-meta" data-file-meta>Nhận PDF hoặc ảnh JPG, PNG, WEBP tối đa 5 MB.</span>
                                     </label>
@@ -85,13 +85,23 @@
 
                     <fieldset class="workflow-card adm-form-card">
                         <div class="adm-card-head">
-                            <legend><span class="adm-step-num">02</span> Người thân đại diện</legend>
+                            <legend><span class="adm-step-num">02</span> ${selfRegistration ? 'Thông tin đăng ký &amp; Liên hệ' : 'Người thân đại diện'}</legend>
                         </div>
-                        <div class="workflow-fields">
-                            <label><span>Số CCCD người thân <small>(12 chữ số)</small></span><input id="family-cccd" name="familyCccd" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="Ví dụ: 001182067890" value="<c:out value='${empty param.familyCccd ? defaultFamilyCccd : param.familyCccd}'/>" required></label>
-                            <label><span>Mối quan hệ với người cao tuổi</span><input id="family-relationship" name="relationship" minlength="2" maxlength="50" placeholder="Ví dụ: Con ruột, Con dâu, Cháu nội" value="<c:out value='${param.relationship}'/>" required></label>
-                            <label class="workflow-wide"><span>Căn cứ đại diện <small>(không bắt buộc)</small></span><input name="authority" maxlength="255" placeholder="Ví dụ: CCCD &amp; Giấy khai sinh / Sổ hộ khẩu" value="<c:out value='${param.authority}'/>"></label>
-                        </div>
+                        <c:choose>
+                            <c:when test="${selfRegistration}">
+                                <div class="workflow-fields">
+                                    <label class="workflow-wide"><span>Hình thức đăng ký</span><input value="Cư dân tự đăng ký trực tiếp (Bản thân)" readonly></label>
+                                    <label class="workflow-wide"><span>Thông tin liên hệ người bảo lãnh / ghi chú thêm <small>(không bắt buộc)</small></span><input name="authority" maxlength="255" placeholder="Ví dụ: Tự đại diện ký hợp đồng / Người liên hệ khẩn cấp..." value="<c:out value='${param.authority}'/>"></label>
+                                </div>
+                            </c:when>
+                            <c:otherwise>
+                                <div class="workflow-fields">
+                                    <label><span>Số CCCD người thân <small>(12 chữ số)</small></span><input id="family-cccd" name="familyCccd" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="Ví dụ: 001182067890" value="<c:out value='${empty param.familyCccd ? defaultFamilyCccd : param.familyCccd}'/>" required></label>
+                                    <label><span>Mối quan hệ với người cao tuổi</span><input id="family-relationship" name="relationship" minlength="2" maxlength="50" placeholder="Ví dụ: Con ruột, Con dâu, Cháu nội" value="<c:out value='${param.relationship}'/>" required></label>
+                                    <label class="workflow-wide"><span>Căn cứ đại diện <small>(không bắt buộc)</small></span><input name="authority" maxlength="255" placeholder="Ví dụ: CCCD &amp; Giấy khai sinh / Sổ hộ khẩu" value="<c:out value='${param.authority}'/>"></label>
+                                </div>
+                            </c:otherwise>
+                        </c:choose>
                     </fieldset>
 
                     <fieldset class="workflow-card adm-form-card">
@@ -420,13 +430,15 @@
             }
 
             function validateCccdPair() {
-                if (!elderlyCccd || !familyCccd) { return; }
-                elderlyCccd.value = elderlyCccd.value.replace(/\D+/g, '').slice(0, 12);
+                if (elderlyCccd) {
+                    elderlyCccd.value = elderlyCccd.value.replace(/\D+/g, '').slice(0, 12);
+                    elderlyCccd.setCustomValidity(elderlyCccd.value.length === 12 ? '' : 'Số CCCD người cao tuổi phải gồm đúng 12 chữ số.');
+                }
+                if (!familyCccd) { return; }
                 familyCccd.value = familyCccd.value.replace(/\D+/g, '').slice(0, 12);
-                elderlyCccd.setCustomValidity(elderlyCccd.value.length === 12 ? '' : 'Số CCCD người cao tuổi phải gồm đúng 12 chữ số.');
                 if (familyCccd.value.length !== 12) {
                     familyCccd.setCustomValidity('Số CCCD người thân phải gồm đúng 12 chữ số.');
-                } else if (elderlyCccd.value === familyCccd.value) {
+                } else if (elderlyCccd && elderlyCccd.value === familyCccd.value) {
                     familyCccd.setCustomValidity('Số CCCD của người thân và người cao tuổi không được trùng nhau.');
                 } else {
                     familyCccd.setCustomValidity('');
@@ -449,10 +461,8 @@
             }
             if (birthInput) { birthInput.addEventListener('change', validateDates); }
             if (startsInput) { startsInput.addEventListener('change', validateDates); }
-            if (elderlyCccd && familyCccd) {
-                elderlyCccd.addEventListener('input', validateCccdPair);
-                familyCccd.addEventListener('input', validateCccdPair);
-            }
+            if (elderlyCccd) { elderlyCccd.addEventListener('input', validateCccdPair); }
+            if (familyCccd) { familyCccd.addEventListener('input', validateCccdPair); }
             updateFees();
             syncRoomRequired();
 

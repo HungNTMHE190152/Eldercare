@@ -159,11 +159,13 @@ public final class AdmissionPdfDocuments {
                             + " -> " + firstNonBlank(contract.get("endDateVi"), entry.get("endsVi"), "—"),
                     statusLabel, isConfirmed);
 
+            boolean selfRegistered = "Bản thân".equals(str(entry.get("relationship")));
             w.drawSectionHeader("I. THÔNG TIN CÁC BÊN & NGƯỜI CAO TUỔI THỤ HƯỞNG");
             List<String[]> partyRows = List.of(
                     new String[]{"Bên A (Đơn vị cung cấp)", "ElderCare Center · Trung tâm Chăm sóc Người cao tuổi"},
-                    new String[]{"Bên B (Đại diện gia đình)", firstNonBlank(entry.get("familyClean"), entry.get("family"), "—")
-                            + suffix(" · Quan hệ: ", str(entry.get("relationship")))},
+                    new String[]{selfRegistered ? "Bên B (Cư dân tự đăng ký)" : "Bên B (Đại diện gia đình)",
+                            firstNonBlank(entry.get("familyClean"), entry.get("family"), "—")
+                            + (selfRegistered ? " · Hình thức: Tự đăng ký" : suffix(" · Quan hệ: ", str(entry.get("relationship"))))},
                     new String[]{"CCCD / Liên hệ Bên B", firstNonBlank(entry.get("familyCccd"), "Chưa cập nhật")
                             + suffix(" · SĐT: ", str(entry.get("phone")))
                             + suffix(" · Email: ", str(entry.get("email")))},
@@ -200,11 +202,12 @@ public final class AdmissionPdfDocuments {
             w.drawParagraphBox(terms);
 
             if (contract.get("confirmedAt") != null) {
-                w.drawNoticeLine("Xác nhận điện tử từ đại diện gia đình lúc: " + formatDateTime(contract.get("confirmedAt")));
+                w.drawNoticeLine((selfRegistered ? "Xác nhận điện tử từ cư dân lúc: " : "Xác nhận điện tử từ đại diện gia đình lúc: ")
+                        + formatDateTime(contract.get("confirmedAt")));
             }
 
             w.drawSignatures(
-                    "ĐẠI DIỆN GIA ĐÌNH (BÊN B)",
+                    selfRegistered ? "CƯ DÂN TỰ ĐĂNG KÝ (BÊN B)" : "ĐẠI DIỆN GIA ĐÌNH (BÊN B)",
                     firstNonBlank(entry.get("familyClean"), entry.get("family"), ""),
                     isConfirmed ? "Đã xác nhận trên hệ thống" : "(Ký và ghi rõ họ tên)",
                     "ĐẠI DIỆN ELDERCARE CENTER (BÊN A)",

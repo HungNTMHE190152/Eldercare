@@ -424,5 +424,18 @@ class AdmissionWorkflowTest {
                         valid.name(), valid.elderlyCccd(), valid.birth(), valid.gender(), valid.address(),
                         "", "", valid.relationship(), valid.familyCccd(), "",
                         today.plusMonths(18), today.plusMonths(21), "", 1, null, java.util.Set.of(), "p.pdf", "m.pdf"), today));
+
+        var selfForm = new com.eldercare.dto.AdmissionEnrollment(
+                valid.name(), valid.elderlyCccd(), valid.birth(), valid.gender(), valid.address(),
+                "", "", "Bản thân", valid.elderlyCccd(), "Tự đăng ký trực tiếp",
+                valid.starts(), valid.ends(), "", 1, null, java.util.Set.of(), "p.pdf", "m.pdf");
+        assertThrows(IllegalArgumentException.class, () -> AdmissionService.validateEnrollment(selfForm, today, false));
+        assertDoesNotThrow(() -> AdmissionService.validateEnrollment(selfForm, today, true));
+        String selfTerms = AdmissionService.buildStandardContractTerms(java.util.Map.of(
+                "elderly", "Trần Văn Phúc",
+                "elderlyCccd", "079046001234",
+                "family", "Trần Văn Phúc",
+                "relationship", "Bản thân"));
+        assertTrue(selfTerms.contains("Cư dân tự đăng ký lưu trú: Trần Văn Phúc"));
     }
 }

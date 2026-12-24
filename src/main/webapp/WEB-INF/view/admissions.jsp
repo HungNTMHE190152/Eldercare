@@ -17,18 +17,18 @@
         <section class="adm-page-head">
             <div>
                 <p class="eyebrow">Tiếp nhận cư dân</p>
-                <h1>Hồ sơ lưu trú</h1>
-                <p class="adm-page-sub">${role == 'FAMILY' ? 'Theo dõi tiến độ xác minh, hợp đồng và thanh toán của các hồ sơ gia đình.' : 'Quản lý hàng chờ tiếp nhận, lọc nhanh theo trạng thái và loại phòng.'}</p>
+                <h1>${role == 'ELDERLY' ? 'Lưu trú của tôi' : 'Hồ sơ lưu trú'}</h1>
+                <p class="adm-page-sub">${role == 'FAMILY' ? 'Theo dõi tiến độ xác minh, hợp đồng và thanh toán của các hồ sơ gia đình.' : role == 'ELDERLY' ? 'Tự đăng ký lưu trú, theo dõi duyệt hồ sơ, hợp đồng và thanh toán của bạn.' : 'Quản lý hàng chờ tiếp nhận, lọc nhanh theo trạng thái và loại phòng.'}</p>
             </div>
             <div class="adm-head-actions">
                 <a class="button button-outline" href="${pageContext.request.contextPath}/admissions/transfers">
                     <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16l-4-4 4-4M3 12h14M17 8l4 4-4 4M21 12H7"/></svg>
                     Yêu cầu chuyển giường<c:if test="${openTransferCount > 0}"> (${openTransferCount})</c:if>
                 </a>
-                <c:if test="${role == 'FAMILY'}">
+                <c:if test="${role == 'FAMILY' or role == 'ELDERLY'}">
                     <a class="button" href="${pageContext.request.contextPath}/admissions/new">
                         <svg class="adm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                        Tạo yêu cầu lưu trú
+                        ${role == 'ELDERLY' ? 'Tự đăng ký lưu trú' : 'Tạo yêu cầu lưu trú'}
                     </a>
                 </c:if>
                 <c:if test="${role == 'MANAGER'}">
@@ -161,10 +161,10 @@
         <c:choose>
             <c:when test="${empty requests}">
                 <div class="adm-empty-card">
-                    <p>${not empty q or not empty statusFilter or not empty roomFilter ? 'Không có hồ sơ nào khớp với bộ lọc hiện tại.' : role == 'FAMILY' or selectedQueue == 'all' ? 'Chưa có yêu cầu lưu trú nào.' : 'Không có hồ sơ cần xử lý trong hàng chờ này.'}</p>
-                    <c:if test="${role == 'FAMILY' and empty q and empty statusFilter and empty roomFilter}">
+                    <p>${not empty q or not empty statusFilter or not empty roomFilter ? 'Không có hồ sơ nào khớp với bộ lọc hiện tại.' : (role == 'FAMILY' or role == 'ELDERLY' or selectedQueue == 'all') ? 'Chưa có yêu cầu lưu trú nào.' : 'Không có hồ sơ cần xử lý trong hàng chờ này.'}</p>
+                    <c:if test="${(role == 'FAMILY' or role == 'ELDERLY') and empty q and empty statusFilter and empty roomFilter}">
                         <div class="actions" style="justify-content:center; margin-top:1rem;">
-                            <a class="button" href="${pageContext.request.contextPath}/admissions/new">Tạo yêu cầu lưu trú đầu tiên</a>
+                            <a class="button" href="${pageContext.request.contextPath}/admissions/new">${role == 'ELDERLY' ? 'Tự đăng ký lưu trú đầu tiên' : 'Tạo yêu cầu lưu trú đầu tiên'}</a>
                         </div>
                     </c:if>
                 </div>

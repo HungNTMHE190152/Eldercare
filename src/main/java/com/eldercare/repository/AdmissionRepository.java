@@ -558,6 +558,22 @@ public final class AdmissionRepository {
                 """, cccd.trim()).isEmpty();
     }
 
+    public boolean hasActiveElderlyUserId(Connection connection, int userId) throws SQLException {
+        return !one(connection, """
+                SELECT TOP (1) a.RequestID AS id
+                FROM dbo.AdmissionRequests a
+                JOIN dbo.ElderlyProfiles e ON e.ElderlyID = a.ElderlyID
+                OUTER APPLY (
+                    SELECT TOP (1) Status FROM dbo.ResidencyRecords
+                    WHERE RequestID = a.RequestID ORDER BY ResidencyID DESC
+                ) rr
+                WHERE a.RequestType = 'ADMISSION'
+                  AND e.UserID = ?
+                  AND a.Status NOT IN ('REJECTED', 'CANCELLED')
+                  AND COALESCE(rr.Status, '') NOT IN ('COMPLETED','ENDED')
+                """, userId).isEmpty();
+    }
+
     /** Marks the bed RESERVED if it is still free and of the right room type. Returns rows changed. */
     public int reserveBed(Connection connection, int bed, Object roomTypeId) throws SQLException {
         return update(connection, """
@@ -691,16 +707,20 @@ public final class AdmissionRepository {
     // ---- New request ----
 
     public int insertElderly(Connection connection, AdmissionEnrollment form) throws SQLException {
+        return insertElderly(connection, form, null);
+    }
+
+    public int insertElderly(Connection connection, AdmissionEnrollment form, Integer elderlyUserId) throws SQLException {
         return insert(connection, """
                 INSERT INTO dbo.ElderlyProfiles (UserID, FullName, CitizenId, DateOfBirth, Gender, Address, MedicalHistory, Allergies)
                 OUTPUT inserted.ElderlyID
                 VALUES (
-                    (SELECT TOP (1) u.UserID FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
+                    COALESCE(?, (SELECT TOP (1) u.UserID FROM dbo.Users u JOIN dbo.Roles r ON r.RoleID = u.RoleID
                      WHERE r.RoleName = 'Elderly' AND u.Status = 'ACTIVE' AND u.CitizenId = ?
-                     ORDER BY u.UserID DESC),
+                     ORDER BY u.UserID DESC)),
                     ?, ?, ?, ?, ?, ?, ?
                 )
-                """, form.elderlyCccd(), form.name(), form.elderlyCccd(), form.birth(), form.gender(),
+                """, elderlyUserId, form.elderlyCccd(), form.name(), form.elderlyCccd(), form.birth(), form.gender(),
                 form.address(), form.history(), form.allergies());
     }
 

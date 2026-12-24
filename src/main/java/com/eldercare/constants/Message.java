@@ -82,6 +82,7 @@ public final class Message {
     public static final String CCCD_DUPLICATE_SAME = "Số CCCD của người cao tuổi và người thân không được trùng nhau.";
     public static final String CCCD_DUPLICATE_PAIR = "Số CCCD của hai người cao tuổi không được trùng nhau.";
     public static final String CCCD_ELDERLY_ACTIVE = "Số CCCD người cao tuổi này đang có hồ sơ lưu trú mở hoặc đang ở tại trung tâm.";
+    public static final String ELDERLY_ACCOUNT_ACTIVE = "Tài khoản cư dân của bạn đang có hồ sơ lưu trú mở hoặc đang ở tại trung tâm.";
     public static final String COMPANION_INVALID = "Hồ sơ người thân ở chung phòng không hợp lệ hoặc không còn hoạt động.";
     public static final String COMPANION_ROOM_NEEDS_MULTI = "Để ở chung cùng 1 phòng cho 2 người, vui lòng chọn loại phòng từ 2 giường trở lên.";
     public static final String GENDER_REQUIRED = "Vui lòng chọn giới tính.";
@@ -89,6 +90,7 @@ public final class Message {
     public static final String BUILDING_INVALID = "Tòa nhà cố định chỉ hỗ trợ Tòa A hoặc Tòa B.";
     public static final String FLOOR_INVALID = "Mỗi tòa cố định gồm Tầng 1, Tầng 2 hoặc Tầng 3.";
     public static final String PROOF_REQUIRED = "Vui lòng đính kèm giấy tờ xác minh quan hệ (tệp PDF hoặc ảnh).";
+    public static final String PROOF_IDENTITY_REQUIRED = "Vui lòng đính kèm giấy tờ tùy thân (CCCD / Hộ chiếu, tệp PDF hoặc ảnh).";
     public static final String MEDICAL_REQUIRED = "Vui lòng đính kèm hồ sơ y tế / bệnh án (tệp PDF hoặc ảnh).";
     public static final String PDF_ONLY = "Chỉ nhận tệp PDF hoặc ảnh (JPG, PNG, WEBP) tối đa %d MB.";
 

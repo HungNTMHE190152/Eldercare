@@ -29,8 +29,8 @@
                 <p><c:out value="${account.description}" /></p>
                 <c:if test="${account.admissionsOperator or account.role == 'ADMINISTRATOR' or account.cashier or account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'ELDERLY' or account.role == 'DOCTOR' or account.careWorker or account.videoCallParticipant}">
                     <div class="actions">
-                        <c:if test="${account.admissionsOperator}">
-                            <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions">Hồ sơ lưu trú</a>
+                        <c:if test="${account.admissionsViewer}">
+                            <a class="button portal-cta" href="${pageContext.request.contextPath}/admissions">${account.role == 'ELDERLY' ? 'Lưu trú của tôi' : 'Hồ sơ lưu trú'}</a>
                         </c:if>
                         <c:if test="${account.role == 'MANAGER' or account.role == 'FAMILY' or account.role == 'ELDERLY' or account.role == 'DOCTOR' or account.careWorker}">
                             <a class="button portal-cta" href="${pageContext.request.contextPath}/care">${account.role == 'DOCTOR' ? 'Lịch khám và khuyến nghị' : account.careWorker ? 'Công việc chăm sóc được giao' : account.role == 'ELDERLY' ? 'Nhật ký của tôi' : 'Kế hoạch chăm sóc'}</a>
@@ -44,8 +44,8 @@
                         <c:if test="${account.videoCallParticipant}">
                             <a class="button portal-cta" href="${pageContext.request.contextPath}/video-calls">Lịch gọi video</a>
                         </c:if>
-                        <c:if test="${account.admissionsOperator and account.role == 'FAMILY'}">
-                            <a class="portal-link" href="${pageContext.request.contextPath}/admissions/new">Đăng ký lưu trú</a>
+                        <c:if test="${account.role == 'FAMILY' or account.role == 'ELDERLY'}">
+                            <a class="portal-link" href="${pageContext.request.contextPath}/admissions/new">${account.role == 'ELDERLY' ? 'Tự đăng ký lưu trú' : 'Đăng ký lưu trú'}</a>
                         </c:if>
                         <c:if test="${account.admissionsOperator and account.role == 'MANAGER'}">
                             <a class="portal-link" href="${pageContext.request.contextPath}/admissions/inventory">Phòng và giường</a>

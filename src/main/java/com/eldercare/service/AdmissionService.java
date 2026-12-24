@@ -929,8 +929,7 @@ public final class AdmissionService {
             details.put("canReleaseBed", (account.role() == Role.STAFF || account.role() == Role.MANAGER)
                     && RESERVED_HOLD_STATUSES.contains(statusText)
                     && "RESERVED".equals(stay.get("status")) && !hasVerifiedPayment);
-            details.put("canCancel", account.role() != Role.ELDERLY
-                    && !Set.of("ADMITTED", "REJECTED", "CANCELLED").contains(statusText) && !hasVerifiedPayment);
+            details.put("canCancel", !Set.of("ADMITTED", "REJECTED", "CANCELLED").contains(statusText) && !hasVerifiedPayment);
             details.put("canCheckOut", (account.role() == Role.STAFF || account.role() == Role.MANAGER)
                     && "ADMITTED".equals(statusText) && "ACTIVE".equals(stay.get("status")));
             details.put("proofIsImage", AdmissionDocuments.isImage((String) details.get("proof")));
@@ -1504,7 +1503,15 @@ public final class AdmissionService {
         }
     }
 
+    private static boolean isApplicantRole(Role role) {
+        return role == Role.FAMILY || role == Role.ELDERLY;
+    }
+
     static void validateEnrollment(AdmissionEnrollment form, LocalDate today) {
+        validateEnrollment(form, today, false);
+    }
+
+    static void validateEnrollment(AdmissionEnrollment form, LocalDate today, boolean selfRegistration) {
         if (form.name() == null || !ELDERLY_NAME.matcher(form.name().trim()).matches()) {
             throw new IllegalArgumentException(Message.ELDERLY_NAME_INVALID);
         }
@@ -1512,7 +1519,7 @@ public final class AdmissionService {
                 || form.familyCccd() == null || !Constants.CCCD.matcher(form.familyCccd()).matches()) {
             throw new IllegalArgumentException(Message.CCCD_INVALID);
         }
-        if (form.elderlyCccd().equals(form.familyCccd())) {
+        if (!selfRegistration && form.elderlyCccd().equals(form.familyCccd())) {
             throw new IllegalArgumentException(Message.CCCD_DUPLICATE_SAME);
         }
         if (form.birth() == null || form.birth().isAfter(today)) {
@@ -1534,10 +1541,14 @@ public final class AdmissionService {
     }
 
     private int insertEnrollmentRows(Connection connection, Account account, AdmissionEnrollment form) throws SQLException {
+        boolean selfRegistration = account.role() == Role.ELDERLY;
+        if (selfRegistration && admissions.hasActiveElderlyUserId(connection, account.id())) {
+            throw new IllegalStateException(Message.ELDERLY_ACCOUNT_ACTIVE);
+        }
         if (admissions.hasActiveElderlyCitizenId(connection, form.elderlyCccd())) {
             throw new IllegalStateException(Message.CCCD_ELDERLY_ACTIVE);
         }
-        int elderly = admissions.insertElderly(connection, form);
+        int elderly = admissions.insertElderly(connection, form, selfRegistration ? account.id() : null);
         admissions.insertFamilyRelationship(connection, account.id(), elderly, form);
         int id = admissions.insertRequest(connection, elderly, account.id(), form);
         StayLifecycle.audit(connection,id,account.id(),"CREATE","PENDING");
@@ -1550,12 +1561,13 @@ public final class AdmissionService {
         return id;
     }
 
-    /** Creates the elderly profile, the family link and the request. Only a family member can do this. */
+    /** Creates the elderly profile, the contact link and the request for either a family member or the elderly resident. */
     public int create(Account account, AdmissionEnrollment form) throws SQLException {
-        if (account.role() != Role.FAMILY) {
+        if (!isApplicantRole(account.role())) {
             throw new SecurityException();
         }
-        validateEnrollment(form, LocalDate.now(CenterTime.ZONE));
+        boolean selfRegistration = account.role() == Role.ELDERLY;
+        validateEnrollment(form, LocalDate.now(CenterTime.ZONE), selfRegistration);
         return transaction(connection -> {
             if (!admissions.roomTypeExists(connection, form.roomType())) {
                 throw new IllegalArgumentException(Message.ROOM_TYPE_INVALID);
@@ -1564,7 +1576,8 @@ public final class AdmissionService {
                     && !admissions.isValidCompanionRequest(connection, account.id(), form.companionRequestId())) {
                 throw new IllegalArgumentException(Message.COMPANION_INVALID);
             }
-            admissions.updateUserCitizenId(connection, account.id(), form.familyCccd());
+            admissions.updateUserCitizenId(connection, account.id(),
+                    selfRegistration ? form.elderlyCccd() : form.familyCccd());
             int id = insertEnrollmentRows(connection, account, form);
             admissions.notifyStaffRole(connection, "Staff", "Receptionist",
                     "Hồ sơ lưu trú mới chờ duyệt",
@@ -1644,7 +1657,7 @@ public final class AdmissionService {
             }
             switch (change.action()) {
                 case "supplement" -> {
-                    require(account, Role.FAMILY, status, "NEEDS_DOCUMENTS");
+                    requireApplicant(account, status, "NEEDS_DOCUMENTS");
                     if (admissions.verificationDocument(connection, family, elderly) instanceof String key) {
                         replacedFiles.add(key);
                     }
@@ -1656,8 +1669,9 @@ public final class AdmissionService {
                         admissions.setMedicalDocument(connection, id, change.medical());
                     }
                     admissions.setReviewNote(connection, id, null);
+                    String actorTitle = account.role() == Role.ELDERLY ? "Cư dân đã bổ sung giấy tờ" : "Gia đình đã bổ sung giấy tờ";
                     admissions.notifyStaffRole(connection, "Staff", "Receptionist",
-                            "Gia đình đã bổ sung giấy tờ",
+                            actorTitle,
                             Message.NOTICE_ADMISSION_PREFIX + id + " đã gửi lại giấy tờ cần xác minh.");
                     next = "PENDING";
                 }
@@ -1725,15 +1739,16 @@ public final class AdmissionService {
                     next = approved ? "WAITING_CONFIRMATION" : "CONTRACT_CHANGES";
                 }
                 case "confirm" -> {
-                    require(account, Role.FAMILY, status, "WAITING_CONFIRMATION");
+                    requireApplicant(account, status, "WAITING_CONFIRMATION");
                     checked(admissions.confirmContract(connection, id));
                     freezeContract(connection, id, current);
                     payments.ensureInitialInvoice(connection, id);
                     admissions.notifyStaffRole(connection, "Staff", "Cashier",
                             "Hóa đơn đầu kỳ mới chờ đối soát",
                             Message.NOTICE_ADMISSION_PREFIX + id + " đã xác nhận hợp đồng.");
+                    String whoConfirmed = account.role() == Role.ELDERLY ? "Cư dân" : "Gia đình";
                     admissions.notifyStaffRole(connection, "Staff", "Receptionist",
-                            "Gia đình đã xác nhận hợp đồng",
+                            whoConfirmed + " đã xác nhận hợp đồng",
                             Message.NOTICE_ADMISSION_PREFIX + id + " chờ hoàn tất thanh toán để check-in.");
                     next = "CONFIRMED";
                 }
@@ -1765,7 +1780,7 @@ public final class AdmissionService {
                     next = "APPROVED";
                 }
                 case "cancel" -> {
-                    if (!Set.of(Role.FAMILY, Role.STAFF, Role.MANAGER).contains(account.role())) {
+                    if (!Set.of(Role.FAMILY, Role.ELDERLY, Role.STAFF, Role.MANAGER).contains(account.role())) {
                         throw new SecurityException();
                     }
                     if (Set.of("ADMITTED", "REJECTED", "CANCELLED").contains(status)) {
@@ -1783,7 +1798,7 @@ public final class AdmissionService {
                     admissions.releaseBed(connection, current.get("bedId"), "RESERVED");
                     admissions.setElderlyStatus(connection, elderly, "INACTIVE");
                     admissions.setReviewNote(connection, id, change.note());
-                    if (account.role() == Role.FAMILY) {
+                    if (isApplicantRole(account.role())) {
                         admissions.notifyStaffRole(connection, "Staff", "Receptionist",
                                 Message.NOTICE_ADMISSION_CANCELLED,
                                 Message.NOTICE_ADMISSION_PREFIX + id + ": " + change.note());
@@ -2153,9 +2168,13 @@ public final class AdmissionService {
         BigDecimal sub = d.get("subtotalMonthly") instanceof BigDecimal b ? b : BigDecimal.ZERO;
         BigDecimal vat = d.get("vatMonthly") instanceof BigDecimal v ? v : BigDecimal.ZERO;
         BigDecimal total = d.get("totalWithVatMonthly") instanceof BigDecimal t ? t : sub.add(vat);
+        String relationship = Objects.toString(d.get("relationship"), "").trim();
+        String partyLine = "Bản thân".equals(relationship)
+                ? "1. Cư dân tự đăng ký lưu trú: " + elderly + (eCccd.isEmpty() ? "" : " (CCCD: " + eCccd + ")") + "."
+                : "1. Cư dân lưu trú: " + elderly + (eCccd.isEmpty() ? "" : " (CCCD: " + eCccd + ")")
+                        + " — Đại diện gia đình: " + family + (fCccd.isEmpty() ? "" : " (CCCD: " + fCccd + ")") + ".";
         return String.join("\n",
-                "1. Cư dân lưu trú: " + elderly + (eCccd.isEmpty() ? "" : " (CCCD: " + eCccd + ")")
-                        + " — Đại diện gia đình: " + family + (fCccd.isEmpty() ? "" : " (CCCD: " + fCccd + ")") + ".",
+                partyLine,
                 "2. Thời hạn lưu trú: từ " + starts + " đến " + ends + ".",
                 "3. Vị trí lưu trú đã thống nhất: " + roomLoc + ".",
                 "4. Chi phí mỗi tháng: tạm tính " + formatVndAmount(sub)
@@ -2272,6 +2291,15 @@ public final class AdmissionService {
     /** The action must come from this role while the request is in one of these statuses. */
     private static void require(Account account, Role role, String status, String... valid) {
         if (account.role() != role) {
+            throw new SecurityException();
+        }
+        if (!Set.of(valid).contains(status)) {
+            throw new IllegalStateException(Message.ADMISSION_WRONG_STEP);
+        }
+    }
+
+    private static void requireApplicant(Account account, String status, String... valid) {
+        if (!isApplicantRole(account.role())) {
             throw new SecurityException();
         }
         if (!Set.of(valid).contains(status)) {

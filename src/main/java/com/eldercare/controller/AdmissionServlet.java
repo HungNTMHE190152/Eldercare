@@ -125,7 +125,7 @@ public final class AdmissionServlet extends HttpServlet {
             }
 
             if ("/extract-medical".equals(path) && post) {
-                if (account.role() != Role.FAMILY) {
+                if (account.role() != Role.FAMILY && account.role() != Role.ELDERLY) {
                     throw new SecurityException();
                 }
                 if (!validToken(request, response)) {
@@ -350,7 +350,7 @@ public final class AdmissionServlet extends HttpServlet {
                 request.setAttribute("openTransferCount", admissions.openTransferCount(account));
                 View.display(request, response, "admission-inventory");
             } else if ("/new".equals(path)) {
-                if (account.role() != Role.FAMILY) {
+                if (account.role() != Role.FAMILY && account.role() != Role.ELDERLY) {
                     throw new SecurityException();
                 }
                 if (post) {
@@ -643,7 +643,8 @@ public final class AdmissionServlet extends HttpServlet {
         String medical2 = null;
         boolean committed = false;
         try {
-            boolean dual = "2".equals(Validation.trimmed(request.getParameter("personCount")));
+            boolean selfRegistration = account.role() == Role.ELDERLY;
+            boolean dual = !selfRegistration && "2".equals(Validation.trimmed(request.getParameter("personCount")));
             LocalDate birth = date(request, "birth");
             LocalDate starts = date(request, "starts");
             int durationMonths = stayDurationMonths(request);
@@ -660,22 +661,34 @@ public final class AdmissionServlet extends HttpServlet {
                 }
             }
             String elderlyCccd = cccd(request, "elderlyCccd");
-            String familyCccd = cccd(request, "familyCccd");
-            if (elderlyCccd.equals(familyCccd)) {
-                throw new IllegalArgumentException(Message.CCCD_DUPLICATE_SAME);
+            String familyCccd;
+            String relationship;
+            if (selfRegistration) {
+                familyCccd = elderlyCccd;
+                relationship = "Bản thân";
+            } else {
+                familyCccd = cccd(request, "familyCccd");
+                if (elderlyCccd.equals(familyCccd)) {
+                    throw new IllegalArgumentException(Message.CCCD_DUPLICATE_SAME);
+                }
+                relationship = field(request, "relationship", 50, true);
             }
             String authority = field(request, "authority", 255, false);
+            if (selfRegistration && authority.isEmpty()) {
+                authority = "Tự đăng ký trực tiếp";
+            }
             String care = field(request, "care", 4000, false);
             int roomType = number(request.getParameter("roomType"));
             String rawCompanion = Validation.trimmed(request.getParameter("companionId"));
-            Integer companionId = !dual && !rawCompanion.isEmpty() ? number(rawCompanion) : null;
+            Integer companionId = !selfRegistration && !dual && !rawCompanion.isEmpty() ? number(rawCompanion) : null;
 
-            proof = documents.save(request.getPart("proof"), true, Message.PROOF_REQUIRED);
+            proof = documents.save(request.getPart("proof"), true,
+                    selfRegistration ? Message.PROOF_IDENTITY_REQUIRED : Message.PROOF_REQUIRED);
             medical = documents.save(request.getPart("medical"), true, Message.MEDICAL_REQUIRED);
             var first = new AdmissionEnrollment(
                     field(request, "name", 150, true), elderlyCccd, birth, gender, field(request, "address", 500, true),
                     field(request, "history", 4000, false), field(request, "allergies", 2000, false),
-                    field(request, "relationship", 50, true), familyCccd, authority,
+                    relationship, familyCccd, authority,
                     starts, ends, care, roomType, companionId, services, proof, medical);
 
             if (!dual) {
@@ -807,10 +820,11 @@ public final class AdmissionServlet extends HttpServlet {
             Integer targetRoomType = "requestTransfer".equals(action)
                     ? number(request.getParameter("targetRoomType")) : null;
             if ("supplement".equals(action)) {
-                if (account.role() != Role.FAMILY) {
+                if (account.role() != Role.FAMILY && account.role() != Role.ELDERLY) {
                     throw new SecurityException();
                 }
-                proof = documents.save(request.getPart("proof"), true, Message.PROOF_REQUIRED);
+                proof = documents.save(request.getPart("proof"), true,
+                        account.role() == Role.ELDERLY ? Message.PROOF_IDENTITY_REQUIRED : Message.PROOF_REQUIRED);
                 medical = documents.save(request.getPart("medical"), false, Message.MEDICAL_REQUIRED);
             }
             Integer transferId = Set.of("proposeTransferBed","approveTransfer","rejectTransfer","acceptTransfer",
@@ -892,6 +906,8 @@ public final class AdmissionServlet extends HttpServlet {
         request.setAttribute("maxFutureMonths", Constants.MAX_FUTURE_ADMISSION_MONTHS);
         request.setAttribute("stayTerms", Constants.STAY_TERM_MONTHS);
         request.setAttribute("defaultFamilyCccd", admissions.familyCitizenId(account.id()));
+        request.setAttribute("selfRegistration", account.role() == Role.ELDERLY);
+        request.setAttribute("defaultName", account.fullName());
         View.display(request, response, "admission-new");
     }
 
