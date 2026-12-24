@@ -551,7 +551,8 @@ public final class ReportService {
             data.put("totalEquipment", totalEquipment);
             data.put("issueEquipment", issueEquipment);
             data.put("healthRecordCount", count(clinical.get("healthRecordCount")));
-            data.put("abnormalVitalCount", count(clinical.get("abnormalVitalCount")));
+            data.put("abnormalVitalCount", repo.vitals(connection, fromAt, toAtExcl).stream()
+                    .filter(reading -> !HealthThresholds.flags(reading).isEmpty()).count());
             data.put("totalExams", count(clinical.get("totalExams")));
             data.put("completedExams", count(clinical.get("completedExams")));
             data.put("scheduledExams", count(clinical.get("scheduledExams")));

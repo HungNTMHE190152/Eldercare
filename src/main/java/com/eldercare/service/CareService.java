@@ -545,8 +545,9 @@ public final class CareService {
             }
             String body = Message.NOTICE_EXAM_RESULT_BODY.formatted(row.get("elderly"), doctor.fullName(), findings,
                     planKept ? Message.EXAM_PLAN_KEPT : advice);
+            String prescription = MedicationService.code(exam);
             if (!prescribed.added().isEmpty()) {
-                body += Message.NOTICE_EXAM_RESULT_MEDS.formatted(String.join("\n- ", prescribed.added()));
+                body += Message.NOTICE_EXAM_RESULT_MEDS.formatted(prescription);
             }
             if (!prescribed.stopped().isEmpty()) {
                 body += Message.NOTICE_EXAM_RESULT_STOPPED.formatted(String.join(", ", prescribed.stopped()));
@@ -555,6 +556,11 @@ public final class CareService {
                 body += Message.NOTICE_EXAM_RESULT_FOLLOW_UP.formatted(followUp.at().format(EXAM_TIME), followUp.reason());
             }
             care.notifyVerifiedFamily(connection, resident, Message.NOTICE_EXAM_RESULT, body, "EXAMINATION");
+            if (!prescribed.added().isEmpty()) {
+                care.notifyVerifiedFamily(connection, resident, Message.NOTICE_PRESCRIPTION,
+                        Message.NOTICE_PRESCRIPTION_BODY.formatted(doctor.fullName(), prescription, row.get("elderly"),
+                                String.join("\n- ", prescribed.added())), "PRESCRIPTION");
+            }
             return null;
         });
     }

@@ -58,6 +58,7 @@ import java.util.regex.Pattern;
  *   <li>/care/task/{id}: assigned caregiver or nurse starts a task and submits its report</li>
  *   <li>/care/diary/{id}: manager reviews an aggregated daily diary or staff resubmits revisions</li>
  *   <li>/care/exams: manager's examination schedule; POST creates, reschedules or cancels an exam</li>
+ *   <li>/care/records/{resident}?exam={id}: doctor reads a resident's exam history and one exam in full</li>
  * </ul>
  */
 @WebServlet("/care/*")
@@ -269,6 +270,14 @@ public final class CareServlet extends HttpServlet {
                 }
                 care.history(account, id).forEach(request::setAttribute);
                 View.display(request, response, "care-history");
+                return;
+            } else if (!post && path.matches("/records/[1-9][0-9]{0,9}")) {
+                // A doctor reads a resident's medical record: every exam and the chosen one in full.
+                permit(account.role() == Role.DOCTOR);
+                request.setAttribute("careView", "exams");
+                exams.record(account, number(path.substring("/records/".length())),
+                        optionalPositiveId(request.getParameter("exam"))).forEach(request::setAttribute);
+                View.display(request, response, "care-record");
                 return;
             } else if ("/exams".equals(path)) {
                 // Managers book initial exams and can call a doctor now; doctors book periodic exams with themselves.

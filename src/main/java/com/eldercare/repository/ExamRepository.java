@@ -105,6 +105,42 @@ public final class ExamRepository {
                 """, RECENT_DAYS, -RECENT_DAYS);
     }
 
+    // ---- Medical record ----
+
+    /** The resident shown at the top of the medical record, or an empty map. */
+    public Map<String, Object> patient(Connection connection, int resident) throws SQLException {
+        return one(connection, """
+                SELECT e.ElderlyID AS id, e.FullName AS elderly, e.DateOfBirth AS birth, e.Gender AS gender,
+                       e.CitizenId AS citizenId, e.Address AS address, e.MedicalHistory AS history,
+                       e.Allergies AS allergies, bed.code AS bed
+                FROM dbo.ElderlyProfiles e
+                OUTER APPLY (SELECT TOP (1) b.BedCode AS code FROM dbo.ResidencyRecords r JOIN dbo.Beds b ON b.BedID = r.BedID
+                             WHERE r.ElderlyID = e.ElderlyID AND r.Status = 'ACTIVE') bed
+                WHERE e.ElderlyID = ?
+                """, resident);
+    }
+
+    /** Every exam of a resident, newest first. */
+    public List<Map<String, Object>> history(Connection connection, int resident) throws SQLException {
+        return rows(connection, EXAM + " WHERE m.ElderlyID = ? ORDER BY m.ScheduledAt DESC, m.MedicalRecordID DESC", resident);
+    }
+
+    /** One exam of the resident with its full result and the follow-up it booked, or an empty map. */
+    public Map<String, Object> record(Connection connection, int exam, int resident) throws SQLException {
+        return one(connection, """
+                SELECT m.MedicalRecordID AS id, m.ExaminationType AS type, m.Status AS status, m.ScheduledAt AS scheduled,
+                       m.StartedAt AS started, m.ExaminationDate AS examined, m.Symptoms AS symptoms,
+                       m.Diagnosis AS findings, m.TreatmentPlan AS treatment, m.CareRecommendation AS recommendation,
+                       u.FullName AS doctor, src.MedicalRecordID AS sourceId, src.ScheduledAt AS sourceAt,
+                       nxt.MedicalRecordID AS nextId, nxt.ScheduledAt AS nextAt, nxt.Symptoms AS nextReason
+                FROM dbo.MedicalRecords m LEFT JOIN dbo.Users u ON u.UserID = m.DoctorID
+                LEFT JOIN dbo.MedicalRecords src ON src.MedicalRecordID = m.FollowUpOfID
+                OUTER APPLY (SELECT TOP (1) n.MedicalRecordID, n.ScheduledAt, n.Symptoms FROM dbo.MedicalRecords n
+                             WHERE n.FollowUpOfID = m.MedicalRecordID ORDER BY n.ScheduledAt) nxt
+                WHERE m.MedicalRecordID = ? AND m.ElderlyID = ?
+                """, exam, resident);
+    }
+
     // ---- Checks for one exam ----
 
     /** Locks a resident with an active stay. Empty map when there is none. */

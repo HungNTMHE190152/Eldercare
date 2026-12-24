@@ -4,9 +4,7 @@ import com.eldercare.constants.CenterTime;
 import com.eldercare.constants.Message;
 import com.eldercare.model.Account;
 import com.eldercare.repository.HealthRepository;
-import com.eldercare.utils.SpreadsheetReader;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.text.Normalizer;
@@ -28,18 +26,13 @@ import static com.eldercare.utils.Jdbc.transaction;
  * Health measurements entered by nurses before an exam (business flow steps 2-3).
  *
  * <pre>
- * Nurse uploads a .csv or .xlsx file (template columns below), or enters one measurement by hand.
- * Every row is checked: resident staying at the centre, name matching the code, time not in the future and
- * at most 24 hours old, values in a plausible range, systolic above diastolic, no duplicate measurement.
- * One wrong row -> nothing is saved and every error is listed; the nurse fixes the file and uploads it again.
- * All rows valid -> all are saved. Values outside the warning thresholds are sent at once to the doctor of the
+ * Nurse enters one measurement by hand. It is checked: resident staying at the centre, time not in the future
+ * and at most 24 hours old, values in a plausible range, systolic above diastolic, no duplicate measurement.
+ * A wrong value -> nothing is saved and the error is shown. Values outside the warning thresholds are sent at once to the doctor of the
  * resident's next exam (or to every doctor when none is scheduled), as RESTORE2 advises.
  * </pre>
  */
 public final class HealthService {
-    public static final int MAX_MEGABYTES = 1;
-    public static final int MAX_BYTES = MAX_MEGABYTES * 1024 * 1024;
-    public static final int MAX_ROWS = 500;
     public static final int MAX_AGE_HOURS = 24;
     /** Measuring devices may run a few minutes fast; a reading this far in the future is still accepted. */
     private static final int CLOCK_TOLERANCE_MINUTES = 5;
@@ -58,9 +51,6 @@ public final class HealthService {
             new Field("spo", "SpO2", "%", 85, 100),
             new Field("temperature", "Nhiệt độ", "°C", 32, 43),
             new Field("glucose", "Đường huyết", "mg/dL", 40, 400));
-    public static final List<String> HEADER = List.of("Mã cư dân", "Họ tên", "Thời điểm đo (dd/MM/yyyy HH:mm)",
-            "Nhịp tim (lần/phút)", "Huyết áp tâm thu (mmHg)", "Huyết áp tâm trương (mmHg)", "SpO2 (%)",
-            "Nhiệt độ (°C)", "Đường huyết (mg/dL)");
     private static final List<DateTimeFormatter> TIME_FORMATS = List.of(
             DateTimeFormatter.ofPattern("d/M/yyyy H:mm"), DateTimeFormatter.ofPattern("d/M/yyyy H:mm:ss"),
             DateTimeFormatter.ofPattern("yyyy-MM-dd H:mm"), DateTimeFormatter.ofPattern("yyyy-MM-dd H:mm:ss"),
@@ -69,7 +59,7 @@ public final class HealthService {
 
     private record Field(String key, String label, String unit, int min, int max) {}
 
-    /** The accepted range of every measurement, for the help text on the upload page. */
+    /** The accepted range of every measurement, for the help text on the page. */
     public static String limits() {
         var parts = new ArrayList<String>();
         for (Field field : FIELDS) {
@@ -107,65 +97,11 @@ public final class HealthService {
             var data = new LinkedHashMap<String, Object>();
             data.put("residents", health.residents(connection));
             data.put("recent", recent);
-            data.put("header", HEADER);
             return data;
         });
     }
 
-    /** CSV template: the header and one row per resident with the code and name filled in. */
-    public String template() throws SQLException {
-        var text = new StringBuilder("﻿").append(String.join(",", HEADER)).append("\r\n");
-        for (var resident : transaction(health::residents)) {
-            text.append(resident.get("id")).append(",\"").append(String.valueOf(resident.get("name")).replace("\"", "\"\""))
-                    .append("\",,,,,,,\r\n");
-        }
-        return text.toString();
-    }
-
-    /** Checks every row of the file and saves all of them, or none. Returns how many readings were saved and flagged. */
-    public int[] importFile(Account nurse, String fileName, byte[] content) throws SQLException {
-        requireNurse(nurse);
-        String name = fileName == null ? "" : fileName.replaceAll(".*[/\\\\]", "").strip();
-        String lower = name.toLowerCase(Locale.ROOT);
-        if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_TYPE);
-        }
-        if (content.length == 0 || content.length > MAX_BYTES) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_SIZE.formatted(MAX_MEGABYTES));
-        }
-        List<List<String>> rows;
-        try {
-            rows = SpreadsheetReader.read(name, content);
-        } catch (IOException | RuntimeException exception) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_UNREADABLE);
-        }
-        if (rows.isEmpty() || rows.getFirst().size() < HEADER.size() || !plain(cell(rows.getFirst(), 0)).startsWith("ma")) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_HEADER);
-        }
-        var data = new ArrayList<List<String>>();
-        var lines = new ArrayList<Integer>();
-        for (int index = 1; index < rows.size(); index++) {
-            var row = rows.get(index);
-            boolean blank = true;
-            for (int column = 2; column < HEADER.size(); column++) {
-                blank &= cell(row, column).isEmpty();
-            }
-            if (!blank) {
-                data.add(row);
-                lines.add(index + 1);
-            }
-        }
-        if (data.isEmpty()) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_EMPTY);
-        }
-        if (data.size() > MAX_ROWS) {
-            throw new IllegalArgumentException(Message.HEALTH_FILE_ROWS.formatted(MAX_ROWS));
-        }
-        String source = name.length() > 255 ? name.substring(name.length() - 255) : name;
-        return save(nurse, data, lines, source);
-    }
-
-    /** One measurement entered by hand, with the same checks as a file row. */
+    /** One measurement entered by hand. */
     public int[] record(Account nurse, String resident, String measured, List<String> values) throws SQLException {
         requireNurse(nurse);
         var row = new ArrayList<String>();

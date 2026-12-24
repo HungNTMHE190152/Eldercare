@@ -196,8 +196,6 @@ public final class Message {
     public static final String CARE_UNAVAILABLE = "Hệ thống chăm sóc và nhật ký cư dân tạm thời không khả dụng.";
     public static final String CARE_FIELD_INVALID = "Kiểm tra các trường bắt buộc và độ dài nội dung.";
     public static final String CARE_FEEDBACK_REQUIRED = "Vui lòng nhập nội dung góp ý (tối đa %d ký tự).";
-    public static final String MED_QUESTION_REQUIRED = "Vui lòng nhập câu hỏi cho bác sĩ (tối đa %d ký tự).";
-    public static final String MED_ANSWER_REQUIRED = "Vui lòng nhập câu trả lời cho gia đình (tối đa %d ký tự).";
     public static final String CARE_ID_INVALID = "Không tìm thấy mục này. Vui lòng tải lại trang rồi thử lại.";
     public static final String TASK_TYPE_INVALID = "Vui lòng chọn loại công việc trong danh sách.";
     public static final String TASK_TIME_INVALID = "Vui lòng nhập đủ ngày và giờ thực hiện.";
@@ -299,7 +297,9 @@ public final class Message {
     public static final String NOTICE_EXAM_RESULT = "Kết quả khám sức khỏe";
     public static final String NOTICE_EXAM_RESULT_BODY = "%s đã được %s khám. Chẩn đoán: %s. Khuyến nghị chăm sóc: %s";
     public static final String NOTICE_EXAM_RESULT_FOLLOW_UP = "\nBác sĩ hẹn tái khám lúc %s. Lý do: %s";
-    public static final String NOTICE_EXAM_RESULT_MEDS = "\nĐơn thuốc, gia đình vui lòng mua và gửi điều dưỡng (chi tiết tại mục Thuốc):\n- %s";
+    public static final String NOTICE_EXAM_RESULT_MEDS = "\nBác sĩ đã kê đơn thuốc %s, gia đình xem và in đơn trong thông báo \"Đơn thuốc mới\".";
+    public static final String NOTICE_PRESCRIPTION = "Đơn thuốc mới";
+    public static final String NOTICE_PRESCRIPTION_BODY = "%s đã kê đơn thuốc %s cho %s:\n- %s\nGia đình vui lòng xem, in đơn và mua thuốc theo đơn rồi gửi điều dưỡng của trung tâm.";
     public static final String NOTICE_EXAM_RESULT_STOPPED = "\nBác sĩ đã ngừng thuốc: %s. Gia đình không cần mua thêm thuốc này.";
     public static final String NOTICE_MED_STOPPED = "Bác sĩ đã ngừng thuốc";
     public static final String NOTICE_MED_STOPPED_BODY = "Thuốc %s của %s đã ngừng. Các lượt dùng còn lại đã được hủy, không cho cư dân dùng tiếp.";
@@ -314,8 +314,6 @@ public final class Message {
     public static final String MED_ALLERGY_ITEM = "%s trùng với dị ứng \"%s\"";
     public static final String MED_ALLERGY_WARNING = "Cảnh báo dị ứng: %s. Hãy đổi thuốc, hoặc đánh dấu ô xác nhận đã xem cảnh báo nếu vẫn kê.";
     public static final String MED_STOP_INVALID = "Không thể ngưng đơn thuốc này.";
-    public static final String MED_NOT_WAITING = "Đơn thuốc đã kết thúc, hoặc câu hỏi trước vẫn đang chờ bác sĩ trả lời.";
-    public static final String MED_NO_QUESTION = "Đơn thuốc này không có câu hỏi nào đang chờ trả lời.";
     public static final String MED_NOT_RECEIVABLE = "Đơn thuốc này không còn chờ nhận thuốc.";
     public static final String MED_EXPIRED = "Đơn thuốc đã hết hạn (đã qua ngày kết thúc hoặc qua hết giờ uống), không thể nhận thuốc.";
     public static final String MED_NO_FUTURE_DOSES = "Tất cả giờ uống còn lại của đơn thuốc này đã qua, không thể tạo lịch uống mới. Hãy từ chối hoặc liên hệ bác sĩ kê đơn mới.";
@@ -329,14 +327,14 @@ public final class Message {
     public static final String NOTICE_DOSE_DUE_BODY = "Đến giờ uống thuốc %s: %s%s, %s%s, %s %s. Hãy cho uống và ghi lại tại mục Thuốc.";
     public static final String NOTICE_MED_NEW = "Đơn thuốc mới chờ nhận thuốc";
     public static final String NOTICE_MED_NEW_BODY = "Bác sĩ vừa kê đơn cho %s: %s. Gia đình sẽ mua và mang thuốc đến, vui lòng kiểm tra kỹ khi nhận.";
-    public static final String NOTICE_MED_QUESTION = "Gia đình hỏi về đơn thuốc";
-    public static final String NOTICE_MED_QUESTION_BODY = "%s hỏi về đơn thuốc của %s: \"%s\"";
-    public static final String NOTICE_MED_ANSWER = "Bác sĩ đã trả lời về đơn thuốc";
-    public static final String NOTICE_MED_ANSWER_BODY = "%s trả lời về đơn thuốc của %s: \"%s\"";
     public static final String NOTICE_MED_REJECTED = "Thuốc gửi vào chưa đạt yêu cầu";
     public static final String NOTICE_MED_REJECTED_BODY = "Điều dưỡng chưa nhận thuốc %s của %s. Lý do: \"%s\" Vui lòng bổ sung hoặc thay thế.";
     public static final String NOTICE_MED_RECEIVED = "Điều dưỡng đã nhận thuốc";
     public static final String NOTICE_MED_RECEIVED_BODY = "%s đã nhận thuốc %s của %s do %s giao. Thuốc sẽ được cho uống theo lịch của đơn.";
+    public static final String NOTICE_MED_BRING = "Nhắc mang thuốc vào trung tâm";
+    public static final String NOTICE_MED_BRING_BODY = "Thuốc %s của %s bắt đầu dùng từ %s nhưng trung tâm chưa nhận được. Vui lòng mang thuốc đến sớm để cư dân được dùng đúng lịch.";
+    public static final String NOTICE_MED_EXPIRED = "Đơn thuốc hết hạn vì chưa nhận thuốc";
+    public static final String NOTICE_MED_EXPIRED_BODY = "Đơn thuốc %s của %s đã hết hạn ngày %s mà trung tâm chưa nhận được thuốc. Cư dân chưa được dùng đợt thuốc này.";
     public static final String NOTICE_MED_REFUSED = "Cư dân từ chối dùng thuốc nhiều lần";
     public static final String NOTICE_MED_REFUSED_BODY = "%s đã từ chối %d lượt liên tiếp thuốc %s. Lý do gần nhất: \"%s\"";
     public static final String NOTICE_MED_MISSED = "Cư dân bỏ lỡ thuốc nhiều lần";
@@ -345,16 +343,10 @@ public final class Message {
     public static final String NOTICE_MED_NOT_TAKEN_BODY = "%s đã không dùng thuốc %d lượt liên tiếp (từ chối/bỏ lỡ) thuốc %s. Ghi chú gần nhất: \"%s\"";
     public static final String MED_AUTO_MISSED_NOTE = "Tự động chuyển Bỏ lỡ sau 2 giờ quá hạn";
     // Health measurements
-    public static final String HEALTH_FILE_TYPE = "Chỉ nhận tệp Excel (.xlsx) hoặc CSV theo mẫu.";
-    public static final String HEALTH_FILE_SIZE = "Tệp chưa có dữ liệu hoặc lớn hơn %d MB.";
-    public static final String HEALTH_FILE_UNREADABLE = "Không đọc được tệp. Hãy tải tệp mẫu, nhập lại chỉ số rồi tải lên.";
-    public static final String HEALTH_FILE_HEADER = "Tệp không đúng mẫu: dòng đầu phải là tiêu đề, bắt đầu bằng cột \"Mã cư dân\" và có đủ 9 cột.";
-    public static final String HEALTH_FILE_EMPTY = "Tệp chưa có chỉ số nào.";
-    public static final String HEALTH_FILE_ROWS = "Tệp có quá %d dòng chỉ số. Hãy chia thành nhiều tệp.";
     public static final String HEALTH_FILE_ERRORS = "Chưa lưu chỉ số nào vì có %d lỗi. Hãy sửa tệp rồi tải lên lại.";
     public static final String HEALTH_ROW = "Dòng %d, ";
-    public static final String HEALTH_BAD_RESIDENT = "cột Mã cư dân: \"%s\" không phải mã hợp lệ";
-    public static final String HEALTH_NOT_STAYING = "cột Mã cư dân: mã %d không thuộc cư dân đang lưu trú";
+    public static final String HEALTH_BAD_RESIDENT = "cột Người cao tuổi: \"%s\" không phải mã hợp lệ";
+    public static final String HEALTH_NOT_STAYING = "cột Người cao tuổi: mã %d không thuộc người cao tuổi đang lưu trú";
     public static final String HEALTH_NAME_MISMATCH = "cột Họ tên: \"%s\" không khớp với cư dân mã %d (%s)";
     public static final String HEALTH_BAD_TIME = "cột Thời điểm đo: \"%s\" chưa đúng dạng ngày/tháng/năm giờ:phút (ví dụ 09/12/2026 08:30)";
     public static final String HEALTH_FUTURE_TIME = "cột Thời điểm đo: %s ở tương lai";

@@ -543,9 +543,6 @@ public final class ReportRepository {
             throws SQLException {
         return one(connection, """
                 SELECT (SELECT COUNT(*) FROM dbo.HealthRecords WHERE MeasuredAt >= ? AND MeasuredAt < ?) AS healthRecordCount,
-                       (SELECT COUNT(*) FROM dbo.HealthRecords
-                        WHERE MeasuredAt >= ? AND MeasuredAt < ?
-                          AND (SpO2 < 95 OR Temperature >= 38 OR SystolicBP >= 140 OR HeartRate < 50 OR HeartRate > 110)) AS abnormalVitalCount,
                        (SELECT COUNT(*) FROM dbo.MedicalRecords WHERE ScheduledAt >= ? AND ScheduledAt < ?) AS totalExams,
                        (SELECT COUNT(*) FROM dbo.MedicalRecords WHERE ScheduledAt >= ? AND ScheduledAt < ? AND Status = 'COMPLETED') AS completedExams,
                        (SELECT COUNT(*) FROM dbo.MedicalRecords WHERE ScheduledAt >= ? AND ScheduledAt < ? AND Status = 'SCHEDULED') AS scheduledExams,
@@ -554,7 +551,17 @@ public final class ReportRepository {
                        (SELECT COUNT(*) FROM dbo.MedicationSchedules WHERE ScheduledTime >= ? AND ScheduledTime < ? AND Status IN ('ADMINISTERED', 'COMPLETED', 'GIVEN')) AS givenMedDoses,
                        (SELECT COUNT(*) FROM dbo.MedicationSchedules WHERE ScheduledTime >= ? AND ScheduledTime < ? AND Status IN ('MISSED', 'SKIPPED', 'REFUSED')) AS missedMedDoses
                 """, fromAt, toAtExcl, fromAt, toAtExcl, fromAt, toAtExcl, fromAt, toAtExcl,
-                fromAt, toAtExcl, fromAt, toAtExcl, fromAt, toAtExcl, fromAt, toAtExcl);
+                fromAt, toAtExcl, fromAt, toAtExcl, fromAt, toAtExcl);
+    }
+
+    /** Readings measured in the period, keyed as HealthThresholds expects. */
+    public List<Map<String, Object>> vitals(Connection connection, LocalDateTime fromAt, LocalDateTime toAtExcl)
+            throws SQLException {
+        return rows(connection, """
+                SELECT HeartRate AS heart, SystolicBP AS systolic, DiastolicBP AS diastolic, SpO2 AS spo,
+                       Temperature AS temperature, BloodGlucose AS glucose
+                FROM dbo.HealthRecords WHERE MeasuredAt >= ? AND MeasuredAt < ?
+                """, fromAt, toAtExcl);
     }
 
     public Map<String, Object> incidentSummary(Connection connection, LocalDateTime fromAt, LocalDateTime toAtExcl)

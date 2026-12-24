@@ -24,8 +24,6 @@ class MedicationServiceTest {
         row.put("doctor", "BS. Trần Minh Đức");
         row.put("examined", Date.valueOf(LocalDate.of(2026, 12, 10)));
         row.put("findings", "Tăng huyết áp");
-        row.put("question", null);
-        row.put("answer", null);
         row.put("name", "Thuốc " + id);
         row.put("strength", "5mg");
         row.put("route", "ORAL");

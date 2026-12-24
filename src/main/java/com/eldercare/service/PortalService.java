@@ -63,7 +63,7 @@ public final class PortalService {
     private void family(Account account, List<Card> cards) throws SQLException {
         var orders = list(medications.page(account).get("orders"));
         cards.add(new Card("Đơn thuốc cần mua", count(orders, "status", "CONFIRMED"), "đơn",
-                "Bác sĩ đã kê đơn. Hãy mua thuốc theo đơn và gửi điều dưỡng; có thắc mắc thì hỏi bác sĩ.",
+                "Bác sĩ đã kê đơn. Hãy xem, in đơn thuốc rồi mua thuốc theo đơn và gửi điều dưỡng.",
                 "Không có đơn thuốc nào cần mua.", "/medications", false));
         var plans = list(care.list(account).get("plans"));
         cards.add(new Card("Kế hoạch chăm sóc chờ góp ý", count(plans, "status", "WAITING_FEEDBACK"), "kế hoạch",
@@ -86,10 +86,6 @@ public final class PortalService {
                 "Có chỉ số vượt ngưỡng cảnh báo trong %d giờ trước giờ khám. Nên xem trước."
                         .formatted(CareService.READINGS_BEFORE_EXAM_HOURS),
                 "Không có chỉ số bất thường.", "/care", alerts > 0));
-        var questions = list(medications.page(account).get("orders"));
-        cards.add(new Card("Câu hỏi về đơn thuốc", questions.size(), "câu hỏi",
-                "Người thân đang chờ bạn giải thích đơn thuốc.",
-                "Không có câu hỏi nào chờ trả lời.", "/medications", false));
     }
 
     private void manager(Account account, List<Card> cards) throws SQLException {

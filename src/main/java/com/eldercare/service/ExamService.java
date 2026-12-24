@@ -4,6 +4,7 @@ import com.eldercare.constants.CenterTime;
 import com.eldercare.constants.Message;
 import com.eldercare.model.Account;
 import com.eldercare.model.Role;
+import com.eldercare.repository.CareRepository;
 import com.eldercare.repository.ExamRepository;
 
 import java.sql.Connection;
@@ -12,6 +13,7 @@ import java.sql.Timestamp;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.Period;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -64,6 +66,8 @@ public final class ExamService {
             "INITIAL", "Khám ban đầu", "PERIODIC", "Khám định kỳ", "ADDITIONAL", "Khám gấp", "FOLLOW_UP", "Tái khám");
 
     private final ExamRepository exams = new ExamRepository();
+    private final CareRepository care = new CareRepository();
+    private final MedicationService medications = new MedicationService();
 
     /** Manager's schedule page: residents with due dates, doctors, pending and recent exams. */
     public Map<String, Object> board() throws SQLException {
@@ -96,6 +100,47 @@ public final class ExamService {
             data.put("requested", scheduled.stream().filter(exam -> List.of("FOLLOW_UP", "ADDITIONAL").contains(exam.get("type"))).count());
             data.put("recent", exams.recent(connection));
             data.put("now", now().toString());
+            return data;
+        });
+    }
+
+    /**
+     * A resident's medical record for a doctor: every exam, newest first, and the full details of the chosen exam
+     * (the latest completed one by default) with its readings in the 24 hours before and its prescription.
+     */
+    public Map<String, Object> record(Account doctor, int resident, Integer selected) throws SQLException {
+        if (doctor.role() != Role.DOCTOR) {
+            throw new SecurityException();
+        }
+        return transaction(connection -> {
+            var patient = exams.patient(connection, resident);
+            if (patient.isEmpty()) {
+                throw new NoSuchElementException();
+            }
+            patient.put("age", Period.between(LocalDate.parse(patient.get("birth").toString()),
+                    LocalDate.now(CenterTime.ZONE)).getYears());
+            var history = exams.history(connection, resident);
+            var data = new LinkedHashMap<String, Object>();
+            data.put("patient", patient);
+            data.put("history", history);
+            Object id = selected != null ? selected : history.stream()
+                    .filter(exam -> "COMPLETED".equals(exam.get("status"))).findFirst()
+                    .or(() -> history.stream().findFirst()).map(exam -> exam.get("id")).orElse(null);
+            if (id instanceof Integer exam) {
+                var chosen = exams.record(connection, exam, resident);
+                if (chosen.isEmpty()) {
+                    throw new NoSuchElementException();
+                }
+                LocalDateTime at = toLocal(chosen.get("started") != null ? chosen.get("started") : chosen.get("scheduled"));
+                var readings = care.healthBetween(connection, resident,
+                        at.minusHours(CareService.READINGS_BEFORE_EXAM_HOURS), at);
+                readings.forEach(reading -> reading.put("flagLabels", HealthThresholds.labels(reading)));
+                data.put("exam", chosen);
+                data.put("readings", readings);
+                data.put("meds", medications.forExam(connection, exam));
+                data.put("prescription", MedicationService.code(exam));
+                data.put("medStatuses", MedicationService.STATUSES);
+            }
             return data;
         });
     }

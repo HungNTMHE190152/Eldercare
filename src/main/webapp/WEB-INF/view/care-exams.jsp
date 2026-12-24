@@ -199,13 +199,14 @@
         <c:choose>
             <c:when test="${empty recent}"><p>Chưa có lịch khám nào đã kết thúc.</p></c:when>
             <c:otherwise><div class="workflow-table-wrap"><table class="workflow-table">
-                <thead><tr><th>Người cao tuổi</th><th>Loại</th><th>Ngày hẹn</th><th>Bác sĩ</th><th>Trạng thái</th></tr></thead>
+                <thead><tr><th>Người cao tuổi</th><th>Loại</th><th>Ngày hẹn</th><th>Bác sĩ</th><th>Trạng thái</th><c:if test="${not manager}"><th class="cell-center">Hồ sơ</th></c:if></tr></thead>
                 <tbody><c:forEach items="${recent}" var="item"><tr data-name="<c:out value='${item.elderly}'/>">
                     <td><c:out value="${item.elderly}"/></td>
                     <td>${ExamService.TYPES[item.type]}</td>
                     <td><fmt:formatDate value="${item.scheduled}" pattern="dd/MM/yyyy HH:mm"/></td>
                     <td><c:out value="${item.doctor}" default="—"/></td>
                     <td><span class="workflow-status${item.status == 'MISSED' ? ' status-alert' : item.status == 'COMPLETED' ? '' : ' status-muted'}"><c:out value="${item.status == 'COMPLETED' ? 'Đã khám' : item.status == 'MISSED' ? 'Bỏ lỡ' : 'Đã hủy'}"/></span></td>
+                    <c:if test="${not manager}"><td class="cell-center"><a class="button button-outline button-small" href="${root}/records/${item.resident}?exam=${item.id}">Xem hồ sơ</a></td></c:if>
                 </tr></c:forEach></tbody>
             </table></div></c:otherwise>
         </c:choose>

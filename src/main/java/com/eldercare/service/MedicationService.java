@@ -4,7 +4,6 @@ import com.eldercare.constants.CenterTime;
 import com.eldercare.constants.Message;
 import com.eldercare.dto.PrescriptionDraft;
 import com.eldercare.model.Account;
-import com.eldercare.model.Role;
 import com.eldercare.repository.MedicationRepository;
 import com.eldercare.utils.Database;
 
@@ -36,8 +35,8 @@ import static com.eldercare.utils.Jdbc.transaction;
  * Medication management after an exam.
  *
  * <pre>
- * Doctor prescribes at the exam -> CONFIRMED: the family is told to buy the medicine, nurses to expect it.
- *   The family may ask the doctor a question at any time; the doctor's answer is sent back to them.
+ * Doctor prescribes at the exam -> CONFIRMED: the family gets the prescription sheet to buy the medicine,
+ *   nurses are told to expect it.
  * Nurse receives the medicine once: checks name, strength, amount for the whole course, packaging and expiry.
  *   rejected -> family notified to replace it
  *   accepted -> family notified; the dose schedule is created -> ACTIVE
@@ -255,7 +254,7 @@ public final class MedicationService {
                     data.put("familyPendingCount", pendingCount);
                     data.put("familyLogDays", FAMILY_LOG_DAYS);
                 }
-                case DOCTOR -> data.put("orders", orders(medications.questions(connection, account.id())));
+
                 case STAFF -> {
                     if (!account.isCareWorker()) {
                         throw new SecurityException();
@@ -323,7 +322,7 @@ public final class MedicationService {
         for (var row : decorate(rows)) {
             var order = orders.computeIfAbsent(row.get("exam"), key -> {
                 var created = new LinkedHashMap<String, Object>();
-                for (String field : List.of("exam", "resident", "elderly", "doctor", "examined", "findings", "question", "answer")) {
+                for (String field : List.of("exam", "resident", "elderly", "doctor", "examined", "findings")) {
                     created.put(field, row.get(field));
                 }
                 created.put("items", new ArrayList<Map<String, Object>>());
@@ -365,52 +364,50 @@ public final class MedicationService {
             row.put("dosage", number(dose));
             long days = ChronoUnit.DAYS.between(starts, ends) + 1;
             row.put("days", days);
+            row.put("perDay", times.size());
             row.put("needed", number(dose.multiply(BigDecimal.valueOf(days * times.size()))));
         }
         return rows;
     }
 
-    // ---- Family and doctor: questions about the prescription ----
+    // ---- Prescription sheet ----
 
-    /** The family asks the doctor about a prescription still in use; one open question per prescription. */
-    public void ask(Account family, int exam, String question) throws SQLException {
-        requireRole(family, Role.FAMILY);
-        transaction(connection -> {
-            var order = familyOrder(connection, family, exam);
-            if (medications.ask(connection, exam, question) == 0) {
-                throw new IllegalStateException(Message.MED_NOT_WAITING);
-            }
-            if (order.getFirst().get("doctorId") instanceof Integer doctor) {
-                medications.notifyUser(connection, doctor, Message.NOTICE_MED_QUESTION,
-                        Message.NOTICE_MED_QUESTION_BODY.formatted(family.fullName(), order.getFirst().get("elderly"), question));
-            }
-            return null;
-        });
+    /** The printable code of the prescription written at an exam, such as DT-000123. */
+    public static String code(int exam) {
+        return "DT-%06d".formatted(exam);
     }
 
-    /** The doctor who wrote the prescription answers the family's question. */
-    public void answer(Account doctor, int exam, String answer) throws SQLException {
-        requireRole(doctor, Role.DOCTOR);
-        transaction(connection -> {
-            var order = medications.lockOrder(connection, exam);
-            if (order.isEmpty() || !Integer.valueOf(doctor.id()).equals(order.getFirst().get("doctorId"))) {
+    /** The medicines written at an exam, with the dose line and the amount for the whole course. */
+    public List<Map<String, Object>> forExam(Connection connection, int exam) throws SQLException {
+        return decorate(medications.forExam(connection, exam));
+    }
+
+    /**
+     * The prescription sheet of an exam, for the resident's verified family, every doctor and the nurses.
+     * Contains the exam and resident details ("sheet") and the medicines ("items").
+     */
+    public Map<String, Object> prescription(Account account, int exam) throws SQLException {
+        return transaction(connection -> {
+            var sheet = medications.sheet(connection, exam);
+            var items = decorate(medications.forExam(connection, exam));
+            if (sheet.isEmpty() || items.isEmpty()) {
                 throw new NoSuchElementException();
             }
-            if (medications.answer(connection, exam, answer) == 0) {
-                throw new IllegalStateException(Message.MED_NO_QUESTION);
+            boolean allowed = switch (account.role()) {
+                case FAMILY -> medications.isVerifiedFamily(connection, account.id(), (Integer) sheet.get("resident"));
+                case DOCTOR -> true;
+                default -> isNurse(account);
+            };
+            if (!allowed) {
+                throw new SecurityException();
             }
-            medications.notifyFamily(connection, (Integer) order.getFirst().get("resident"), Message.NOTICE_MED_ANSWER,
-                    Message.NOTICE_MED_ANSWER_BODY.formatted(doctor.fullName(), order.getFirst().get("elderly"), answer));
-            return null;
+            var data = new LinkedHashMap<String, Object>();
+            data.put("sheet", sheet);
+            data.put("items", items);
+            data.put("code", code(exam));
+            data.put("routes", ROUTES);
+            return data;
         });
-    }
-
-    private List<Map<String, Object>> familyOrder(Connection connection, Account family, int exam) throws SQLException {
-        var order = medications.lockOrder(connection, exam);
-        if (order.isEmpty() || !medications.isVerifiedFamily(connection, family.id(), (Integer) order.getFirst().get("resident"))) {
-            throw new NoSuchElementException();
-        }
-        return order;
     }
 
     // ---- Nurse: receiving medicine ----
@@ -609,12 +606,23 @@ public final class MedicationService {
         LocalDateTime current = now();
         var autoMissed = medications.sweep(connection, current.minusHours(MISSED_AFTER_HOURS),
                 today, Message.MED_AUTO_MISSED_NOTE);
+        for (int prescription : medications.expireEnded(connection, today)) {
+            notifyExpired(connection, prescription);
+        }
         for (var ending : medications.confirmedEndingOn(connection, today)) {
             var times = MedicationRepository.times(ending.get("times"));
             LocalDate starts = LocalDate.parse(ending.get("starts").toString());
             LocalDate ends = LocalDate.parse(ending.get("ends").toString());
-            if (slots(times, starts, ends, current).isEmpty()) {
-                medications.expirePrescription(connection, ((Number) ending.get("id")).intValue());
+            int prescription = ((Number) ending.get("id")).intValue();
+            if (slots(times, starts, ends, current).isEmpty() && medications.expirePrescription(connection, prescription)) {
+                notifyExpired(connection, prescription);
+            }
+        }
+        for (int prescription : medications.waitingStarted(connection, today)) {
+            var item = medications.lockPrescription(connection, prescription);
+            String body = Message.NOTICE_MED_BRING_BODY.formatted(label(item), item.get("elderly"), date(item.get("starts")));
+            if (!medications.notified(connection, body)) {
+                medications.notifyFamily(connection, (Integer) item.get("resident"), Message.NOTICE_MED_BRING, body);
             }
         }
         if (!autoMissed.isEmpty()) {
@@ -631,7 +639,25 @@ public final class MedicationService {
         }
     }
 
+    /** Tells the family and the prescribing doctor that a course lapsed because the medicine never arrived. */
+    private void notifyExpired(Connection connection, int prescription) throws SQLException {
+        var item = medications.lockPrescription(connection, prescription);
+        String body = Message.NOTICE_MED_EXPIRED_BODY.formatted(label(item), item.get("elderly"), date(item.get("ends")));
+        medications.notifyFamily(connection, (Integer) item.get("resident"), Message.NOTICE_MED_EXPIRED, body);
+        if (item.get("doctorId") instanceof Integer doctor) {
+            medications.notifyUser(connection, doctor, Message.NOTICE_MED_EXPIRED, body);
+        }
+    }
+
     // ---- Helpers ----
+
+    private static String label(Map<String, Object> item) {
+        return item.get("name") + (item.get("strength") == null ? "" : " " + item.get("strength"));
+    }
+
+    private static String date(Object day) {
+        return LocalDate.parse(day.toString()).format(DAY);
+    }
 
     private static final java.time.format.DateTimeFormatter DAY = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
@@ -680,11 +706,6 @@ public final class MedicationService {
         }
     }
 
-    private static void requireRole(Account account, Role role) {
-        if (account.role() != role) {
-            throw new SecurityException();
-        }
-    }
 
     private static Map<String, String> labels(String... pairs) {
         var map = new LinkedHashMap<String, String>();
